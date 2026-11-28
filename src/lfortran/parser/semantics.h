@@ -557,6 +557,17 @@ decl_attribute_t** VAR_DECL2b(Allocator &al,
     return a;
 }
 
+decl_attribute_t** VAR_DECL3b(Allocator &al, ast_t *xattr0,
+            const Vec<ast_t*> &xattrs) {
+    Vec<decl_attribute_t*> v;
+    v.reserve(al, 1 + xattrs.size());
+    v.push_back(al, down_cast<decl_attribute_t>(xattr0));
+    for (size_t i = 0; i < xattrs.size(); i++) {
+        v.push_back(al, down_cast<decl_attribute_t>(xattrs[i]));
+    }
+    return v.p;
+}
+
 decl_attribute_t** VAR_DECL_NAMELISTb(Allocator &al, Location &loc,
         namelist_group_t* groups, size_t n_groups) {
     Vec<decl_attribute_t*> v;
@@ -586,6 +597,12 @@ decl_attribute_t** VAR_DECL_PARAMETERb(Allocator &al,
         make_Declaration_t(p.m_a, l, \
         nullptr, \
         VAR_DECL2b(p.m_a, xattr0), 1, \
+        varsym.p, varsym.n, trivia_cast(trivia))
+
+#define VAR_DECL3a(xattr0, xattrs, varsym, trivia, l) \
+        make_Declaration_t(p.m_a, l, \
+        nullptr, \
+        VAR_DECL3b(p.m_a, xattr0, xattrs), 1 + xattrs.size(), \
         varsym.p, varsym.n, trivia_cast(trivia))
 
 #define VAR_DECL_NAMELIST(groups, trivia, l) \

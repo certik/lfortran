@@ -8759,6 +8759,32 @@ public:
                 throw SemanticAbort();
             };
         }
+        if (x.m_vartype == nullptr && in_trait_signature && x.n_syms > 0) {
+            bool has_pass = false;
+            for (size_t i = 0; i < x.n_attributes; i++) {
+                if (AST::is_a<AST::AttrPass_t>(*x.m_attributes[i])) {
+                    has_pass = true;
+                    break;
+                }
+            }
+            bool any_already_declared = false;
+            for (size_t i = 0; i < x.n_syms; i++) {
+                if (x.m_syms[i].m_name &&
+                        current_scope->get_symbol(to_lower(x.m_syms[i].m_name)) != nullptr) {
+                    any_already_declared = true;
+                    break;
+                }
+            }
+            if (has_pass && !any_already_declared) {
+                AST::Declaration_t with_itself = x;
+                with_itself.m_vartype = AST::down_cast<AST::decl_attribute_t>(
+                    AST::make_AttrType_t(al, x.base.base.loc,
+                        AST::decl_typeType::TypeType, nullptr, 0,
+                        nullptr, s2c(al, "itself"), AST::symbolType::None));
+                visit_DeclarationUtil(with_itself);
+                return;
+            }
+        }
         if (x.m_vartype == nullptr) {
             // Examples:
             // private
@@ -8769,6 +8795,14 @@ public:
                     "No attribute specified",
                     Level::Error, Stage::Semantic, {
                         Label("",{x.base.base.loc})
+                    }));
+                throw SemanticAbort();
+            }
+            if (x.n_attributes > 1) {
+                diag.add(Diagnostic(
+                    "multiple attributes without a type specifier are only allowed for trait receiver declarations with 'pass'",
+                    Level::Error, Stage::Semantic, {
+                        Label("", {x.base.base.loc})
                     }));
                 throw SemanticAbort();
             }

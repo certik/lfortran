@@ -6312,7 +6312,8 @@ public:
                 if (AST::is_a<AST::SimpleAttribute_t>(*attribute)) {
                     auto attr = AST::down_cast<AST::SimpleAttribute_t>(attribute)->m_attr;
                     if (attr == AST::simple_attributeType::AttrNoPass ||
-                            attr == AST::simple_attributeType::AttrPublic) continue;
+                            attr == AST::simple_attributeType::AttrPublic ||
+                            attr == AST::simple_attributeType::AttrPrivate) continue;
                     if (attr == AST::simple_attributeType::AttrDeferred) {
                         trait_error("an implements statement cannot declare deferred "
                             "bindings", attribute->base.loc);
