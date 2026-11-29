@@ -27,12 +27,12 @@ module continue_compilation_traits_di_container_m
             type(U) :: res
         end function ctor0
 
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U)               :: res
         end function ctor1
 
-        function ctor2{Trait :: T1, Trait :: T2, U}(a, b) result(res)
+        function ctor2{AnyTrait :: T1, AnyTrait :: T2, U}(a, b) result(res)
             class(T1), intent(in) :: a
             class(T2), intent(in) :: b
             type(U)               :: res
@@ -97,19 +97,19 @@ contains
         print *, self%unit
     end subroutine log_file
 
-    subroutine register0{Trait :: P, P :: U}(self, ctor)
+    subroutine register0{AnyTrait :: P, P :: U}(self, ctor)
         class(Container), intent(inout) :: self
         procedure(ctor0{U})             :: ctor
         self%last = type_name{P}()
     end subroutine register0
 
-    subroutine register1{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+    subroutine register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
         class(Container), intent(inout) :: self
         procedure(ctor1{T1,U})          :: ctor
         self%last = type_name{P}()
     end subroutine register1
 
-    subroutine register2{Trait :: P, Trait :: T1, Trait :: T2, P :: U}(self, ctor)
+    subroutine register2{AnyTrait :: P, AnyTrait :: T1, AnyTrait :: T2, P :: U}(self, ctor)
         class(Container), intent(inout) :: self
         procedure(ctor2{T1,T2,U})       :: ctor
         self%last = type_name{P}()

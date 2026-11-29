@@ -961,25 +961,25 @@ TEST_CASE("The intrinsic module generics follows the USE module nature") {
     // early_user cannot access yet.
     const std::string source = R"(
 module early_user
-use generics, only: INumeric
+use generics, only: Numeric
 end module early_user
 subroutine early_block()
 block
-use generics, only: INumeric
+use generics, only: Numeric
 end block
 end subroutine early_block
 module generics
 implicit none
-abstract interface :: INumeric
+abstract interface :: Numeric
     integer
-end interface INumeric
+end interface Numeric
 end module generics
 module user_code
 
-   use, intrinsic :: generics, only: INumeric
+   use, intrinsic :: generics, only: Numeric
 
    abstract interface :: ISum
-      function sum{INumeric :: T}(x) result(s)
+      function sum{Numeric :: T}(x) result(s)
          type(T), intent(in) :: x(:)
          type(T)             :: s
       end function sum
@@ -987,11 +987,11 @@ module user_code
 
 end module user_code
 module renamed_user
-use, intrinsic :: generics, only: Numeric => INumeric
+use, intrinsic :: generics, only: Num => Numeric
 end module renamed_user
 subroutine intrinsic_block()
 block
-use, intrinsic :: generics, only: INumeric
+use, intrinsic :: generics, only: Numeric
 end block
 end subroutine intrinsic_block
 )";
@@ -1018,12 +1018,12 @@ end subroutine intrinsic_block
         return module_depends_on(*unit, name, dependency);
     };
 
-    // The runtime's module, loaded as intrinsic, declares the one INumeric:
+    // The runtime's module, loaded as intrinsic, declares the one Numeric:
     // integer(*) | real(*) | complex(*).
     auto *intrinsic = module("lfortran_intrinsic_generics");
     CHECK(intrinsic->m_intrinsic);
     CHECK(intrinsic->m_loaded_from_mod);
-    ASR::symbol_t *numeric = intrinsic->m_symtab->get_symbol("inumeric");
+    ASR::symbol_t *numeric = intrinsic->m_symtab->get_symbol("numeric");
     REQUIRE(numeric);
     REQUIRE(ASR::is_a<ASR::Trait_t>(*numeric));
     auto *set = ASR::down_cast<ASR::Trait_t>(numeric);
@@ -1043,17 +1043,17 @@ end subroutine intrinsic_block
     // no module of the program is accessible: early_user precedes the
     // program's generics. So in a BLOCK.
     CHECK_FALSE(module("generics")->m_intrinsic);
-    CHECK(imported("user_code", "inumeric") == numeric);
-    CHECK(imported("renamed_user", "numeric") == numeric);
-    CHECK(imported("early_user", "inumeric") == numeric);
-    CHECK(block_local(*unit, "early_block", "inumeric") == numeric);
-    CHECK(block_local(*unit, "intrinsic_block", "inumeric") == numeric);
+    CHECK(imported("user_code", "numeric") == numeric);
+    CHECK(imported("renamed_user", "num") == numeric);
+    CHECK(imported("early_user", "numeric") == numeric);
+    CHECK(block_local(*unit, "early_block", "numeric") == numeric);
+    CHECK(block_local(*unit, "intrinsic_block", "numeric") == numeric);
     CHECK(depends("user_code", "lfortran_intrinsic_generics"));
     CHECK_FALSE(depends("user_code", "generics"));
     CHECK(depends("early_user", "lfortran_intrinsic_generics"));
     CHECK_FALSE(depends("early_user", "generics"));
-    // ONLY imports INumeric alone. The one other entity is ISum's own runtime
-    // contract, with a member slot for each member of INumeric.
+    // ONLY imports Numeric alone. The one other entity is ISum's own runtime
+    // contract, with a member slot for each member of Numeric.
     auto *user_code = module("user_code");
     size_t isum_contracts = 0;
     for (const auto &entry : user_code->m_symtab->get_scope()) {
@@ -1065,7 +1065,7 @@ end subroutine intrinsic_block
             ASRUtils::trait_runtime_contract(user_code->m_symtab->get_symbol("isum")) ==
                 ASR::down_cast<ASR::TraitRuntimeContract_t>(entry.second);
         isum_contracts += isum_contract;
-        CHECK((entry.first == "inumeric" || entry.first == "isum" || isum_contract));
+        CHECK((entry.first == "numeric" || entry.first == "isum" || isum_contract));
     }
     CHECK(isum_contracts == 1);
 
@@ -1082,7 +1082,7 @@ end subroutine intrinsic_block
                 ASR::down_cast<ASR::TraitConstraint_t>(entry.second)->m_trait) == numeric);
         }
         CHECK(constraints == 1);
-        CHECK(ASRUtils::symbol_get_past_external(user->m_symtab->get_symbol("inumeric")) ==
+        CHECK(ASRUtils::symbol_get_past_external(user->m_symtab->get_symbol("numeric")) ==
             numeric);
     };
     auto *user = module("user_code");
@@ -1105,7 +1105,7 @@ end subroutine intrinsic_block
     // Alone, a USE without a nature reaches the intrinsic module, recorded as
     // the dependency.
     LCompilers::diag::Diagnostics fallback_diagnostics;
-    auto fallback = compile_use_alone(al, "use generics, only: INumeric", options,
+    auto fallback = compile_use_alone(al, "use generics, only: Numeric", options,
         fallback_diagnostics);
     INFO(fallback_diagnostics.render2());
     REQUIRE(fallback.ok);
@@ -1114,8 +1114,8 @@ end subroutine intrinsic_block
     REQUIRE(fallback_module);
     CHECK(ASR::down_cast<ASR::Module_t>(fallback_module)->m_intrinsic);
     auto *alone = ASR::down_cast<ASR::Module_t>(fallback.result->m_symtab->get_symbol("alone"));
-    CHECK(ASRUtils::symbol_get_past_external(alone->m_symtab->get_symbol("inumeric")) ==
-        ASR::down_cast<ASR::Module_t>(fallback_module)->m_symtab->get_symbol("inumeric"));
+    CHECK(ASRUtils::symbol_get_past_external(alone->m_symtab->get_symbol("numeric")) ==
+        ASR::down_cast<ASR::Module_t>(fallback_module)->m_symtab->get_symbol("numeric"));
     REQUIRE(alone->n_dependencies == 1);
     CHECK(std::string(alone->m_dependencies[0]) == "lfortran_intrinsic_generics");
 
@@ -1135,13 +1135,13 @@ end subroutine intrinsic_block
     } placeholder;
     options.po.include_dirs.push_back(placeholder.path);
     LCompilers::diag::Diagnostics placeholder_diagnostics;
-    auto past_placeholder = compile_use_alone(al, "use generics, only: INumeric", options,
+    auto past_placeholder = compile_use_alone(al, "use generics, only: Numeric", options,
         placeholder_diagnostics);
     INFO(placeholder_diagnostics.render2());
     REQUIRE(past_placeholder.ok);
     CHECK(module_depends_on(*past_placeholder.result, "alone", "lfortran_intrinsic_generics"));
     LCompilers::diag::Diagnostics placeholder_errors;
-    auto rejected = compile_use_alone(al, "use, non_intrinsic :: generics, only: INumeric",
+    auto rejected = compile_use_alone(al, "use, non_intrinsic :: generics, only: Numeric",
         options, placeholder_errors);
     CHECK_FALSE(rejected.ok);
     REQUIRE(!placeholder_errors.diagnostics.empty());

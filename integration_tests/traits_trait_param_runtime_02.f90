@@ -10,7 +10,7 @@ module traits_trait_param_runtime_02_m
     public :: IResolver, ILogger, IUnused, Container
 
     abstract interface :: IResolver
-        function resolve{Trait :: P}(self) result(res)
+        function resolve{AnyTrait :: P}(self) result(res)
             type(itself), intent(in), pass :: self
             class(P), allocatable :: res
         end function resolve
@@ -49,7 +49,7 @@ contains
         logger_log = self%lvl + n
     end function logger_log
 
-    function resolve{Trait :: P}(self) result(res)
+    function resolve{AnyTrait :: P}(self) result(res)
         type(Container), intent(in) :: self
         class(P), allocatable :: res
         class(*), allocatable :: made

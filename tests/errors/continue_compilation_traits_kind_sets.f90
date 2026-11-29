@@ -161,7 +161,7 @@ end module cc_traits_kind_sets_two_uses
 ! the intrinsic module generics.
 module cc_traits_kind_sets_both_natures
     use generics, only: Mine => INumeric
-    use, intrinsic :: generics, only: Theirs => INumeric
+    use, intrinsic :: generics, only: Theirs => Numeric
     implicit none
 end module cc_traits_kind_sets_both_natures
 
@@ -170,7 +170,7 @@ subroutine cc_traits_kind_sets_block_natures()
     implicit none
     block
         use, non_intrinsic :: generics, only: Mine => INumeric
-        use, intrinsic :: generics, only: Theirs => INumeric
+        use, intrinsic :: generics, only: Theirs => Numeric
     end block
 end subroutine cc_traits_kind_sets_block_natures
 

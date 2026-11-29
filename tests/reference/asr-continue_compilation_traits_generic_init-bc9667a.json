@@ -2,7 +2,7 @@
     "basename": "asr-continue_compilation_traits_generic_init-bc9667a",
     "cmd": "lfortran --semantics-only --continue-compilation --no-color {infile}",
     "infile": "tests/errors/continue_compilation_traits_generic_init.f90",
-    "infile_hash": "9e2c5118a32d2762c117ad03aa1b52bc6e03a6fffd12055b6b78eec5",
+    "infile_hash": "2be7726e17f1dcaab9db345ef1e988da4c1993e4ebe841a1e1c2541b",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,

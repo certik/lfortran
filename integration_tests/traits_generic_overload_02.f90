@@ -23,11 +23,11 @@ module traits_generic_overload_02_m
         function ctor0{U}() result(res)
             type(U) :: res
         end function ctor0
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U)               :: res
         end function ctor1
-        function ctor2{Trait :: T1, Trait :: T2, U}(a, b) result(res)
+        function ctor2{AnyTrait :: T1, AnyTrait :: T2, U}(a, b) result(res)
             class(T1), intent(in) :: a
             class(T2), intent(in) :: b
             type(U)               :: res
@@ -35,15 +35,15 @@ module traits_generic_overload_02_m
     end interface
 
     abstract interface :: IContainer
-        subroutine register{Trait :: P, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor0{U})               :: ctor
         end subroutine register
-        subroutine register{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor1{T1,U})            :: ctor
         end subroutine register
-        subroutine register{Trait :: P, Trait :: T1, Trait :: T2, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, AnyTrait :: T1, AnyTrait :: T2, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor2{T1,T2,U})         :: ctor
         end subroutine register
@@ -94,11 +94,11 @@ module traits_generic_overload_02_m
         procedure(ctor0{U}), pointer, nopass :: ctor => null()
     end type Factory0
 
-    type :: Factory1{Trait :: T1, U}
+    type :: Factory1{AnyTrait :: T1, U}
         procedure(ctor1{T1,U}), pointer, nopass :: ctor => null()
     end type Factory1
 
-    type :: Factory2{Trait :: T1, Trait :: T2, U}
+    type :: Factory2{AnyTrait :: T1, AnyTrait :: T2, U}
         procedure(ctor2{T1,T2,U}), pointer, nopass :: ctor => null()
     end type Factory2
 
@@ -168,7 +168,7 @@ contains
         end if
     end subroutine add_key
 
-    subroutine register0{Trait :: P, P :: U}(self, ctor)
+    subroutine register0{AnyTrait :: P, P :: U}(self, ctor)
         type(Container), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
         class(P), allocatable :: object
@@ -181,7 +181,7 @@ contains
         call add_key(self, type_name{P}())
     end subroutine register0
 
-    subroutine register1{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+    subroutine register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
         type(Container), intent(inout) :: self
         procedure(ctor1{T1,U}) :: ctor
         type(Factory1{T1,U}) :: factory
@@ -191,7 +191,7 @@ contains
         call add_key(self, type_name{P}() // ":" // type_name{T1}())
     end subroutine register1
 
-    subroutine register2{Trait :: P, Trait :: T1, Trait :: T2, P :: U}(self, ctor)
+    subroutine register2{AnyTrait :: P, AnyTrait :: T1, AnyTrait :: T2, P :: U}(self, ctor)
         type(Container), intent(inout) :: self
         procedure(ctor2{T1,T2,U}) :: ctor
         type(Factory2{T1,T2,U}) :: factory

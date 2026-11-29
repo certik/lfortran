@@ -57,8 +57,8 @@ semantic error: The symbol 'origin' not found in the module 'generics'
 semantic error: a scoping unit cannot access both the intrinsic and a nonintrinsic module 'generics'
    --> tests/errors/continue_compilation_traits_kind_sets.f90:164:5
     |
-164 |     use, intrinsic :: generics, only: Theirs => INumeric
-    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
+164 |     use, intrinsic :: generics, only: Theirs => Numeric
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
 
 semantic error: character type-set members of nonconstant length are not implemented yet
    --> tests/errors/continue_compilation_traits_kind_sets.f90:303:9
@@ -123,8 +123,8 @@ semantic error: real(8) is not a member of type-set trait 'inumeric'
 semantic error: a scoping unit cannot access both the intrinsic and a nonintrinsic module 'generics'
    --> tests/errors/continue_compilation_traits_kind_sets.f90:173:9
     |
-173 |         use, intrinsic :: generics, only: Theirs => INumeric
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
+173 |         use, intrinsic :: generics, only: Theirs => Numeric
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
 
 semantic error: operator '==' is not available for type-set member logical(4)
    --> tests/errors/continue_compilation_traits_kind_sets.f90:185:13

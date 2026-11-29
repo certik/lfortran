@@ -1,4 +1,4 @@
-! Trait parameters `{Trait :: P}` (E1): a generic parameter ranging over
+! Trait parameters `{AnyTrait :: P}` (E1): a generic parameter ranging over
 ! traits. A type-bound generic `resolve` of a sealed, non-generic container
 ! returns a `class(P), allocatable` trait object, found among objects of
 ! several concrete types by a `class is (P)` guard; a free generic function
@@ -83,7 +83,7 @@ contains
     end function any_object
 
     ! The first object that conforms to the trait bound to P.
-    function resolve{Trait :: P}(self) result(res)
+    function resolve{AnyTrait :: P}(self) result(res)
         type(Container), intent(in) :: self
         class(P), allocatable :: res
         integer :: i
@@ -99,7 +99,7 @@ contains
         error stop "no registration"
     end function resolve
 
-    logical function conforms{Trait :: P}(object) result(ok)
+    logical function conforms{AnyTrait :: P}(object) result(ok)
         class(*), intent(in) :: object
         select type (x => object)
         class is (P)
@@ -110,20 +110,20 @@ contains
     end function conforms
 
     ! A class(P) dummy, and P passed on to another generic.
-    logical function conforms_twice{Trait :: P}(view, object) result(ok)
+    logical function conforms_twice{AnyTrait :: P}(view, object) result(ok)
         class(P), intent(in) :: view
         class(*), intent(in) :: object
         ok = conforms{P}(object) .and. kept{P}(view)
     end function conforms_twice
 
-    logical function kept{Trait :: Q}(view) result(ok)
+    logical function kept{AnyTrait :: Q}(view) result(ok)
         class(Q), intent(in) :: view
         class(Q), allocatable :: copy
         copy = view
         ok = allocated(copy)
     end function kept
 
-    function keep{Trait :: P}(view) result(copy)
+    function keep{AnyTrait :: P}(view) result(copy)
         class(P), intent(in) :: view
         class(P), allocatable :: copy
         copy = view

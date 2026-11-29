@@ -1,5 +1,5 @@
-! Working Vector{trait::U} example for https://github.com/lfortran/lfortran/issues/18654:
-! `Vector{trait::U}` stores and appends `class(U)` values without calling
+! Working Vector{AnyTrait::U} example for https://github.com/lfortran/lfortran/issues/18654:
+! `Vector{AnyTrait::U}` stores and appends `class(U)` values without calling
 ! trait-specific methods inside the generic. Code that knows the concrete
 ! trait (`type(Vector{IPrintable})`) calls `print()` on the stored elements.
 ! GFortran does not accept this LFortran extension.
@@ -33,11 +33,11 @@ module traits_trait_param_array_06_vector
     implicit none
     private
 
-    type, public :: Entry{trait :: U}
+    type, public :: Entry{AnyTrait :: U}
         class(U), allocatable :: elem
     end type Entry
 
-    type, public, sealed :: Vector{trait :: U}
+    type, public, sealed :: Vector{AnyTrait :: U}
         private
         logical :: start = .true.
         type(Entry{U}), allocatable :: elements(:)

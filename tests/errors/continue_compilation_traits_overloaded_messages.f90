@@ -18,11 +18,11 @@ module continue_compilation_traits_overloaded_messages_m0
         function ctor0{U}() result(res)
             type(U) :: res
         end function ctor0
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U) :: res
         end function ctor1
-        function ctor2{Trait :: T1, Trait :: T2, U}(a, b) result(res)
+        function ctor2{AnyTrait :: T1, AnyTrait :: T2, U}(a, b) result(res)
             class(T1), intent(in) :: a
             class(T2), intent(in) :: b
             type(U) :: res
@@ -30,11 +30,11 @@ module continue_compilation_traits_overloaded_messages_m0
     end interface
 
     abstract interface :: IContainer
-        subroutine register{Trait :: P, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
-        subroutine register{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor1{T1,U}) :: ctor
         end subroutine register
@@ -77,11 +77,11 @@ module continue_compilation_traits_overloaded_messages_m1
     implicit none
 
     abstract interface :: ISame
-        subroutine register{Trait :: P, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
-        subroutine register{Trait :: Q, Q :: V}(self, make)
+        subroutine register{AnyTrait :: Q, Q :: V}(self, make)
             type(itself), pass, intent(inout) :: self
             procedure(ctor0{V}) :: make
         end subroutine register
@@ -117,7 +117,7 @@ module continue_compilation_traits_overloaded_messages_m3
 
 contains
 
-    subroutine register0{Trait :: P, P :: U}(self, ctor)
+    subroutine register0{AnyTrait :: P, P :: U}(self, ctor)
         type(Container), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
         self%n = self%n + 1
@@ -138,13 +138,13 @@ module continue_compilation_traits_overloaded_messages_m4
 
 contains
 
-    subroutine register0{Trait :: P, P :: U}(self, ctor)
+    subroutine register0{AnyTrait :: P, P :: U}(self, ctor)
         type(Container), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
         self%n = self%n + 1
     end subroutine register0
 
-    subroutine register1{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+    subroutine register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
         type(Container), intent(in) :: self
         procedure(ctor1{T1,U}) :: ctor
     end subroutine register1
@@ -184,7 +184,7 @@ module continue_compilation_traits_overloaded_messages_m7
     implicit none
 
     abstract interface :: IRun
-        subroutine run{Trait :: P}(self)
+        subroutine run{AnyTrait :: P}(self)
             type(itself), pass, intent(inout) :: self
         end subroutine run
         subroutine run(self, n)
@@ -199,10 +199,10 @@ module continue_compilation_traits_overloaded_messages_m8
     implicit none
 
     abstract interface :: IMix
-        subroutine run{Trait :: P}(self)
+        subroutine run{AnyTrait :: P}(self)
             type(itself), pass, intent(inout) :: self
         end subroutine run
-        integer function run{Trait :: P}(self, n)
+        integer function run{AnyTrait :: P}(self, n)
             type(itself), pass, intent(inout) :: self
             integer, intent(in) :: n
         end function run
@@ -223,18 +223,18 @@ module continue_compilation_traits_overloaded_messages_m9
 
 contains
 
-    subroutine register0{Trait :: P, P :: U}(self, ctor)
+    subroutine register0{AnyTrait :: P, P :: U}(self, ctor)
         type(Container), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
         self%n = self%n + 1
     end subroutine register0
 
-    subroutine register0b{Trait :: Q, Q :: V}(self, make)
+    subroutine register0b{AnyTrait :: Q, Q :: V}(self, make)
         type(Container), intent(inout) :: self
         procedure(ctor0{V}) :: make
     end subroutine register0b
 
-    subroutine register1{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+    subroutine register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
         type(Container), intent(inout) :: self
         procedure(ctor1{T1,U}) :: ctor
     end subroutine register1
@@ -259,13 +259,13 @@ module continue_compilation_traits_overloaded_messages_m10
 
 contains
 
-    subroutine register0{Trait :: P, P :: U}(self, ctor)
+    subroutine register0{AnyTrait :: P, P :: U}(self, ctor)
         class(Box), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
         self%n = self%n + 1
     end subroutine register0
 
-    subroutine register1{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+    subroutine register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
         class(Box), intent(inout) :: self
         procedure(ctor1{T1,U}) :: ctor
     end subroutine register1
@@ -278,14 +278,14 @@ module continue_compilation_traits_overloaded_messages_m11
     implicit none
 
     abstract interface :: IIn
-        subroutine register{Trait :: P, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, P :: U}(self, ctor)
             type(itself), pass, intent(in) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
     end interface
 
     abstract interface :: IInOut
-        subroutine register{Trait :: P, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
@@ -299,7 +299,7 @@ module continue_compilation_traits_overloaded_messages_m11
 
 contains
 
-    subroutine register0{Trait :: P, P :: U}(self, ctor)
+    subroutine register0{AnyTrait :: P, P :: U}(self, ctor)
         type(Box), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
     end subroutine register0
@@ -313,11 +313,11 @@ module continue_compilation_traits_overloaded_messages_m12
     implicit none
 
     abstract interface :: IPair
-        subroutine register{Trait :: P, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
-        subroutine register{Trait :: P, Trait :: T1, Trait :: T2, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, AnyTrait :: T1, AnyTrait :: T2, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor2{T1,T2,U}) :: ctor
         end subroutine register
@@ -332,13 +332,13 @@ module continue_compilation_traits_overloaded_messages_m12
 
 contains
 
-    subroutine register0{Trait :: P, P :: U}(self, ctor)
+    subroutine register0{AnyTrait :: P, P :: U}(self, ctor)
         type(Container), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
         self%n = self%n + 1
     end subroutine register0
 
-    subroutine register1{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+    subroutine register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
         type(Container), intent(inout) :: self
         procedure(ctor1{T1,U}) :: ctor
     end subroutine register1
@@ -428,10 +428,10 @@ module continue_compilation_traits_overloaded_messages_m15
     end interface IServe
 
     abstract interface :: IGet
-        integer function get{Trait :: P}(self)
+        integer function get{AnyTrait :: P}(self)
             type(itself), pass, intent(in) :: self
         end function get
-        integer function get{Trait :: P}(self, n)
+        integer function get{AnyTrait :: P}(self, n)
             type(itself), pass, intent(in) :: self
             integer, intent(in) :: n
         end function get

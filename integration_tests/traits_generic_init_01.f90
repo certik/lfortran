@@ -79,12 +79,12 @@ module traits_generic_init_01_app
             type(U) :: res
         end function ctor0
 
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U) :: res
         end function ctor1
 
-        function ctor2{Trait :: T1, Trait :: T2, U}(a, b) result(res)
+        function ctor2{AnyTrait :: T1, AnyTrait :: T2, U}(a, b) result(res)
             class(T1), intent(in) :: a
             class(T2), intent(in) :: b
             type(U) :: res
@@ -196,14 +196,14 @@ contains
         self%arity = 0
     end function init0
 
-    function init1{Trait :: T1, U}(ctor) result(self)
+    function init1{AnyTrait :: T1, U}(ctor) result(self)
         procedure(ctor1{T1,U}) :: ctor
         type(Factory) :: self
         self%kind = type_name{U}() // "(" // type_name{T1}() // ")"
         self%arity = 1
     end function init1
 
-    function init2{Trait :: T1, Trait :: T2, U}(ctor) result(self)
+    function init2{AnyTrait :: T1, AnyTrait :: T2, U}(ctor) result(self)
         procedure(ctor2{T1,T2,U}) :: ctor
         type(Factory) :: self
         self%kind = type_name{U}() // "(" // type_name{T1}() // "," // &
@@ -249,7 +249,7 @@ module traits_generic_init_01_container
 
 contains
 
-    subroutine register0{Trait :: P, P :: U}(self, ctor)
+    subroutine register0{AnyTrait :: P, P :: U}(self, ctor)
         class(Container), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
         self%n = self%n + 1
@@ -257,7 +257,7 @@ contains
         self%facts(self%n) = Factory(ctor)
     end subroutine register0
 
-    subroutine register1{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+    subroutine register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
         class(Container), intent(inout) :: self
         procedure(ctor1{T1,U}) :: ctor
         self%n = self%n + 1
@@ -265,7 +265,7 @@ contains
         self%facts(self%n) = Factory(ctor)
     end subroutine register1
 
-    subroutine register2{Trait :: P, Trait :: T1, Trait :: T2, P :: U}(self, ctor)
+    subroutine register2{AnyTrait :: P, AnyTrait :: T1, AnyTrait :: T2, P :: U}(self, ctor)
         class(Container), intent(inout) :: self
         procedure(ctor2{T1,T2,U}) :: ctor
         self%n = self%n + 1
@@ -331,7 +331,7 @@ contains
         self%scale = scale
     end function gauge_of
 
-    function service_from{Trait :: T1, IClient :: U}(ctor, a) result(self)
+    function service_from{AnyTrait :: T1, IClient :: U}(ctor, a) result(self)
         procedure(ctor1{T1,U}) :: ctor
         class(T1), intent(in) :: a
         type(Service) :: self

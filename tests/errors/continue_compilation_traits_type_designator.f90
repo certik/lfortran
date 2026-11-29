@@ -107,7 +107,7 @@ module continue_compilation_traits_type_designator_m
         subroutine mk_sub()
         end subroutine mk_sub
 
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U) :: res
         end function ctor1
@@ -178,7 +178,7 @@ contains
         procedure(mk_two) :: f
     end subroutine gen_two
 
-    function build1{Trait :: T1, U}(ctor, a) result(r)
+    function build1{AnyTrait :: T1, U}(ctor, a) result(r)
         procedure(ctor1{T1,U}) :: ctor
         class(T1), intent(in) :: a
         type(U) :: r

@@ -180,7 +180,7 @@ module traits_type_designator_01_m
             type(U) :: res
         end function ctor0
 
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U) :: res
         end function ctor1
@@ -308,7 +308,7 @@ contains
         r = ctor()
     end function build0
 
-    function build1{Trait :: T1, U}(ctor, a) result(r)
+    function build1{AnyTrait :: T1, U}(ctor, a) result(r)
         procedure(ctor1{T1,U}) :: ctor
         class(T1), intent(in) :: a
         type(U) :: r
@@ -316,14 +316,14 @@ contains
     end function build1
 
     ! P given, T1 and U inferred from the designated initializer.
-    function register1{Trait :: P, Trait :: T1, P :: U}(ctor, a) result(r)
+    function register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(ctor, a) result(r)
         procedure(ctor1{T1,U}) :: ctor
         class(T1), intent(in) :: a
         class(P), allocatable :: r
         r = ctor(a)
     end function register1
 
-    subroutine registry_register0{Trait :: P, P :: U}(self, ctor)
+    subroutine registry_register0{AnyTrait :: P, P :: U}(self, ctor)
         class(Registry), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
         class(P), allocatable :: obj
@@ -331,7 +331,7 @@ contains
         self%last = len(type_name{P}()) + 10 * len(type_name{U}())
     end subroutine registry_register0
 
-    subroutine registry_register1{Trait :: P, Trait :: T1, P :: U}(self, ctor, a)
+    subroutine registry_register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor, a)
         class(Registry), intent(inout) :: self
         procedure(ctor1{T1,U}) :: ctor
         class(T1), intent(in) :: a

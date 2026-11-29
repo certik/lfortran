@@ -4,11 +4,11 @@
 module generics
    implicit none
    private
-   public :: INumeric, origin
+   public :: Numeric, origin
 
-   abstract interface :: INumeric
+   abstract interface :: Numeric
       integer
-   end interface INumeric
+   end interface Numeric
 
 contains
 

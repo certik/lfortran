@@ -1,6 +1,6 @@
 ! Generic abstract interfaces and inference through dummy procedures (DI
-! extension E4). The abstract interfaces ctor0{U}, ctor1{Trait :: T1, U}
-! and ctor2{Trait :: T1, Trait :: T2, U} describe initializers taking
+! extension E4). The abstract interfaces ctor0{U}, ctor1{AnyTrait :: T1, U}
+! and ctor2{AnyTrait :: T1, AnyTrait :: T2, U} describe initializers taking
 ! zero, one or two trait objects; map1{T, U} a function of intrinsic types.
 ! A generic procedure with a dummy `procedure(ctor1{T1,U}) :: ctor` infers
 ! T1 and U from the characteristics of the actual procedure, alone or
@@ -60,12 +60,12 @@ module traits_generic_interface_01_m
             type(U) :: res
         end function ctor0
 
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U) :: res
         end function ctor1
 
-        function ctor2{Trait :: T1, Trait :: T2, U}(a, b) result(res)
+        function ctor2{AnyTrait :: T1, AnyTrait :: T2, U}(a, b) result(res)
             class(T1), intent(in) :: a
             class(T2), intent(in) :: b
             type(U) :: res
@@ -142,14 +142,14 @@ contains
     end function build0
 
     ! T1 and U inferred from the actual procedure and the trait object.
-    function build1{Trait :: T1, U}(ctor, a) result(r)
+    function build1{AnyTrait :: T1, U}(ctor, a) result(r)
         procedure(ctor1{T1,U}) :: ctor
         class(T1), intent(in) :: a
         type(U) :: r
         r = ctor(a)
     end function build1
 
-    function build2{Trait :: T1, Trait :: T2, U}(ctor, a, b) result(r)
+    function build2{AnyTrait :: T1, AnyTrait :: T2, U}(ctor, a, b) result(r)
         procedure(ctor2{T1,T2,U}) :: ctor
         class(T1), intent(in) :: a
         class(T2), intent(in) :: b
@@ -158,7 +158,7 @@ contains
     end function build2
 
     ! P given, T1 and U inferred; type(U) converts to class(P).
-    function register1{Trait :: P, Trait :: T1, P :: U}(ctor, a) result(r)
+    function register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(ctor, a) result(r)
         procedure(ctor1{T1,U}) :: ctor
         class(T1), intent(in) :: a
         class(P), allocatable :: r
@@ -167,7 +167,7 @@ contains
 
     ! The dummy ctor, whose interface is ctor1{T1,U}, passed on: build1
     ! infers its own T1 and U from it.
-    function forward1{Trait :: T1, U}(ctor, a) result(r)
+    function forward1{AnyTrait :: T1, U}(ctor, a) result(r)
         procedure(ctor1{T1,U}) :: ctor
         class(T1), intent(in) :: a
         type(U) :: r
@@ -175,7 +175,7 @@ contains
     end function forward1
 
     ! A local procedure pointer whose interface mentions the parameters.
-    function through_pointer{Trait :: T1, U}(ctor, a) result(r)
+    function through_pointer{AnyTrait :: T1, U}(ctor, a) result(r)
         procedure(ctor1{T1,U}) :: ctor
         class(T1), intent(in) :: a
         type(U) :: r
@@ -200,7 +200,7 @@ contains
     end subroutine apply_visit
 
     ! Only the procedure binds T1 and U.
-    function type_names1{Trait :: T1, U}(ctor) result(names)
+    function type_names1{AnyTrait :: T1, U}(ctor) result(names)
         procedure(ctor1{T1,U}) :: ctor
         character(:), allocatable :: names
         names = type_name{T1}() // "->" // type_name{U}()

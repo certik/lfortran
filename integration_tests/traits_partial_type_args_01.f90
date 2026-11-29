@@ -63,13 +63,13 @@ contains
         if (x /= x) r = y
     end function pair
 
-    function wrap{Trait :: P, P :: U}(x) result(r)
+    function wrap{AnyTrait :: P, P :: U}(x) result(r)
         type(U), intent(in) :: x
         class(P), allocatable :: r
         r = x
     end function wrap
 
-    function described{Trait :: P, P :: U}(x) result(r)
+    function described{AnyTrait :: P, P :: U}(x) result(r)
         type(U), intent(in) :: x
         character(:), allocatable :: r
         r = type_name{P}() // "/" // type_name{U}()
@@ -100,30 +100,30 @@ contains
     end function as_show
 
     ! A forwarded trait and a concrete type.
-    function make{Trait :: P}(n) result(r)
+    function make{AnyTrait :: P}(n) result(r)
         integer, intent(in) :: n
         class(P), allocatable :: r
         r = wrap{P}(A(n))
     end function make
 
     ! Pure forwarding of a generic that mixes.
-    function make_twice{Trait :: P}(n) result(r)
+    function make_twice{AnyTrait :: P}(n) result(r)
         integer, intent(in) :: n
         class(P), allocatable :: r
         r = make{P}(n + 1)
     end function make_twice
 
-    function names{Trait :: P}() result(r)
+    function names{AnyTrait :: P}() result(r)
         character(:), allocatable :: r
         r = described{P}(B())
     end function names
 
-    function names_twice{Trait :: Q}() result(r)
+    function names_twice{AnyTrait :: Q}() result(r)
         character(:), allocatable :: r
         r = names{Q}() // "+" // described{Q}(A())
     end function names_twice
 
-    subroutine put{Trait :: P, P :: U}(self, x, n)
+    subroutine put{AnyTrait :: P, P :: U}(self, x, n)
         type(Box), intent(in) :: self
         type(U), intent(in) :: x
         integer, intent(out) :: n
@@ -142,7 +142,7 @@ contains
         if (y /= y) r = x
     end function combine
 
-    subroutine put_free{Trait :: P, P :: U}(x, n)
+    subroutine put_free{AnyTrait :: P, P :: U}(x, n)
         type(U), intent(in) :: x
         integer, intent(out) :: n
         class(P), allocatable :: v
@@ -152,7 +152,7 @@ contains
     end subroutine put_free
 
     ! Type-bound and subroutine calls that mix.
-    function through_box{Trait :: P, INum :: T}(bx, x) result(r)
+    function through_box{AnyTrait :: P, INum :: T}(bx, x) result(r)
         type(Box), intent(in) :: bx
         type(T), intent(in) :: x
         type(T) :: r

@@ -15,11 +15,11 @@ module traits_overloaded_trait_object_02_m
     end interface IMarker
 
     abstract interface :: ICounter
-        integer function bump{Trait :: P}(self, x)
+        integer function bump{AnyTrait :: P}(self, x)
             type(itself), pass, intent(in) :: self
             integer, intent(in) :: x
         end function bump
-        integer function bump{Trait :: P}(self, x, y)
+        integer function bump{AnyTrait :: P}(self, x, y)
             type(itself), pass, intent(in) :: self
             integer, intent(in) :: x, y
         end function bump
@@ -45,14 +45,14 @@ contains
         marker_tag = self%n
     end function marker_tag
 
-    integer function bump1{Trait :: P}(self, x) result(r)
+    integer function bump1{AnyTrait :: P}(self, x) result(r)
         type(Counter), intent(in) :: self
         integer, intent(in) :: x
         r = x + 1 + self%bias
         if (len(type_name{P}()) < 0) r = 0
     end function bump1
 
-    integer function bump2{Trait :: P}(self, x, y) result(r)
+    integer function bump2{AnyTrait :: P}(self, x, y) result(r)
         type(Counter), intent(in) :: self
         integer, intent(in) :: x, y
         r = x + y

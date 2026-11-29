@@ -1,7 +1,7 @@
 ! The dependency injection container of the DI extension (Sects. 3.10,
 ! 3.12, 3.13 and 4.2-4.4) without overloaded generic initializers: generic
-! factory types `Factory0{U}`, `Factory1{Trait :: T1, U}` and
-! `Factory2{Trait :: T1, Trait :: T2, U}` store an initializer in a private
+! factory types `Factory0{U}`, `Factory1{AnyTrait :: T1, U}` and
+! `Factory2{AnyTrait :: T1, AnyTrait :: T2, U}` store an initializer in a private
 ! procedure-pointer component and implement `IFactory`; their `create`
 ! resolves the initializer's arguments through `c%resolve{T1}()` (E10).
 ! Generic helpers of the factories' module construct them with inferred type
@@ -15,7 +15,7 @@ module traits_generic_factory_01_resolver
     public :: IResolver
 
     abstract interface :: IResolver
-        function resolve{Trait :: P}(self) result(res)
+        function resolve{AnyTrait :: P}(self) result(res)
             type(itself), pass, intent(in) :: self
             class(P), allocatable :: res
         end function resolve
@@ -47,12 +47,12 @@ module traits_generic_factory_01_interfaces
             type(U) :: res
         end function ctor0
 
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U) :: res
         end function ctor1
 
-        function ctor2{Trait :: T1, Trait :: T2, U}(a, b) result(res)
+        function ctor2{AnyTrait :: T1, AnyTrait :: T2, U}(a, b) result(res)
             class(T1), intent(in) :: a
             class(T2), intent(in) :: b
             type(U) :: res
@@ -211,14 +211,14 @@ module traits_generic_factory_01_factories
         procedure :: create => create0
     end type Factory0
 
-    type, sealed, implements(IFactory) :: Factory1{Trait :: T1, U}
+    type, sealed, implements(IFactory) :: Factory1{AnyTrait :: T1, U}
         private
         procedure(ctor1{T1,U}), pointer, nopass :: ctor => null()
     contains
         procedure :: create => create1
     end type Factory1
 
-    type, sealed, implements(IFactory) :: Factory2{Trait :: T1, Trait :: T2, U}
+    type, sealed, implements(IFactory) :: Factory2{AnyTrait :: T1, AnyTrait :: T2, U}
         private
         procedure(ctor2{T1,T2,U}), pointer, nopass :: ctor => null()
     contains
@@ -233,13 +233,13 @@ contains
         f = Factory0(ctor)
     end function make_factory0
 
-    function make_factory1{Trait :: T1, U}(ctor) result(f)
+    function make_factory1{AnyTrait :: T1, U}(ctor) result(f)
         procedure(ctor1{T1,U}) :: ctor
         class(IFactory), allocatable :: f
         f = Factory1(ctor)
     end function make_factory1
 
-    function make_factory2{Trait :: T1, Trait :: T2, U}(ctor) result(f)
+    function make_factory2{AnyTrait :: T1, AnyTrait :: T2, U}(ctor) result(f)
         procedure(ctor2{T1,T2,U}) :: ctor
         class(IFactory), allocatable :: f
         f = Factory2(ctor)
@@ -299,7 +299,7 @@ module traits_generic_factory_01_container
 
 contains
 
-    function resolve{Trait :: P}(self) result(res)
+    function resolve{AnyTrait :: P}(self) result(res)
         type(Container), intent(in) :: self
         class(P), allocatable :: res
         class(*), allocatable :: obj

@@ -2,7 +2,7 @@
     "basename": "run-traits_trait_param_array_02-4e51326",
     "cmd": "lfortran --no-color {infile}",
     "infile": "tests/../integration_tests/traits_trait_param_array_02.f90",
-    "infile_hash": "2104adaa8ac7b0c7fd012de79dc4f30ae135e9fd43d3f4c196a169a8",
+    "infile_hash": "117cb19593ab5db0377274f08d0b59140cf8923c5aa85c478a1ff109",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,

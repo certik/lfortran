@@ -3,10 +3,10 @@
 ! program of that name, the USE without a nature in the separately compiled
 ! traits_generics_module_03_plain accesses the intrinsic module, the same one
 ! that `use, intrinsic ::` accesses here, so the generics constrained by
-! either INumeric forward to each other and admit every numeric kind
+! either Numeric forward to each other and admit every numeric kind
 ! (real(real128) in traits_generics_module_04).
 module traits_generics_module_03_intrinsic
-   use, intrinsic :: generics, only: INumeric
+   use, intrinsic :: generics, only: Numeric
    use traits_generics_module_03_plain, only: plain_total
    implicit none
    private
@@ -14,7 +14,7 @@ module traits_generics_module_03_intrinsic
 
 contains
 
-   function twice{INumeric :: T}(x) result(r)
+   function twice{Numeric :: T}(x) result(r)
       type(T), intent(in) :: x(:)
       type(T)             :: r
       r = plain_total(x) + plain_total{T}(x)

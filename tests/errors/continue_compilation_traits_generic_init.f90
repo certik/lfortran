@@ -31,7 +31,7 @@ module continue_compilation_traits_generic_init_m
             type(U) :: res
         end function ctor0
 
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U) :: res
         end function ctor1
@@ -87,7 +87,7 @@ contains
         self%arity = 0
     end function init0
 
-    function init1{Trait :: T1, IPrinter :: U}(ctor) result(self)
+    function init1{AnyTrait :: T1, IPrinter :: U}(ctor) result(self)
         procedure(ctor1{T1,U}) :: ctor
         type(Factory) :: self
         self%arity = 1

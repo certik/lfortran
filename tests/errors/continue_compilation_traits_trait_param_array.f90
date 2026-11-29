@@ -1,4 +1,4 @@
-! Arrays of trait objects of a trait parameter `{Trait :: P}` (#18485):
+! Arrays of trait objects of a trait parameter `{AnyTrait :: P}` (#18485):
 ! the trait bound to P is not known in the generic, so a class(P) array is
 ! allocated only with a class(P) source and takes only class(P) arrays; its
 ! elements are defined only in definable arrays; and a generic message
@@ -24,38 +24,38 @@ contains
         a_code = self%v
     end function a_code
 
-    integer function count_items{Trait :: P}(arr) result(n)
+    integer function count_items{AnyTrait :: P}(arr) result(n)
         class(P), intent(in) :: arr(:)
         n = size(arr)
     end function count_items
 
-    subroutine typed{Trait :: P}(arr)
+    subroutine typed{AnyTrait :: P}(arr)
         class(P), allocatable, intent(inout) :: arr(:)
         allocate(A :: arr(2))
     end subroutine typed
 
-    subroutine concrete_source{Trait :: P}(arr)
+    subroutine concrete_source{AnyTrait :: P}(arr)
         class(P), allocatable, intent(inout) :: arr(:)
         allocate(arr(2), source=A(3))
     end subroutine concrete_source
 
-    subroutine molded{Trait :: P}(arr, b)
+    subroutine molded{AnyTrait :: P}(arr, b)
         class(P), allocatable, intent(inout) :: arr(:)
         class(P), intent(in) :: b(:)
         allocate(arr(2), mold=b)
     end subroutine molded
 
-    integer function concrete_actual{Trait :: P}() result(n)
+    integer function concrete_actual{AnyTrait :: P}() result(n)
         type(A) :: xs(2)
         n = count_items{P}(xs)
     end function concrete_actual
 
-    integer function other_trait{Trait :: P}(arr) result(n)
+    integer function other_trait{AnyTrait :: P}(arr) result(n)
         class(IShow), intent(in) :: arr(:)
         n = count_items{P}(arr)
     end function other_trait
 
-    subroutine define_in{Trait :: P}(arr, x)
+    subroutine define_in{AnyTrait :: P}(arr, x)
         class(P), intent(in) :: arr(:)
         class(P), intent(in) :: x
         arr(1) = x
@@ -72,7 +72,7 @@ module continue_compilation_traits_trait_param_array_m1
     implicit none
 
     abstract interface :: IResolver
-        function resolve{Trait :: P}(self) result(res)
+        function resolve{AnyTrait :: P}(self) result(res)
             type(itself), intent(in), pass :: self
             class(P), allocatable :: res
         end function resolve
@@ -86,7 +86,7 @@ module continue_compilation_traits_trait_param_array_m1
 
 contains
 
-    function container_resolve{Trait :: P}(self) result(res)
+    function container_resolve{AnyTrait :: P}(self) result(res)
         type(Container), intent(in) :: self
         class(P), allocatable :: res
         class(P), allocatable :: cache(:)
@@ -99,7 +99,7 @@ module continue_compilation_traits_trait_param_array_m2
     implicit none
 
     abstract interface :: IFinder
-        function find{Trait :: P}(self) result(res)
+        function find{AnyTrait :: P}(self) result(res)
             type(itself), intent(in), pass :: self
             class(P), allocatable :: res
         end function find
@@ -113,7 +113,7 @@ module continue_compilation_traits_trait_param_array_m2
 
 contains
 
-    function cached{Trait :: P}(x) result(r)
+    function cached{AnyTrait :: P}(x) result(r)
         class(P), intent(in) :: x
         class(P), allocatable :: r
         class(P), allocatable :: items(:)
@@ -121,7 +121,7 @@ contains
         r = items(2)
     end function cached
 
-    function finder_find{Trait :: P}(self) result(res)
+    function finder_find{AnyTrait :: P}(self) result(res)
         type(Finder), intent(in) :: self
         class(P), allocatable :: res
         class(*), allocatable :: obj
@@ -146,24 +146,24 @@ contains
         n = size(arr)
     end function show_all
 
-    integer function named_dummy{Trait :: P}(arr) result(n)
+    integer function named_dummy{AnyTrait :: P}(arr) result(n)
         class(P), intent(in) :: arr(:)
         n = show_all(arr)
     end function named_dummy
 
-    subroutine array_source{Trait :: P}(arr, b)
+    subroutine array_source{AnyTrait :: P}(arr, b)
         class(P), allocatable, intent(inout) :: arr(:)
         class(P), intent(in) :: b(:)
         allocate(arr(2), source=b)
     end subroutine array_source
 
-    subroutine define_section{Trait :: P}(arr, x)
+    subroutine define_section{AnyTrait :: P}(arr, x)
         class(P), intent(inout) :: arr(:)
         class(P), intent(in) :: x
         arr(1:2) = x
     end subroutine define_section
 
-    subroutine define_element{Trait :: P}(arr, x)
+    subroutine define_element{AnyTrait :: P}(arr, x)
         class(P), intent(inout) :: arr(:)
         class(P), intent(in) :: x
         arr(1) = x
@@ -192,13 +192,13 @@ module continue_compilation_traits_trait_param_array_m4
     implicit none
 
     abstract interface :: ILookup
-        function lookup{Trait :: P}(self) result(res)
+        function lookup{AnyTrait :: P}(self) result(res)
             type(itself), intent(in), pass :: self
             class(P), allocatable :: res
         end function lookup
     end interface ILookup
 
-    type :: Vec{Trait :: P}
+    type :: Vec{AnyTrait :: P}
         class(P), allocatable :: items(:)
     end type Vec
 
@@ -210,7 +210,7 @@ module continue_compilation_traits_trait_param_array_m4
 
 contains
 
-    function direct_lookup{Trait :: P}(self) result(res)
+    function direct_lookup{AnyTrait :: P}(self) result(res)
         type(Direct), intent(in) :: self
         class(P), allocatable :: res
         type(Vec{P}) :: v

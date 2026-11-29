@@ -1,15 +1,15 @@
 ! The paper's client of the intrinsic module generics (traits.tex,
-! "Predefined traits"): ISum is constrained by the predefined INumeric, the
+! "Predefined traits"): ISum is constrained by the predefined Numeric, the
 ! closed type set integer(*) | real(*) | complex(*). Adder implements it with
 ! a generic procedure checked once against every member.
 module traits_generics_module_01_sums
-   use, intrinsic :: generics, only: INumeric
+   use, intrinsic :: generics, only: Numeric
    implicit none
    private
    public :: ISum, Adder, total
 
    abstract interface :: ISum
-      function sum{INumeric :: T}(x) result(s)
+      function sum{Numeric :: T}(x) result(s)
          type(T), intent(in) :: x(:)
          type(T)             :: s
       end function sum
@@ -22,7 +22,7 @@ module traits_generics_module_01_sums
 
 contains
 
-   function total{INumeric :: T}(x) result(s)
+   function total{Numeric :: T}(x) result(s)
       type(T), intent(in) :: x(:)
       type(T)             :: s
       integer             :: i

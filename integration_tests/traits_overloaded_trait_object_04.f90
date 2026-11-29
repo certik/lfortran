@@ -1,5 +1,5 @@
 ! Regression test for https://github.com/lfortran/lfortran/issues/18647:
-! a DI container implementing IContainer whose register0{Trait::P, P::U}
+! a DI container implementing IContainer whose register0{AnyTrait::P, P::U}
 ! wraps the constructor in Factory(ctor) -> Factory0{U}(ctor) boxed into
 ! class(IFactory), registered through a class(IContainer) trait object and
 ! resolved and invoked at runtime.
@@ -8,7 +8,7 @@ module traits_overloaded_trait_object_04_interfaces
     implicit none
 
     abstract interface :: IResolver
-        function resolve{Trait :: P}(self) result(res)
+        function resolve{AnyTrait :: P}(self) result(res)
             type(itself), pass, intent(in) :: self
             class(P), allocatable :: res
         end function resolve
@@ -29,7 +29,7 @@ module traits_overloaded_trait_object_04_interfaces
     end interface
 
     abstract interface, extends(IResolver) :: IContainer
-        subroutine register{Trait :: P, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
@@ -108,14 +108,14 @@ contains
         type(Container) :: self
     end function init
 
-    subroutine register0{Trait :: P, P :: U}(self, ctor)
+    subroutine register0{AnyTrait :: P, P :: U}(self, ctor)
         type(Container), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
         self%saved_key = type_name{P}(qualified=.true.)
         self%saved_factory = Factory(ctor)
     end subroutine register0
 
-    function resolve{Trait :: P}(self) result(res)
+    function resolve{AnyTrait :: P}(self) result(res)
         type(Container), intent(in) :: self
         class(P), allocatable :: res
         if (.not. allocated(self%saved_factory)) error stop 10

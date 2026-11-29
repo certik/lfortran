@@ -17,14 +17,14 @@ end module cc_traits_kind_sets_own_name
 
 ! E01: an INTRINSIC use accesses the intrinsic module only.
 module cc_traits_kind_sets_intrinsic_name
-    use, intrinsic :: generics, only: INumeric
+    use, intrinsic :: generics, only: Numeric
     implicit none
 end module cc_traits_kind_sets_intrinsic_name
 
 ! E02: so does a use without a module nature when the program has no module
 ! named generics.
 module cc_traits_kind_sets_plain_name
-    use generics, only: INumeric
+    use generics, only: Numeric
     implicit none
 end module cc_traits_kind_sets_plain_name
 
@@ -32,6 +32,6 @@ end module cc_traits_kind_sets_plain_name
 subroutine cc_traits_kind_sets_block_name()
     implicit none
     block
-        use, intrinsic :: generics, only: INumeric
+        use, intrinsic :: generics, only: Numeric
     end block
 end subroutine cc_traits_kind_sets_block_name

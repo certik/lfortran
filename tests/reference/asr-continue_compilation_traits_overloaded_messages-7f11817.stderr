@@ -11,15 +11,15 @@ warning: traits are an experimental LFortran extension; use ordinary derived typ
 semantic error: overloaded generic messages 'register' of trait 'isame' are not distinguishable: some types that their generic parameters admit make a reference match both
   --> tests/errors/continue_compilation_traits_overloaded_messages.f90:84:9 - 87:31
    |
-84 |            subroutine register{Trait :: Q, Q :: V}(self, make)
-   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+84 |            subroutine register{AnyTrait :: Q, Q :: V}(self, make)
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
 ...
    |
 87 |            end subroutine register
    | ...^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
    |
-80 |            subroutine register{Trait :: P, P :: U}(self, ctor)
-   |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~...
+80 |            subroutine register{AnyTrait :: P, P :: U}(self, ctor)
+   |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~...
 ...
    |
 83 |            end subroutine register
@@ -46,8 +46,8 @@ semantic error: type 'container' does not implement the overloaded generic messa
 117 |    
     | ...^ 
     |
- 37 |            subroutine register{Trait :: P, Trait :: T1, P :: U}(self, ctor)
-    |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~...
+ 37 |            subroutine register{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
+    |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~...
 ...
     |
  40 |            end subroutine register
@@ -65,8 +65,8 @@ semantic error: type 'container' does not implement the overloaded generic messa
 138 |    
     | ...^ 
     |
- 37 |            subroutine register{Trait :: P, Trait :: T1, P :: U}(self, ctor)
-    |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~...
+ 37 |            subroutine register{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
+    |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~...
 ...
     |
  40 |            end subroutine register
@@ -85,15 +85,15 @@ semantic error: overloaded declarations of trait method 'run' are not implemente
 semantic error: overloaded generic messages 'run' of trait 'imix' must all be functions or all subroutines
    --> tests/errors/continue_compilation_traits_overloaded_messages.f90:205:9 - 208:24
     |
-205 |            integer function run{Trait :: P}(self, n)
-    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+205 |            integer function run{AnyTrait :: P}(self, n)
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
 ...
     |
 208 |            end function run
     | ...^^^^^^^^^^^^^^^^^^^^^^^^ 
     |
-202 |            subroutine run{Trait :: P}(self)
-    |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~...
+202 |            subroutine run{AnyTrait :: P}(self)
+    |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~...
 ...
     |
 204 |            end subroutine run
@@ -143,8 +143,8 @@ semantic error: type 'container' does not implement the overloaded generic messa
 332 |    
     | ...^ 
     |
-320 |            subroutine register{Trait :: P, Trait :: T1, Trait :: T2, P :: U}(self, ctor)
-    |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~...
+320 |            subroutine register{AnyTrait :: P, AnyTrait :: T1, AnyTrait :: T2, P :: U}(self, ctor)
+    |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~...
 ...
     |
 323 |            end subroutine register

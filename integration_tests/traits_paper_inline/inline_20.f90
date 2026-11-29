@@ -1,9 +1,9 @@
 module user_code
 
-   use, intrinsic :: generics, only: INumeric
+   use, intrinsic :: generics, only: Numeric
 
    abstract interface :: ISum
-      function sum{INumeric :: T}(self,x) result(s)
+      function sum{Numeric :: T}(self,x) result(s)
          type(itself), intent(in), pass :: self
          type(T), intent(in) :: x(:)
          type(T)             :: s

@@ -43,7 +43,7 @@ module continue_compilation_traits_generic_overload_m
             type(U) :: res
         end function ctor0
 
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U) :: res
         end function ctor1
@@ -96,13 +96,13 @@ contains
         logger_level = self%lv
     end function logger_level
 
-    subroutine register0{Trait :: P, P :: U}(self, ctor)
+    subroutine register0{AnyTrait :: P, P :: U}(self, ctor)
         class(Container), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
         self%n = 0
     end subroutine register0
 
-    subroutine register1{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+    subroutine register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
         class(Container), intent(inout) :: self
         procedure(ctor1{T1,U}) :: ctor
         self%n = 1

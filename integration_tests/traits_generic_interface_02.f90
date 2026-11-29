@@ -38,7 +38,7 @@ module traits_generic_interface_02_m
             type(U) :: res
         end function ctor0
 
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U) :: res
         end function ctor1
@@ -98,7 +98,7 @@ contains
         y = nint(2 * x)
     end function twice
 
-    function build1{Trait :: T1, U}(ctor, a) result(r)
+    function build1{AnyTrait :: T1, U}(ctor, a) result(r)
         procedure(ctor1{T1,U}) :: ctor
         class(T1), intent(in) :: a
         type(U) :: r

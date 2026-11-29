@@ -17,11 +17,11 @@ module traits_trait_param_array_05_m
         procedure :: get => num_get
     end type Num
 
-    type :: Entry{trait :: U}
+    type :: Entry{AnyTrait :: U}
         class(U), allocatable :: elem
     end type Entry
 
-    type, public, sealed :: Vector{trait :: U}
+    type, public, sealed :: Vector{AnyTrait :: U}
         type(Entry{U}), allocatable :: elements(:)
     contains
         initial :: init

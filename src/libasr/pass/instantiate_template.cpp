@@ -3486,6 +3486,11 @@ public:
     }
 
     void instantiate_StructMethodDeclaration(ASR::StructMethodDeclaration_t* x) {
+        ASR::symbol_t *owner = ASRUtils::get_asr_owner(&x->base);
+        if (owner && ASR::is_a<ASR::Struct_t>(*owner) &&
+                ASRUtils::is_symbolic_generic_instance(*ASR::down_cast<ASR::Struct_t>(owner))) {
+            return;
+        }
         ASR::StructMethodDeclaration_t* new_c = ASR::down_cast<ASR::StructMethodDeclaration_t>(new_sym);
 
         ASR::symbol_t* new_proc = new_c->m_proc;
@@ -3995,7 +4000,8 @@ public:
         }
         ASR::symbol_t *owner = ASRUtils::get_asr_owner(binding);
         if (!owner || !ASR::is_a<ASR::Struct_t>(*owner) ||
-                !ASRUtils::generic_type_definition_metadata(*ASR::down_cast<ASR::Struct_t>(owner))) {
+                (!ASRUtils::generic_type_definition_metadata(*ASR::down_cast<ASR::Struct_t>(owner)) &&
+                 !ASRUtils::is_symbolic_generic_instance(*ASR::down_cast<ASR::Struct_t>(owner)))) {
             return nullptr;
         }
         ASR::symbol_t *declared = ASRUtils::get_struct_sym_from_struct_expr(dt);

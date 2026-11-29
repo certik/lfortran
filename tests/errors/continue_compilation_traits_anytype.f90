@@ -1,4 +1,4 @@
-! The predefined names AnyType and Trait cannot name a derived type or a
+! The predefined names AnyType and AnyTrait cannot name a derived type or a
 ! trait, and an unconstrained generic parameter has no operations.
 module continue_compilation_traits_anytype_m1
     implicit none
@@ -9,9 +9,9 @@ end module continue_compilation_traits_anytype_m1
 
 module continue_compilation_traits_anytype_m2
     implicit none
-    type :: trait
+    type :: anytrait
         integer :: v
-    end type trait
+    end type anytrait
 end module continue_compilation_traits_anytype_m2
 
 module continue_compilation_traits_anytype_m3
@@ -25,8 +25,8 @@ end module continue_compilation_traits_anytype_m3
 
 module continue_compilation_traits_anytype_m4
     implicit none
-    abstract interface :: Trait
-    end interface Trait
+    abstract interface :: AnyTrait
+    end interface AnyTrait
 end module continue_compilation_traits_anytype_m4
 
 module continue_compilation_traits_anytype_m5

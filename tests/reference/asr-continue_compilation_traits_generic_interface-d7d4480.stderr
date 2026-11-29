@@ -17,8 +17,8 @@ semantic error: trait parameter 'p' cannot be used in type(p): a trait is not a 
 semantic error: Dummy argument 'a' not defined
    --> tests/errors/continue_compilation_traits_generic_interface.f90:104:9 - 107:30
     |
-104 |            function bad_trait{Trait :: P}(a) result(res)
-    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+104 |            function bad_trait{AnyTrait :: P}(a) result(res)
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
 ...
     |
 107 |            end function bad_trait

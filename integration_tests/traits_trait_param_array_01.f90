@@ -1,7 +1,7 @@
 ! Arrays of trait objects of a trait parameter (#18485): the component
 ! `class(U), allocatable :: elements(:)` of the generic type
-! `Vector{Trait :: U}` and `class(P)` array dummies and locals of generic
-! procedures `{Trait :: P}`. The elements of such an array share one dynamic
+! `Vector{AnyTrait :: U}` and `class(P)` array dummies and locals of generic
+! procedures `{AnyTrait :: P}`. The elements of such an array share one dynamic
 ! type, as those of a runtime trait array of a named trait do (TD-46).
 ! `Vector{IShape}` and `Vector{ILogger}` hold several element types: they
 ! grow by allocating with a trait object SOURCE and assigning elements,
@@ -102,7 +102,7 @@ module traits_trait_param_array_01_vector
     private
     public :: Vector, count_items, first, fill, swap_ends, counted_twice
 
-    type, sealed :: Vector{Trait :: U}
+    type, sealed :: Vector{AnyTrait :: U}
         class(U), allocatable :: elements(:)
     contains
         procedure, pass :: append
@@ -153,13 +153,13 @@ contains
         if (allocated(self%elements)) deallocate(self%elements)
     end subroutine clear
 
-    integer function count_items{Trait :: P}(a) result(n)
+    integer function count_items{AnyTrait :: P}(a) result(n)
         class(P), intent(in) :: a(:)
         n = size(a)
     end function count_items
 
     ! A local array, a section passed on and an element copied out.
-    function first{Trait :: P}(a) result(r)
+    function first{AnyTrait :: P}(a) result(r)
         class(P), intent(in) :: a(:)
         class(P), allocatable :: r
         class(P), allocatable :: copy(:)
@@ -168,14 +168,14 @@ contains
         r = copy(1)
     end function first
 
-    subroutine fill{Trait :: P}(x, n, a)
+    subroutine fill{AnyTrait :: P}(x, n, a)
         class(P), intent(in) :: x
         integer, intent(in) :: n
         class(P), allocatable, intent(out) :: a(:)
         allocate(a(0:n - 1), source=x)
     end subroutine fill
 
-    subroutine swap_ends{Trait :: P}(a)
+    subroutine swap_ends{AnyTrait :: P}(a)
         class(P), intent(inout) :: a(:)
         class(P), allocatable :: t
         integer :: n
@@ -185,7 +185,7 @@ contains
         a(n) = t
     end subroutine swap_ends
 
-    integer function counted_twice{Trait :: P}(a) result(n)
+    integer function counted_twice{AnyTrait :: P}(a) result(n)
         class(P), allocatable, intent(in) :: a(:)
         n = count_items{P}(a) + count_items{P}(a(2:))
     end function counted_twice

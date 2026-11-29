@@ -12800,11 +12800,11 @@ public:
         return to_lower(name) == "anytype";
     }
 
-    // `Trait` is the predefined meta-trait, which every trait satisfies: in
-    // a constraint, `{Trait :: P}` declares a trait parameter (E1). Like
+    // `AnyTrait` is the predefined meta-trait, which every trait satisfies: in
+    // a constraint, `{AnyTrait :: P}` declares a trait parameter (E1). Like
     // AnyType it is not reserved.
     static bool is_trait_meta_constraint(const std::string &name) {
-        return to_lower(name) == "trait";
+        return to_lower(name) == "anytrait";
     }
 
     // The names of the trait parameters of the generic procedure whose
@@ -12817,10 +12817,10 @@ public:
     void check_predefined_trait_name(const std::string &name, const std::string &entity,
             const Location &loc) {
         std::string lower = to_lower(name);
-        if (lower != "anytype" && lower != "trait") return;
+        if (lower != "anytype" && lower != "anytrait") return;
         diag.semantic_error_label("a " + entity + " cannot be named '" + name +
-            "', the name of the predefined " + (lower == "trait"
-                ? "meta-trait Trait" : "trait AnyType"), {loc}, "");
+            "', the name of the predefined " + (lower == "anytrait"
+                ? "meta-trait AnyTrait" : "trait AnyType"), {loc}, "");
     }
 
     ASR::Trait_t *resolve_trait(const std::string &name, const Location &loc) {
@@ -20573,12 +20573,63 @@ public:
             scope = der_type->m_symtab;
         } else if( der_type->m_parent != nullptr ) {
             member = resolve_deriv_type_proc(loc, var_name, "", nullptr, nullptr, scope, der_type->m_parent);
-        } else if (ASRUtils::is_symbolic_generic_instance(*der_type) &&
-                ASRUtils::generic_instance_definition(*ASRUtils::generic_type_instance(
-                    *der_type))->m_symtab->get_symbol(var_name)) {
-            trait_call_error("calling type-bound procedure '" + var_name + "' of '" +
-                ASRUtils::generic_type_spelling(*der_type) + "', whose type arguments are "
-                "generic parameters, is not implemented yet", loc);
+        } else if (ASRUtils::is_symbolic_generic_instance(*der_type)) {
+            auto *metadata = ASRUtils::generic_type_instance(*der_type);
+            auto *definition = ASRUtils::generic_instance_definition(*metadata);
+            ASR::symbol_t *def_member = nullptr;
+            ASR::Struct_t *def_owner = definition;
+            while (def_owner && !def_member) {
+                def_member = def_owner->m_symtab->get_symbol(var_name);
+                if (!def_member && def_owner->m_parent) {
+                    def_owner = ASR::down_cast<ASR::Struct_t>(
+                        ASRUtils::symbol_get_past_external(def_owner->m_parent));
+                } else {
+                    break;
+                }
+            }
+            if (def_member && ASR::is_a<ASR::StructMethodDeclaration_t>(*def_member)) {
+                auto *binding = ASR::down_cast<ASR::StructMethodDeclaration_t>(def_member);
+                check_binding_accessible(def_member, loc);
+                ASR::symbol_t *proc = ASRUtils::symbol_get_past_external(binding->m_proc);
+                if (ASR::is_a<ASR::Function_t>(*proc)) {
+                    auto *package = ASR::down_cast<ASR::Template_t>(
+                        ASRUtils::get_asr_owner(&definition->base));
+                    std::map<std::string, std::pair<ASR::ttype_t*, ASR::symbol_t*>> type_subs;
+                    for (size_t i = 0; i < package->n_args && i < metadata->n_arguments; i++) {
+                        type_subs[package->m_args[i]] = {
+                            metadata->m_arguments[i].m_type,
+                            metadata->m_arguments[i].m_type_declaration
+                        };
+                    }
+                    std::map<std::string, ASR::symbol_t*> symbol_subs;
+                    symbol_subs[definition->m_name] = &der_type->base;
+                    std::string sym_name = der_type->m_symtab->get_unique_name(
+                        "__symbolic_method_" + var_name, false);
+                    size_t n_diagnostics = diag.diagnostics.size();
+                    ASR::symbol_t *proc_copy = instantiate_symbol(al, der_type->m_symtab,
+                        type_subs, symbol_subs, sym_name, proc, diag);
+                    if (proc_copy && diag.diagnostics.size() == n_diagnostics) {
+                        ASR::symbol_t *method_copy = ASR::down_cast<ASR::symbol_t>(
+                            ASR::make_StructMethodDeclaration_t(al, binding->base.base.loc,
+                                der_type->m_symtab, binding->m_name, binding->m_self_argument,
+                                ASRUtils::symbol_name(proc_copy), proc_copy, binding->m_abi,
+                                binding->m_is_deferred, binding->m_is_nopass, binding->m_access,
+                                nullptr));
+                        der_type->m_symtab->add_symbol(var_name, method_copy);
+                        member = method_copy;
+                        scope = der_type->m_symtab;
+                        return member;
+                    }
+                }
+            }
+            if (def_member) {
+                trait_call_error("calling type-bound procedure '" + var_name + "' of '" +
+                    ASRUtils::generic_type_spelling(*der_type) + "', whose type arguments are "
+                    "generic parameters, is not implemented yet", loc);
+            }
+            diag.add(Diagnostic("Variable '" + dt_name + "' doesn't have any member named, '" + var_name + "'.",
+                Level::Error, Stage::Semantic, {Label("", {loc})}));
+            throw SemanticAbort();
         } else {
             diag.add(Diagnostic("Variable '" + dt_name + "' doesn't have any member named, '" + var_name + "'.",
                 Level::Error, Stage::Semantic, {Label("", {loc})}));

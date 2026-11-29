@@ -2,7 +2,7 @@
 ! (`class(T), pointer :: value => null()`, `class(IFactory), pointer :: box`,
 ! `class(ILogger), pointer :: logger`, `class(IPrinter), pointer :: printer`,
 ! `class(IWriter), pointer :: writer`) with `allocate(..., source=...)` and
-! `final` procedures on `Entry{Trait::T}` and `HashMap{Trait::T}`.
+! `final` procedures on `Entry{AnyTrait::T}` and `HashMap{AnyTrait::T}`.
 
 module traits_pointer_component_02_interfaces
    implicit none
@@ -36,7 +36,7 @@ module traits_pointer_component_02_interfaces
    end interface
 
    abstract interface :: IResolver
-      function resolve{Trait::P}(self) result(res)
+      function resolve{AnyTrait::P}(self) result(res)
          type(itself), pass, intent(in)  :: self
          class(P),           allocatable :: res
       end function resolve
@@ -55,12 +55,12 @@ module traits_pointer_component_02_interfaces
          type(U) :: res
       end function ctor0
 
-      function ctor1{Trait::T1, U}(a) result(res)
+      function ctor1{AnyTrait::T1, U}(a) result(res)
          class(T1), intent(in) :: a
          type(U)               :: res
       end function ctor1
 
-      function ctor2{Trait::T1, Trait::T2, U}(a, b) result(res)
+      function ctor2{AnyTrait::T1, AnyTrait::T2, U}(a, b) result(res)
          class(T1), intent(in) :: a
          class(T2), intent(in) :: b
          type(U)               :: res
@@ -68,17 +68,17 @@ module traits_pointer_component_02_interfaces
    end interface
 
    abstract interface, extends(IResolver) :: IContainer
-      subroutine register{Trait::P, P::U}(self, ctor)
+      subroutine register{AnyTrait::P, P::U}(self, ctor)
          type(itself), pass, intent(inout) :: self
          procedure(ctor0{U})               :: ctor
       end subroutine register
 
-      subroutine register{Trait::P, Trait::T1, P::U}(self, ctor)
+      subroutine register{AnyTrait::P, AnyTrait::T1, P::U}(self, ctor)
          type(itself), pass, intent(inout) :: self
          procedure(ctor1{T1,U})            :: ctor
       end subroutine register
 
-      subroutine register{Trait::P, Trait::T1, Trait::T2, P::U}(self, ctor)
+      subroutine register{AnyTrait::P, AnyTrait::T1, AnyTrait::T2, P::U}(self, ctor)
          type(itself), pass, intent(inout) :: self
          procedure(ctor2{T1,T2,U})         :: ctor
       end subroutine register
@@ -95,7 +95,7 @@ module traits_pointer_component_02_hashmap
    integer :: entry_finalized_count = 0
    integer, parameter :: bucket_count = 31
 
-   type, sealed :: Entry{Trait::T}
+   type, sealed :: Entry{AnyTrait::T}
       character(:), allocatable :: key
       class(T),     pointer     :: value => null()
       type(Entry{T}), pointer   :: next => null()
@@ -103,7 +103,7 @@ module traits_pointer_component_02_hashmap
       final :: finalize_entry
    end type Entry
 
-   type, sealed :: HashMap{Trait::T}
+   type, sealed :: HashMap{AnyTrait::T}
       private
       type(Entry{T}), pointer :: buckets(:) => null()
    contains
@@ -236,14 +236,14 @@ module traits_pointer_component_02_container
       procedure :: create => create0
    end type Factory0
 
-   type, sealed, implements(IFactory) :: Factory1{Trait::T1, U}
+   type, sealed, implements(IFactory) :: Factory1{AnyTrait::T1, U}
       private
       procedure(ctor1{T1,U}), pointer, nopass :: ctor => null()
    contains
       procedure :: create => create1
    end type Factory1
 
-   type, sealed, implements(IFactory) :: Factory2{Trait::T1, Trait::T2, U}
+   type, sealed, implements(IFactory) :: Factory2{AnyTrait::T1, AnyTrait::T2, U}
       private
       procedure(ctor2{T1,T2,U}), pointer, nopass :: ctor => null()
    contains
@@ -268,13 +268,13 @@ contains
       allocate(self%box, source=Factory0(ctor))
    end function init0
 
-   function init1{Trait::T1, U}(ctor) result(self)
+   function init1{AnyTrait::T1, U}(ctor) result(self)
       procedure(ctor1{T1,U}) :: ctor
       type(Factory)          :: self
       allocate(self%box, source=Factory1(ctor))
    end function init1
 
-   function init2{Trait::T1, Trait::T2, U}(ctor) result(self)
+   function init2{AnyTrait::T1, AnyTrait::T2, U}(ctor) result(self)
       procedure(ctor2{T1,T2,U}) :: ctor
       type(Factory)             :: self
       allocate(self%box, source=Factory2(ctor))
@@ -312,7 +312,7 @@ contains
       type(Container) :: self
    end function init_container
 
-   subroutine register0{Trait::P, P::U}(self, ctor)
+   subroutine register0{AnyTrait::P, P::U}(self, ctor)
       type(Container), intent(inout) :: self
       procedure(ctor0{U})            :: ctor
       character(:), allocatable      :: key
@@ -320,7 +320,7 @@ contains
       call self%factories%store(key, Factory(ctor))
    end subroutine register0
 
-   subroutine register1{Trait::P, Trait::T1, P::U}(self, ctor)
+   subroutine register1{AnyTrait::P, AnyTrait::T1, P::U}(self, ctor)
       type(Container), intent(inout) :: self
       procedure(ctor1{T1,U})         :: ctor
       character(:), allocatable      :: key
@@ -328,7 +328,7 @@ contains
       call self%factories%store(key, Factory(ctor))
    end subroutine register1
 
-   subroutine register2{Trait::P, Trait::T1, Trait::T2, P::U}(self, ctor)
+   subroutine register2{AnyTrait::P, AnyTrait::T1, AnyTrait::T2, P::U}(self, ctor)
       type(Container), intent(inout) :: self
       procedure(ctor2{T1,T2,U})      :: ctor
       character(:), allocatable      :: key
@@ -336,7 +336,7 @@ contains
       call self%factories%store(key, Factory(ctor))
    end subroutine register2
 
-   function resolve{Trait::P}(self) result(res)
+   function resolve{AnyTrait::P}(self) result(res)
       type(Container), intent(in)  :: self
       class(P),        allocatable :: res
       class(IFactory), allocatable :: fact

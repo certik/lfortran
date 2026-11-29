@@ -1,19 +1,19 @@
 ! LFortran traits extension test; GFortran does not accept this syntax.
 ! Intrinsic and nonintrinsic module `generics`: the program's own module of
 ! that name (traits_generics_module_02_generics.f90) is used by a USE without
-! a module nature and by `use, non_intrinsic ::`, and its INumeric admits only
+! a module nature and by `use, non_intrinsic ::`, and its Numeric admits only
 ! the default integer; `use, intrinsic ::` gets LFortran's intrinsic module,
-! whose INumeric admits every numeric kind, although the program's
+! whose Numeric admits every numeric kind, although the program's
 ! generics.mod is on the module search path.
 module traits_generics_module_02_plain
-   use generics, only: INumeric, origin
+   use generics, only: Numeric, origin
    implicit none
    private
    public :: plain_total, plain_origin
 
 contains
 
-   function plain_total{INumeric :: T}(x) result(s)
+   function plain_total{Numeric :: T}(x) result(s)
       type(T), intent(in) :: x(:)
       type(T)             :: s
       integer             :: i
@@ -29,7 +29,7 @@ contains
 end module traits_generics_module_02_plain
 
 module traits_generics_module_02_mine
-   use, non_intrinsic :: generics, only: Mine => INumeric, origin
+   use, non_intrinsic :: generics, only: Mine => Numeric, origin
    implicit none
    private
    public :: mine_largest, mine_origin
@@ -52,14 +52,14 @@ contains
 end module traits_generics_module_02_mine
 
 module traits_generics_module_02_intrinsic
-   use, intrinsic :: generics, only: INumeric
+   use, intrinsic :: generics, only: Numeric
    implicit none
    private
    public :: intrinsic_total
 
 contains
 
-   function intrinsic_total{INumeric :: T}(x) result(s)
+   function intrinsic_total{Numeric :: T}(x) result(s)
       type(T), intent(in) :: x(:)
       type(T)             :: s
       integer             :: i

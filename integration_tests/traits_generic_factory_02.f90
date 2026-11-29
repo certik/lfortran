@@ -35,13 +35,13 @@ module traits_generic_factory_02_m
             type(U) :: res
         end function ctor0
 
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U) :: res
         end function ctor1
     end interface
 
-    type :: Holder{Trait :: T1, U}
+    type :: Holder{AnyTrait :: T1, U}
         type(U) :: first
         procedure(ctor1{T1, U}), pointer, nopass :: ctor => null()
     contains
@@ -108,7 +108,7 @@ contains
     end function inferred_holder
 
     ! The type arguments are the generic's parameters.
-    function build_with{Trait :: T1, U}(ctor, first, a) result(r)
+    function build_with{AnyTrait :: T1, U}(ctor, first, a) result(r)
         procedure(ctor1{T1,U}) :: ctor
         type(U), intent(in) :: first
         class(T1), intent(in) :: a

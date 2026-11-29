@@ -20,7 +20,7 @@ module traits_generic_overload_03_m
         function ctor0{U}() result(res)
             type(U) :: res
         end function ctor0
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U)               :: res
         end function ctor1
@@ -28,11 +28,11 @@ module traits_generic_overload_03_m
 
     ! The two overloads in one order ...
     abstract interface :: IA
-        subroutine register{Trait :: P, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor0{U})               :: ctor
         end subroutine register
-        subroutine register{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor1{T1,U})            :: ctor
         end subroutine register
@@ -40,11 +40,11 @@ module traits_generic_overload_03_m
 
     ! ... and in the other, with other parameter names.
     abstract interface :: IB
-        subroutine register{Trait :: Q, Trait :: S, Q :: V}(self, ctor)
+        subroutine register{AnyTrait :: Q, AnyTrait :: S, Q :: V}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor1{S,V})             :: ctor
         end subroutine register
-        subroutine register{Trait :: Q, Q :: V}(self, ctor)
+        subroutine register{AnyTrait :: Q, Q :: V}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor0{V})               :: ctor
         end subroutine register
@@ -52,7 +52,7 @@ module traits_generic_overload_03_m
 
     ! One of them.
     abstract interface :: IOne
-        subroutine register{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor1{T1,U})            :: ctor
         end subroutine register
@@ -60,7 +60,7 @@ module traits_generic_overload_03_m
 
     ! An overload of an inherited message.
     abstract interface, extends(IOne) :: IBoth
-        subroutine register{Trait :: P, P :: U}(self, ctor)
+        subroutine register{AnyTrait :: P, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor0{U})               :: ctor
         end subroutine register
@@ -68,10 +68,10 @@ module traits_generic_overload_03_m
 
     ! Overloaded functions.
     abstract interface :: IGet
-        integer function get{Trait :: P}(self)
+        integer function get{AnyTrait :: P}(self)
             type(itself), pass, intent(in) :: self
         end function get
-        integer function get{Trait :: P}(self, n)
+        integer function get{AnyTrait :: P}(self, n)
             type(itself), pass, intent(in) :: self
             integer, intent(in)            :: n
         end function get
@@ -79,7 +79,7 @@ module traits_generic_overload_03_m
 
     ! A message that is not overloaded.
     abstract interface :: IAdd
-        subroutine add{Trait :: P, P :: U}(self, ctor)
+        subroutine add{AnyTrait :: P, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor0{U})               :: ctor
         end subroutine add
@@ -153,25 +153,25 @@ contains
         res%id = a%serve()
     end function make_c1
 
-    subroutine box0{Trait :: P, P :: U}(self, ctor)
+    subroutine box0{AnyTrait :: P, P :: U}(self, ctor)
         type(Box), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
         self%n0 = self%n0 + 1
     end subroutine box0
 
-    subroutine box1{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+    subroutine box1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
         type(Box), intent(inout) :: self
         procedure(ctor1{T1,U}) :: ctor
         self%n1 = self%n1 + 1
     end subroutine box1
 
-    subroutine base0{Trait :: P, P :: U}(self, ctor)
+    subroutine base0{AnyTrait :: P, P :: U}(self, ctor)
         class(Base), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
         self%n0 = self%n0 + 1
     end subroutine base0
 
-    subroutine base1{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+    subroutine base1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
         class(Base), intent(inout) :: self
         procedure(ctor1{T1,U}) :: ctor
         self%n1 = self%n1 + 1
@@ -183,18 +183,18 @@ contains
         self%nint = self%nint + n
     end subroutine child_int
 
-    integer function get0{Trait :: P}(self)
+    integer function get0{AnyTrait :: P}(self)
         type(Getter), intent(in) :: self
         get0 = self%v
     end function get0
 
-    integer function get1{Trait :: P}(self, n)
+    integer function get1{AnyTrait :: P}(self, n)
         type(Getter), intent(in) :: self
         integer, intent(in) :: n
         get1 = self%v * n
     end function get1
 
-    subroutine add0{Trait :: P, P :: U}(self, ctor)
+    subroutine add0{AnyTrait :: P, P :: U}(self, ctor)
         type(Adder), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
         self%n = self%n + 1

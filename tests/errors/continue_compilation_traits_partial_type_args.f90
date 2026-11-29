@@ -47,12 +47,12 @@ contains
         r = x
     end function combine
 
-    subroutine named{Trait :: P}(n)
+    subroutine named{AnyTrait :: P}(n)
         integer, intent(out) :: n
         n = 1
     end subroutine named
 
-    function wrap{Trait :: P, P :: U}(x) result(r)
+    function wrap{AnyTrait :: P, P :: U}(x) result(r)
         type(U), intent(in) :: x
         class(P), allocatable :: r
         r = x
@@ -77,7 +77,7 @@ contains
     end function unconstrained
 
     ! Plain does not implement the trait bound to P in make{IShow}.
-    function make{Trait :: P}() result(r)
+    function make{AnyTrait :: P}() result(r)
         class(P), allocatable :: r
         r = wrap{P}(Plain())
     end function make

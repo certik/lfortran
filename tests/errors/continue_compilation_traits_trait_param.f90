@@ -1,4 +1,4 @@
-! Trait parameters `{Trait :: P}` (E1) and conformance constraints
+! Trait parameters `{AnyTrait :: P}` (E1) and conformance constraints
 ! `{P :: U}` (E2): a trait is not a type, the arguments of trait and type
 ! parameters are checked, and the type bound to U must implement the trait
 ! bound to P.
@@ -17,7 +17,7 @@ module continue_compilation_traits_trait_param_m0
     end interface IOther
 
     abstract interface :: IResolver
-        function resolve{Trait :: P}(self) result(res)
+        function resolve{AnyTrait :: P}(self) result(res)
             type(itself), intent(in), pass :: self
             class(P), allocatable :: res
         end function resolve
@@ -40,7 +40,7 @@ contains
         a_code = self%v
     end function a_code
 
-    subroutine none{Trait :: P}()
+    subroutine none{AnyTrait :: P}()
     end subroutine none
 
     integer function first{IShow :: T}(x) result(r)
@@ -48,7 +48,7 @@ contains
         r = x%code()
     end function first
 
-    subroutine register0{Trait :: P, P :: U}(x)
+    subroutine register0{AnyTrait :: P, P :: U}(x)
         type(U), intent(in) :: x
     end subroutine register0
 end module continue_compilation_traits_trait_param_m0
@@ -57,7 +57,7 @@ module continue_compilation_traits_trait_param_m1
     implicit none
 contains
     ! A trait is not a type.
-    subroutine s{Trait :: P}()
+    subroutine s{AnyTrait :: P}()
         type(P) :: x
     end subroutine s
 end module continue_compilation_traits_trait_param_m1
@@ -98,7 +98,7 @@ module continue_compilation_traits_trait_param_m5
     implicit none
 contains
     ! Only an earlier trait parameter can constrain another parameter.
-    subroutine later{U :: V, Trait :: U}()
+    subroutine later{U :: V, AnyTrait :: U}()
     end subroutine later
 end module continue_compilation_traits_trait_param_m5
 
@@ -107,7 +107,7 @@ module continue_compilation_traits_trait_param_m6
     implicit none
 contains
     ! The trait bound to P is not known in the generic.
-    function make{Trait :: P}() result(r)
+    function make{AnyTrait :: P}() result(r)
         class(P), allocatable :: r
         r = A()
     end function make
@@ -118,7 +118,7 @@ module continue_compilation_traits_trait_param_m7
     implicit none
 contains
     ! A trait object of a trait parameter has no messages in the generic.
-    integer function use_view{Trait :: P}(view) result(r)
+    integer function use_view{AnyTrait :: P}(view) result(r)
         class(P), intent(in) :: view
         r = view%code()
     end function use_view
@@ -129,7 +129,7 @@ module continue_compilation_traits_trait_param_m8
     implicit none
 contains
     ! The meta-trait cannot be combined with traits.
-    subroutine combined{Trait + IShow :: P}()
+    subroutine combined{AnyTrait + IShow :: P}()
     end subroutine combined
 end module continue_compilation_traits_trait_param_m8
 
@@ -138,7 +138,7 @@ module continue_compilation_traits_trait_param_m9
     implicit none
 contains
     ! A trait parameter is not a type in a TYPE IS guard.
-    logical function exact{Trait :: P}(object) result(ok)
+    logical function exact{AnyTrait :: P}(object) result(ok)
         class(*), intent(in) :: object
         ok = .false.
         select type (x => object)
@@ -153,7 +153,7 @@ module continue_compilation_traits_trait_param_m10
     implicit none
 contains
     ! The precedence of a trait parameter's guard among trait guards.
-    integer function which{Trait :: P}(object) result(r)
+    integer function which{AnyTrait :: P}(object) result(r)
         class(*), intent(in) :: object
         r = 0
         select type (x => object)
@@ -172,7 +172,7 @@ module continue_compilation_traits_trait_param_m11
     ! (E10) only with a class(P), allocatable or scalar result and scalar
     ! numeric or logical other arguments, not with a class(P) argument.
     abstract interface :: IAccept
-        logical function accept{Trait :: P}(self, x)
+        logical function accept{AnyTrait :: P}(self, x)
             type(itself), intent(in), pass :: self
             class(P), intent(in) :: x
         end function accept
@@ -187,7 +187,7 @@ end module continue_compilation_traits_trait_param_m11
 module continue_compilation_traits_trait_param_m12
     implicit none
     ! Conformance constraints of generic derived types.
-    type :: Holder{Trait :: P, P :: U}
+    type :: Holder{AnyTrait :: P, P :: U}
         integer :: n = 0
     end type Holder
 end module continue_compilation_traits_trait_param_m12
@@ -205,13 +205,13 @@ end module continue_compilation_traits_trait_param_m13
 module continue_compilation_traits_trait_param_m14
     implicit none
     abstract interface :: IPair
-        integer function pair{Trait :: P, Trait :: Q}(self)
+        integer function pair{AnyTrait :: P, AnyTrait :: Q}(self)
             type(itself), intent(in), pass :: self
         end function pair
     end interface IPair
 contains
     ! A forwarded and a concrete trait argument through a trait object (E10).
-    integer function mixed{Trait :: T1}(c) result(r)
+    integer function mixed{AnyTrait :: T1}(c) result(r)
         class(IPair), intent(in) :: c
         r = c%pair{T1, IPair}()
     end function mixed

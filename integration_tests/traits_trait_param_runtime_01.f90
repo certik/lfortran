@@ -1,5 +1,5 @@
 ! Generic messages with trait parameters called through trait objects (DI
-! extension E10). IResolver's resolve{Trait :: P} is implemented by the
+! extension E10). IResolver's resolve{AnyTrait :: P} is implemented by the
 ! generic type-bound procedure of a sealed Container, which looks up a
 ! hand-written factory by type_name{P}(qualified=.true.), queries
 ! `class is (P)` on what it creates and returns a class(P) trait object.
@@ -7,7 +7,7 @@
 ! receives the descriptor of the trait argument; calls on type(Container)
 ! are static instances. A factory resolves its own dependency through the
 ! class(IResolver) it is given, two traits with different numbers of
-! messages are resolved, a generic procedure {Trait :: T1} forwards T1, and
+! messages are resolved, a generic procedure {AnyTrait :: T1} forwards T1, and
 ! type_name{P}() is read from the descriptor in the erased copy.
 ! GFortran does not accept this LFortran extension.
 module traits_trait_param_runtime_01_m
@@ -17,16 +17,16 @@ module traits_trait_param_runtime_01_m
         resolve_via, resolve_twice, code_through
 
     abstract interface :: IResolver
-        function resolve{Trait :: P}(self) result(res)
+        function resolve{AnyTrait :: P}(self) result(res)
             type(itself), intent(in), pass :: self
             class(P), allocatable :: res
         end function resolve
         ! Whether a factory is registered for P whose objects conform to P.
-        logical function registered{Trait :: P}(self)
+        logical function registered{AnyTrait :: P}(self)
             type(itself), intent(in), pass :: self
         end function registered
         ! A code for the name of P, checked by value in the erased copy.
-        integer function name_code{Trait :: P}(self, offset)
+        integer function name_code{AnyTrait :: P}(self, offset)
             type(itself), intent(in), pass :: self
             integer, intent(in) :: offset
         end function name_code
@@ -163,7 +163,7 @@ contains
         end select
     end subroutine retrieve
 
-    function resolve{Trait :: P}(self) result(res)
+    function resolve{AnyTrait :: P}(self) result(res)
         type(Container), intent(in) :: self
         class(P), allocatable :: res
         class(IFactory), allocatable :: fact
@@ -181,7 +181,7 @@ contains
         end select
     end function resolve
 
-    logical function registered{Trait :: P}(self) result(found)
+    logical function registered{AnyTrait :: P}(self) result(found)
         type(Container), intent(in) :: self
         class(IFactory), allocatable :: fact
         class(*), allocatable :: made
@@ -196,16 +196,16 @@ contains
         end select
     end function registered
 
-    integer function qualified_length{Trait :: Q}() result(n)
+    integer function qualified_length{AnyTrait :: Q}() result(n)
         n = len(type_name{Q}(qualified=.true.))
     end function qualified_length
 
-    integer function code_through{Trait :: Q}(c) result(n)
+    integer function code_through{AnyTrait :: Q}(c) result(n)
         class(IResolver), intent(in) :: c
         n = c%name_code{Q}(0)
     end function code_through
 
-    integer function name_code{Trait :: P}(self, offset) result(code)
+    integer function name_code{AnyTrait :: P}(self, offset) result(code)
         type(Container), intent(in) :: self
         integer, intent(in) :: offset
         code = -1
@@ -226,14 +226,14 @@ contains
 
     ! A generic procedure forwarding its trait parameter through a trait
     ! object: each instance passes its trait's descriptor.
-    function resolve_via{Trait :: T1}(c) result(r)
+    function resolve_via{AnyTrait :: T1}(c) result(r)
         class(IResolver), intent(in) :: c
         class(T1), allocatable :: r
         r = c%resolve{T1}()
     end function resolve_via
 
     ! Two trait parameters, each forwarded.
-    logical function resolve_twice{Trait :: T1, Trait :: T2}(c) result(ok)
+    logical function resolve_twice{AnyTrait :: T1, AnyTrait :: T2}(c) result(ok)
         class(IResolver), intent(in) :: c
         class(T1), allocatable :: a
         ok = c%registered{T1}() .and. .not. c%registered{T2}()

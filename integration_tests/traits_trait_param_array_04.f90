@@ -1,13 +1,13 @@
 ! The MRE of https://github.com/lfortran/lfortran/issues/18554, verbatim:
-! Vector{trait::U} has a component that is an array of another generic type
+! Vector{AnyTrait::U} has a component that is an array of another generic type
 ! instantiated on the same trait parameter, Entry{U}.
 module trait_vector
 
-   type :: Entry{trait::U}
+   type :: Entry{AnyTrait::U}
       class(U), allocatable :: item
    end type Entry
 
-   type :: Vector{trait::U}
+   type :: Vector{AnyTrait::U}
       type(Entry{U}), allocatable :: elements(:)
    end type Vector
 

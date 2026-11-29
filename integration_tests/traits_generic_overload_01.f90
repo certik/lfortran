@@ -78,12 +78,12 @@ module traits_generic_overload_01_di
             type(U) :: res
         end function ctor0
 
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U) :: res
         end function ctor1
 
-        function ctor2{Trait :: T1, Trait :: T2, U}(a, b) result(res)
+        function ctor2{AnyTrait :: T1, AnyTrait :: T2, U}(a, b) result(res)
             class(T1), intent(in) :: a
             class(T2), intent(in) :: b
             type(U) :: res
@@ -144,7 +144,7 @@ contains
         double_level = self%lv
     end function double_level
 
-    subroutine register0{Trait :: P, P :: U}(self, ctor)
+    subroutine register0{AnyTrait :: P, P :: U}(self, ctor)
         class(Container), intent(inout) :: self
         procedure(ctor0{U}) :: ctor
         class(P), allocatable :: obj
@@ -154,7 +154,7 @@ contains
         self%arity(self%n) = 0
     end subroutine register0
 
-    subroutine register1{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+    subroutine register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
         class(Container), intent(inout) :: self
         procedure(ctor1{T1,U}) :: ctor
         self%n = self%n + 1
@@ -163,7 +163,7 @@ contains
         self%arity(self%n) = 1
     end subroutine register1
 
-    subroutine register2{Trait :: P, Trait :: T1, Trait :: T2, P :: U}(self, ctor)
+    subroutine register2{AnyTrait :: P, AnyTrait :: T1, AnyTrait :: T2, P :: U}(self, ctor)
         class(Container), intent(inout) :: self
         procedure(ctor2{T1,T2,U}) :: ctor
         self%n = self%n + 1
@@ -324,7 +324,7 @@ contains
         self%n = 100 + v%show()
     end subroutine put_gen
 
-    subroutine put_ctor{Trait :: P, P :: U}(self, ctor)
+    subroutine put_ctor{AnyTrait :: P, P :: U}(self, ctor)
         class(Box), intent(inout) :: self
         procedure(maker{U}) :: ctor
         class(P), allocatable :: o

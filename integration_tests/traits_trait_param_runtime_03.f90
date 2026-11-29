@@ -12,7 +12,7 @@ module traits_trait_param_runtime_03_m
         make_client, make_service, create1, create1_any
 
     abstract interface :: IResolver
-        function resolve{Trait :: P}(self) result(res)
+        function resolve{AnyTrait :: P}(self) result(res)
             type(itself), intent(in), pass :: self
             class(P), allocatable :: res
         end function resolve
@@ -25,7 +25,7 @@ module traits_trait_param_runtime_03_m
     end interface ILogger
 
     abstract interface
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U) :: res
         end function ctor1
@@ -58,7 +58,7 @@ contains
         logger_level = self%lv
     end function logger_level
 
-    function resolve{Trait :: P}(self) result(res)
+    function resolve{AnyTrait :: P}(self) result(res)
         type(Container), intent(in) :: self
         class(P), allocatable :: res
         class(*), allocatable :: made
@@ -83,14 +83,14 @@ contains
         self%m = logger%level() + 100
     end function make_service
 
-    function create1{Trait :: T1, U}(ctor, c) result(r)
+    function create1{AnyTrait :: T1, U}(ctor, c) result(r)
         procedure(ctor1{T1,U}) :: ctor
         class(IResolver), intent(in) :: c
         type(U) :: r
         r = ctor(c%resolve{T1}())
     end function create1
 
-    function create1_any{Trait :: T1, U}(ctor, c) result(res)
+    function create1_any{AnyTrait :: T1, U}(ctor, c) result(res)
         procedure(ctor1{T1,U}) :: ctor
         class(IResolver), intent(in) :: c
         class(*), allocatable :: res

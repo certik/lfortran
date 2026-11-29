@@ -27,7 +27,7 @@ module traits_trait_param_array_02_mod
         procedure :: area => circle_area
     end type Circle
 
-    type, sealed :: Vector{Trait :: U}
+    type, sealed :: Vector{AnyTrait :: U}
         class(U), allocatable :: elements(:)
     contains
         procedure, pass :: append

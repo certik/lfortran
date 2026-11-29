@@ -517,17 +517,23 @@
       "gate": "declaration",
       "status": "ready",
       "fixture": "inline_20.f90",
-      "sha256": "56ff22678b8f6761c2913877c52510da078f56c5c9264e13e444448e3c81c9a2",
+      "sha256": "d0583acd457bc5d96dc19fc42089b2cb779db85809811452ddc117870fcf8d7b",
       "wrapper": "traits_paper_inline_20.f90",
       "expected": {
         "result": "verified ASR and object; not executed"
       },
       "adaptations": [
         {
-          "kind": "approved language change TD-36 (explicit receivers)",
+          "kind": "approved language change #19352 (generics::Numeric)",
+          "listing": "   use, intrinsic :: generics, only: INumeric\n",
+          "fixture": "   use, intrinsic :: generics, only: Numeric\n",
+          "reason": "#19352: the intrinsic generics module provides Numeric instead of INumeric"
+        },
+        {
+          "kind": "approved language change TD-36 (explicit receivers) and #19352 (generics::Numeric)",
           "listing": "      function sum{INumeric :: T}(x) result(s)\n         type(T), intent(in) :: x(:)\n",
-          "fixture": "      function sum{INumeric :: T}(self,x) result(s)\n         type(itself), intent(in), pass :: self\n         type(T), intent(in) :: x(:)\n",
-          "reason": "TD-36: ISum's sum declares an explicit intent(in) receiver, as in inline-14"
+          "fixture": "      function sum{Numeric :: T}(self,x) result(s)\n         type(itself), intent(in), pass :: self\n         type(T), intent(in) :: x(:)\n",
+          "reason": "TD-36: ISum's sum declares an explicit intent(in) receiver; #19352: generics::INumeric renamed to Numeric"
         }
       ]
     },

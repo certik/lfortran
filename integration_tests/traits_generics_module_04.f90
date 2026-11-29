@@ -1,5 +1,5 @@
 ! LFortran traits extension test; GFortran does not accept this syntax.
-! The real(real128) member of the intrinsic module's INumeric, through the
+! The real(real128) member of the intrinsic module's Numeric, through the
 ! separately compiled clients of traits_generics_module_01 (INTRINSIC uses)
 ! and traits_generics_module_03 (a USE without a module nature): directly,
 ! through a forwarding generic and through Adder's binding of ISum. It is a

@@ -28,21 +28,21 @@ module continue_compilation_traits_generic_factory_m
             type(U) :: res
         end function ctor0
 
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U) :: res
         end function ctor1
     end interface
 
-    type :: Holder{Trait :: T1, U}
+    type :: Holder{AnyTrait :: T1, U}
         procedure(ctor0{U}), pointer, nopass :: ctor => null()
     end type Holder
 
-    type :: Pair{Trait :: T1, U}
+    type :: Pair{AnyTrait :: T1, U}
         procedure(ctor1{T1, U}), pointer, nopass :: ctor => null()
     end type Pair
 
-    type :: Sealed1{Trait :: T1, U}
+    type :: Sealed1{AnyTrait :: T1, U}
         private
         procedure(ctor1{T1, U}), pointer, nopass :: ctor => null()
     end type Sealed1

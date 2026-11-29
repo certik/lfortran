@@ -2,12 +2,12 @@
     "basename": "asr-continue_compilation_traits_overloaded_messages-7f11817",
     "cmd": "lfortran --semantics-only --continue-compilation --no-color {infile}",
     "infile": "tests/errors/continue_compilation_traits_overloaded_messages.f90",
-    "infile_hash": "4eaf90d76a4c73013f8f5bb3585a8a732ba07e3a3b84834e4c766097",
+    "infile_hash": "c176fae25ddef953046b287ad38fa56a90b8a07be4256393528a039a",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,
     "stdout_hash": null,
     "stderr": "asr-continue_compilation_traits_overloaded_messages-7f11817.stderr",
-    "stderr_hash": "cea16709266c0cf4142ebc2743a6ccba4550a8a095e574ec14dce180",
+    "stderr_hash": "0246bfff20bfbfad2a0dbc0cc8b1ece10fa2b3e5497ec8a553f62812",
     "returncode": 1
 }

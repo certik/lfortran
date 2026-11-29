@@ -5741,13 +5741,13 @@ public:
                 } else if (all_parameters.count(trait_name)) {
                     trait_error("generic parameter '" + trait_name + "' constrains '" +
                         name + "' but is not an earlier trait parameter: only a "
-                        "parameter declared earlier as `Trait :: " + trait_name +
+                        "parameter declared earlier as `AnyTrait :: " + trait_name +
                         "` can be a constraint", parameter.loc);
                 }
             }
             if (meta) {
                 if (parameter.n_traits != 1 || parameter.m_traits[0].n_bindings) {
-                    trait_error("the meta-trait Trait cannot be combined with other "
+                    trait_error("the meta-trait AnyTrait cannot be combined with other "
                         "constraints", parameter.loc);
                 }
                 trait_parameters.insert(name);
@@ -6340,16 +6340,117 @@ public:
     // establishes no conformance; a trait is implemented only where it is
     // acknowledged. Called once the declarations of the unit are complete, so
     // that the statement can precede the type.
+    // A private procedure binding in an `implements T :: MyType` block hosted
+    // in the same unit as the concrete derived type `MyType` is a private
+    // inherent helper method of `MyType`, provided none of its binding names
+    // matches a message of the adopted traits (trait witnesses must be public).
+    bool is_local_private_implements_helper(const AST::Implements_t &x,
+            const AST::DerivedTypeProc_t &declaration, std::string *target_name = nullptr) {
+        if (declaration.m_name || declaration.n_symbols == 0) return false;
+        bool has_private = false;
+        for (size_t j = 0; j < declaration.n_attr; j++) {
+            AST::decl_attribute_t *attribute = declaration.m_attr[j];
+            if (AST::is_a<AST::AttrPass_t>(*attribute)) continue;
+            if (AST::is_a<AST::SimpleAttribute_t>(*attribute)) {
+                auto attr = AST::down_cast<AST::SimpleAttribute_t>(attribute)->m_attr;
+                if (attr == AST::simple_attributeType::AttrNoPass) continue;
+                if (attr == AST::simple_attributeType::AttrPrivate) {
+                    has_private = true;
+                    continue;
+                }
+            }
+            return false;
+        }
+        if (!has_private) return false;
+        if (!AST::is_a<AST::AttrType_t>(*x.m_implementing_type)) return false;
+        auto *attr_type = AST::down_cast<AST::AttrType_t>(x.m_implementing_type);
+        if (attr_type->m_type != AST::decl_typeType::TypeType || !attr_type->m_name) {
+            return false;
+        }
+        std::string name = to_lower(attr_type->m_name);
+        ASR::symbol_t *symbol = current_scope->resolve_symbol(name);
+        ASR::symbol_t *decl = symbol ? ASRUtils::symbol_get_past_external(symbol) : nullptr;
+        if (!decl || !ASR::is_a<ASR::Struct_t>(*decl) || symbol != decl ||
+                ASRUtils::symbol_parent_symtab(decl) != current_scope ||
+                ASR::down_cast<ASR::Struct_t>(decl)->m_is_abstract) {
+            return false;
+        }
+        std::set<std::string> trait_messages;
+        std::set<ASR::Trait_t*> visited_traits;
+        std::function<void(ASR::Trait_t*)> collect_messages = [&](ASR::Trait_t *trait) {
+            if (!trait || !visited_traits.insert(trait).second) return;
+            for (const auto &entry : trait->m_symtab->get_scope()) {
+                if (ASR::is_a<ASR::Function_t>(*entry.second) ||
+                        ASR::is_a<ASR::Template_t>(*entry.second)) {
+                    trait_messages.insert(ASRUtils::trait_message_name(entry.second));
+                }
+            }
+            for (size_t k = 0; k < trait->n_parents; k++) {
+                ASR::symbol_t *p = ASRUtils::symbol_get_past_external(trait->m_parents[k]);
+                if (p && ASR::is_a<ASR::Trait_t>(*p)) {
+                    collect_messages(ASR::down_cast<ASR::Trait_t>(p));
+                }
+            }
+        };
+        for (size_t i = 0; i < x.n_traits; i++) {
+            ASR::symbol_t *tsym = current_scope->resolve_symbol(to_lower(x.m_traits[i]));
+            ASR::symbol_t *tdecl = tsym ? ASRUtils::symbol_get_past_external(tsym) : nullptr;
+            if (tdecl && ASR::is_a<ASR::Trait_t>(*tdecl)) {
+                collect_messages(ASR::down_cast<ASR::Trait_t>(tdecl));
+            }
+        }
+        for (size_t j = 0; j < declaration.n_symbols; j++) {
+            auto *use_symbol = AST::down_cast<AST::UseSymbol_t>(declaration.m_symbols[j]);
+            std::string binding_name = to_lower(use_symbol->m_local_rename
+                ? use_symbol->m_local_rename : use_symbol->m_remote_sym);
+            if (trait_messages.count(binding_name)) return false;
+        }
+        if (target_name) *target_name = name;
+        return true;
+    }
+
     void bind_inherent_implements() {
         auto found = pending_inherent_implements.find(current_scope);
-        if (found == pending_inherent_implements.end()) return;
-        auto pending = std::move(found->second);
-        pending_inherent_implements.erase(found);
-        for (const AST::Implements_t *implementation : pending) {
-            try {
-                bind_inherent_implements(*implementation);
-            } catch (const SemanticAbort &) {
-                if (!compiler_options.continue_compilation) throw;
+        if (found != pending_inherent_implements.end()) {
+            auto pending = std::move(found->second);
+            pending_inherent_implements.erase(found);
+            for (const AST::Implements_t *implementation : pending) {
+                try {
+                    bind_inherent_implements(*implementation);
+                } catch (const SemanticAbort &) {
+                    if (!compiler_options.continue_compilation) throw;
+                }
+            }
+        }
+        auto trait_impls = pending_trait_implementations.find(current_scope);
+        if (trait_impls != pending_trait_implementations.end()) {
+            for (const AST::Implements_t *implementation : trait_impls->second) {
+                std::string enclosing = dt_name;
+                try {
+                    for (size_t i = 0; i < implementation->n_procedures; i++) {
+                        if (!AST::is_a<AST::DerivedTypeProc_t>(*implementation->m_procedures[i])) continue;
+                        auto *binding = AST::down_cast<AST::DerivedTypeProc_t>(implementation->m_procedures[i]);
+                        std::string name;
+                        if (!is_local_private_implements_helper(*implementation, *binding, &name)) continue;
+                        for (size_t j = 0; j < binding->n_symbols; j++) {
+                            auto *use_symbol = AST::down_cast<AST::UseSymbol_t>(binding->m_symbols[j]);
+                            std::string binding_name = to_lower(use_symbol->m_local_rename
+                                ? use_symbol->m_local_rename : use_symbol->m_remote_sym);
+                            auto bindings = class_procedures.find(name);
+                            if (bindings != class_procedures.end() &&
+                                    bindings->second.count(binding_name)) {
+                                trait_error("duplicate binding '" + binding_name + "' for type '" +
+                                    name + "'", binding->base.base.loc);
+                            }
+                        }
+                        dt_name = name;
+                        visit_DerivedTypeProc(*binding);
+                    }
+                } catch (const SemanticAbort &) {
+                    dt_name = enclosing;
+                    if (!compiler_options.continue_compilation) throw;
+                }
+                dt_name = enclosing;
             }
         }
     }
@@ -6762,6 +6863,7 @@ public:
                     x.m_procedures[i]->base.loc);
             }
             auto *declaration = AST::down_cast<AST::DerivedTypeProc_t>(x.m_procedures[i]);
+            if (is_local_private_implements_helper(x, *declaration)) continue;
             ASR::trait_binding_t binding;
             binding.loc = declaration->base.base.loc;
             binding.m_member = nullptr;
@@ -10449,7 +10551,7 @@ public:
                     if (is_trait_meta_constraint(trait_name)) {
                         if (j != 0 || parameter.n_traits != 1 ||
                                 parameter.m_traits[0].n_bindings) {
-                            trait_error("the meta-trait Trait cannot be combined with "
+                            trait_error("the meta-trait AnyTrait cannot be combined with "
                                 "other constraints", parameter.loc);
                         }
                         continue;

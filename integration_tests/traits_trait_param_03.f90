@@ -20,18 +20,18 @@ module traits_trait_param_03_m
         function ctor0{U}() result(res)
             type(U) :: res
         end function ctor0
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U)               :: res
         end function ctor1
     end interface
 
     abstract interface :: IRegistry
-        subroutine add{Trait :: P, Trait :: T1, P :: U}(self, ctor)
+        subroutine add{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor1{T1,U})            :: ctor
         end subroutine add
-        subroutine add_plain{Trait :: P, P :: U}(self, ctor)
+        subroutine add_plain{AnyTrait :: P, P :: U}(self, ctor)
             type(itself), pass, intent(inout) :: self
             procedure(ctor0{U})               :: ctor
         end subroutine add_plain
@@ -69,7 +69,7 @@ module traits_trait_param_03_m
     end type Registry
 
     ! A factory of the dependency injection container of the extension.
-    type :: Factory1{Trait :: T1, U}
+    type :: Factory1{AnyTrait :: T1, U}
         procedure(ctor1{T1,U}), pointer, nopass :: ctor => null()
     end type Factory1
 
@@ -107,7 +107,7 @@ contains
     end subroutine add_key
 
     ! The parameters have other names than the message's.
-    subroutine add{Trait :: Q, Trait :: S, Q :: V}(self, ctor)
+    subroutine add{AnyTrait :: Q, AnyTrait :: S, Q :: V}(self, ctor)
         type(Registry), intent(inout) :: self
         procedure(ctor1{S,V}) :: ctor
         type(Factory1{S,V}) :: factory
@@ -117,7 +117,7 @@ contains
         call add_key(self, type_name{Q}() // ":" // type_name{S}())
     end subroutine add
 
-    subroutine add_plain{Trait :: Q, Q :: V}(self, ctor)
+    subroutine add_plain{AnyTrait :: Q, Q :: V}(self, ctor)
         type(Registry), intent(inout) :: self
         procedure(ctor0{V}) :: ctor
         type(V) :: object

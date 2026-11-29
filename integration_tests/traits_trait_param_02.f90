@@ -1,5 +1,5 @@
 ! Conformance constraints between generic parameters (E2): in
-! `{Trait :: P, P :: U}` the type bound to U must implement the trait bound
+! `{AnyTrait :: P, P :: U}` the type bound to U must implement the trait bound
 ! to P, which is checked where the generic is instantiated. In the generic,
 ! U has no operations, but a value of type(U) converts to class(P), by
 ! assignment or as an actual argument. P is explicit and U inferred, or both
@@ -59,7 +59,7 @@ contains
     end function b_name_length
 
     ! A value of type(U) assigned to class(P).
-    function wrap{Trait :: P, P :: U}(x) result(r)
+    function wrap{AnyTrait :: P, P :: U}(x) result(r)
         type(U), intent(in) :: x
         class(P), allocatable :: r
         type(U) :: copy
@@ -68,26 +68,26 @@ contains
     end function wrap
 
     ! A value of type(U) passed to a class(P) dummy.
-    function wrap_by_call{Trait :: P, P :: U}(x) result(r)
+    function wrap_by_call{AnyTrait :: P, P :: U}(x) result(r)
         type(U), intent(in) :: x
         class(P), allocatable :: r
         r = keep{P}(x)
     end function wrap_by_call
 
-    function keep{Trait :: Q}(view) result(copy)
+    function keep{AnyTrait :: Q}(view) result(copy)
         class(Q), intent(in) :: view
         class(Q), allocatable :: copy
         copy = view
     end function keep
 
     ! P and U passed on, U inferred there.
-    function wrap_twice{Trait :: P, P :: U}(x) result(r)
+    function wrap_twice{AnyTrait :: P, P :: U}(x) result(r)
         type(U), intent(in) :: x
         class(P), allocatable :: r
         r = wrap{P}(x)
     end function wrap_twice
 
-    subroutine register{Trait :: P, P :: U}(self, x)
+    subroutine register{AnyTrait :: P, P :: U}(self, x)
         type(Registry), intent(inout) :: self
         type(U), intent(in) :: x
         class(P), allocatable :: stored

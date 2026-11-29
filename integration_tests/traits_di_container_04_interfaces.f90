@@ -73,7 +73,7 @@ module IResolverMod
    implicit none
 
    abstract interface :: IResolver
-      function resolve{Trait::P}(self) result(res)
+      function resolve{AnyTrait::P}(self) result(res)
          type(itself), pass, intent(in)  :: self
          class(P),           allocatable :: res
       end function resolve
@@ -108,12 +108,12 @@ module InterfacesMod
          type(U) :: res
       end function ctor0
 
-      function ctor1{Trait::T1, U}(a) result(res)
+      function ctor1{AnyTrait::T1, U}(a) result(res)
          class(T1), intent(in) :: a
          type(U)               :: res
       end function ctor1
 
-      function ctor2{Trait::T1, Trait::T2, U}(a, b) result(res)
+      function ctor2{AnyTrait::T1, AnyTrait::T2, U}(a, b) result(res)
          class(T1), intent(in) :: a
          class(T2), intent(in) :: b
          type(U)               :: res

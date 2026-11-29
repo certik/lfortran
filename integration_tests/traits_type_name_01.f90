@@ -82,13 +82,13 @@ contains
     end function forwarded_name
 
     ! A trait parameter, in an inferred declaration and a message.
-    function trait_key{Trait :: P}() result(r)
+    function trait_key{AnyTrait :: P}() result(r)
         character(:), allocatable :: r
         key := type_name{P}(qualified=.true.)
         r = key // " (" // type_name{P}() // ")"
     end function trait_key
 
-    function forwarded_trait_key{Trait :: P}() result(r)
+    function forwarded_trait_key{AnyTrait :: P}() result(r)
         character(:), allocatable :: r
         r = trait_key{P}()
     end function forwarded_trait_key

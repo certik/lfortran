@@ -196,14 +196,14 @@ module FactoryMod
       procedure :: create => create0
    end type Factory0
 
-   type, sealed, implements(IFactory) :: Factory1{Trait::T1,U}
+   type, sealed, implements(IFactory) :: Factory1{AnyTrait::T1,U}
       private
       procedure(ctor1{T1,U}), pointer, nopass :: ctor => null()
    contains
       procedure :: create => create1
    end type Factory1
 
-   type, sealed, implements(IFactory):: Factory2{Trait::T1,Trait::T2,U}
+   type, sealed, implements(IFactory):: Factory2{AnyTrait::T1,AnyTrait::T2,U}
       private
       procedure(ctor2{T1,T2,U}), pointer, nopass :: ctor => null()
    contains
@@ -218,13 +218,13 @@ contains
       self%box = Factory0(ctor)
    end function init0
 
-   function init1{Trait::T1,U}(ctor) result(self)
+   function init1{AnyTrait::T1,U}(ctor) result(self)
       procedure(ctor1{T1,U}) :: ctor
       type(Factory)          :: self
       self%box = Factory1(ctor)
    end function init1
 
-   function init2{Trait::T1,Trait::T2,U}(ctor) result(self)
+   function init2{AnyTrait::T1,AnyTrait::T2,U}(ctor) result(self)
       procedure(ctor2{T1,T2,U}) :: ctor
       type(Factory)             :: self
       self%box = Factory2(ctor)
@@ -435,7 +435,7 @@ contains
    end function init
 
 
-   subroutine register0{Trait::P, P::U}(self,ctor)
+   subroutine register0{AnyTrait::P, P::U}(self,ctor)
       !....................................................................
       ! Registration for constructors taking no arguments.
       !....................................................................
@@ -446,7 +446,7 @@ contains
    end subroutine register0
 
 
-   subroutine register1{Trait::P, Trait::T1, P::U}(self,ctor)
+   subroutine register1{AnyTrait::P, AnyTrait::T1, P::U}(self,ctor)
       !....................................................................
       ! Registration for constructors taking one argument of trait T1.
       !....................................................................
@@ -457,7 +457,7 @@ contains
    end subroutine register1
 
 
-   subroutine register2{Trait::P, Trait::T1, Trait::T2, P::U}(self,ctor)
+   subroutine register2{AnyTrait::P, AnyTrait::T1, AnyTrait::T2, P::U}(self,ctor)
       !....................................................................
       ! Registration for constructors taking two arguments
       ! of traits T1 and T2.
@@ -469,7 +469,7 @@ contains
    end subroutine register2
 
 
-   function resolve{Trait::P}(self) result(res)
+   function resolve{AnyTrait::P}(self) result(res)
       !....................................................................
       ! Call the "create" factory method corresponding to trait P and
       ! pass it an instance of this Container, to resolve dependencies

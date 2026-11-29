@@ -20,7 +20,7 @@ module continue_compilation_traits_generic_interface_m
             type(U) :: y
         end function map1
 
-        function ctor1{Trait :: T1, U}(a) result(res)
+        function ctor1{AnyTrait :: T1, U}(a) result(res)
             class(T1), intent(in) :: a
             type(U) :: res
         end function ctor1
@@ -101,7 +101,7 @@ module continue_compilation_traits_generic_interface_decls
             type(T) :: y
         end function log_map
 
-        function bad_trait{Trait :: P}(a) result(res)
+        function bad_trait{AnyTrait :: P}(a) result(res)
             type(P), intent(in) :: a
             integer :: res
         end function bad_trait

@@ -8,15 +8,15 @@ semantic error: a derived type cannot be named 'AnyType', the name of the predef
 7 |        end type AnyType
   | ...^^^^^^^^^^^^^^^^^^^^^ 
 
-semantic error: a derived type cannot be named 'trait', the name of the predefined meta-trait Trait
-  --> tests/errors/continue_compilation_traits_anytype.f90:12:5 - 14:19
+semantic error: a derived type cannot be named 'anytrait', the name of the predefined meta-trait AnyTrait
+  --> tests/errors/continue_compilation_traits_anytype.f90:12:5 - 14:22
    |
-12 |        type :: trait
-   |        ^^^^^^^^^^^^^...
+12 |        type :: anytrait
+   |        ^^^^^^^^^^^^^^^^...
 ...
    |
-14 |        end type trait
-   | ...^^^^^^^^^^^^^^^^^^^ 
+14 |        end type anytrait
+   | ...^^^^^^^^^^^^^^^^^^^^^^ 
 
 warning: traits are an experimental LFortran extension; use ordinary derived types and procedures for portable Fortran
   --> tests/errors/continue_compilation_traits_anytype.f90:19:5 - 23:26
@@ -38,15 +38,15 @@ semantic error: a trait cannot be named 'AnyType', the name of the predefined tr
 23 |        end interface AnyType
    | ...^^^^^^^^^^^^^^^^^^^^^^^^^^ 
 
-semantic error: a trait cannot be named 'Trait', the name of the predefined meta-trait Trait
-  --> tests/errors/continue_compilation_traits_anytype.f90:28:5 - 29:24
+semantic error: a trait cannot be named 'AnyTrait', the name of the predefined meta-trait AnyTrait
+  --> tests/errors/continue_compilation_traits_anytype.f90:28:5 - 29:27
    |
-28 |        abstract interface :: Trait
-   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+28 |        abstract interface :: AnyTrait
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
 ...
    |
-29 |        end interface Trait
-   | ...^^^^^^^^^^^^^^^^^^^^^^^^ 
+29 |        end interface AnyTrait
+   | ...^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
 
 semantic error: a derived type cannot be named 'AnyType', the name of the predefined trait AnyType
   --> tests/errors/continue_compilation_traits_anytype.f90:34:5 - 36:21

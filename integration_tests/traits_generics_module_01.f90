@@ -1,6 +1,6 @@
 ! LFortran traits extension test; GFortran does not accept this syntax.
-! `use, intrinsic :: generics, only: INumeric` needs no provider of the
-! program: the runtime installs the module. The predefined INumeric admits
+! `use, intrinsic :: generics, only: Numeric` needs no provider of the
+! program: the runtime installs the module. The predefined Numeric admits
 ! every integer, real and complex kind; generic calls through it are checked
 ! for representative and nondefault kinds, directly, through a forwarding
 ! generic of another module and through Adder's binding of ISum; for

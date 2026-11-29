@@ -8,12 +8,6 @@ warning: traits are an experimental LFortran extension; use ordinary derived typ
 21 |    
    | ...^ LFortran extension
 
-semantic error: calling type-bound procedure 'get' of 'runner{u}', whose type arguments are generic parameters, is not implemented yet
-  --> tests/errors/continue_compilation_traits_generic_factory.f90:71:13
-   |
-71 |         y = r%get()
-   |             ^^^^^^^ 
-
 semantic error: no visible nominal implementation of trait 'ilogger' for type 'holder{ilogger, u}'
   --> tests/errors/continue_compilation_traits_generic_factory.f90:87:14
    |

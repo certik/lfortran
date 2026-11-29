@@ -3,7 +3,7 @@
 ! a generic type, used with a concrete trait.
 module trait_vector
 
-   type :: Vector{trait::U}
+   type :: Vector{AnyTrait::U}
       class(U), allocatable :: elements(:)
    end type Vector
 

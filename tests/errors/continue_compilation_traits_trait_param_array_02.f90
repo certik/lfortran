@@ -29,13 +29,13 @@ module continue_compilation_traits_trait_param_array_02_m1
     implicit none
 
     abstract interface :: ILookup
-        function lookup{Trait :: P}(self) result(res)
+        function lookup{AnyTrait :: P}(self) result(res)
             type(itself), intent(in), pass :: self
             class(P), allocatable :: res
         end function lookup
     end interface ILookup
 
-    type :: Vec{Trait :: P}
+    type :: Vec{AnyTrait :: P}
         class(P), allocatable :: items(:)
     end type Vec
 
@@ -47,7 +47,7 @@ module continue_compilation_traits_trait_param_array_02_m1
 
 contains
 
-    function first_item{Trait :: P}(x) result(r)
+    function first_item{AnyTrait :: P}(x) result(r)
         class(P), intent(in) :: x
         class(P), allocatable :: r
         type(Vec{P}) :: v
@@ -55,7 +55,7 @@ contains
         r = v%items(1)
     end function first_item
 
-    function nested_lookup{Trait :: P}(self) result(res)
+    function nested_lookup{AnyTrait :: P}(self) result(res)
         type(Nested), intent(in) :: self
         class(P), allocatable :: res
         class(*), allocatable :: obj
