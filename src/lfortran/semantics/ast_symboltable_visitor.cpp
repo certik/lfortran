@@ -358,6 +358,9 @@ public:
         const AST::Implements_t *implements;
     };
     std::vector<ImplementsInitializers> pending_implements_initializers;
+    // The types of a unit that an implements statement of the unit names,
+    // by unit scope and type name.
+    std::set<std::pair<SymbolTable*, std::string>> implements_statement_types;
     // A procedure an implements statement binds to an initializer
     // (TypeSetConversion) or operator requirement.
     struct DeclaredTraitOperation {
@@ -389,6 +392,9 @@ public:
         // Whether these are the module procedures of a module or submodule,
         // and then its specification part.
         bool is_module;
+        // Whether these are the procedures of a template, which are not
+        // internal procedures.
+        bool is_template = false;
         AST::decl_stmt_t **module_items;
         size_t n_module_items;
 
@@ -526,7 +532,8 @@ public:
         for (ContainedProcedureScope *procedures = contained_procedure_scope;
                 procedures; procedures = procedures->enclosing) {
             if (procedures->scope == scope) {
-                return !procedures->is_module && procedures->find(name);
+                return !procedures->is_module && !procedures->is_template
+                    && procedures->find(name);
             }
         }
         return false;
@@ -6279,6 +6286,8 @@ public:
                 AST::down_cast<AST::AttrType_t>(x.m_implementing_type)->m_name) {
             pending_implements_initializers.push_back({current_scope, to_lower(
                 AST::down_cast<AST::AttrType_t>(x.m_implementing_type)->m_name), &x});
+            implements_statement_types.insert({current_scope, to_lower(
+                AST::down_cast<AST::AttrType_t>(x.m_implementing_type)->m_name)});
         }
         if (x.n_traits == 0) {
             pending_inherent_implements[current_scope].push_back(&x);
@@ -9653,7 +9662,16 @@ public:
                     later_module_procedure_bindings.push_back(later);
                     continue;
                 }
-                if (proc_sym == nullptr) {
+                // A binding names a module procedure or an external procedure
+                // with an explicit interface, never an internal procedure.
+                // The traits extension lets a type of a main program that
+                // adopts traits, or that an implements statement names, bind
+                // the program's internal procedures.
+                bool trait_adopter = clss->n_trait_obligations > 0
+                    || implements_statement_types.count({proc_scope, proc.first});
+                if (proc_sym == nullptr || (!is_deferred && !trait_adopter
+                        && is_internal_procedure_target(proc_sym,
+                            pname.second["procedure"].name))) {
                     if (is_deferred) {
                         diag.add(diag::Diagnostic(
                             "Interface must be specified for DEFERRED binding",
@@ -10814,6 +10832,7 @@ public:
             }
             ClassProcedureScope class_procedure_scope(*this);
             ContainedProcedureScope contained_procedures(*this, x.m_contains, x.n_contains);
+            contained_procedures.is_template = true;
             visit_DerivedType(type);
             ASR::symbol_t *definition_symbol = scope->get_symbol(name);
             LCOMPILERS_ASSERT(definition_symbol &&
@@ -10943,6 +10962,7 @@ public:
         TemplateLocalStateScope template_state(*this);
         is_template = true;
         ContainedProcedureScope contained_procedures(*this, x.m_contains, x.n_contains);
+        contained_procedures.is_template = true;
         // The type-bound procedures and generic bindings of the derived types
         // declared in the template are added in the template's scope; those
         // of the host's types are added once the host is complete.

@@ -4231,3 +4231,18 @@ contains
         k = y%cc1_pi_q()  ! {Error} type-bound procedure 'cc1_pi_q' of derived type 'cc1_pi_t' is private and cannot be accessed outside module 'cc1_private_inherited_def'
     end subroutine
 end module
+
+! A binding cannot name an internal procedure (#14918).
+subroutine cc1_binding_internal_procedure()
+    type :: cc1_bip_t
+        integer :: i = 0
+    contains
+        procedure :: cc1_bip_set  ! {Error} 'cc1_bip_set' must be a module procedure or an external procedure with an explicit interface
+    end type
+contains
+    subroutine cc1_bip_set(self, i)
+        class(cc1_bip_t), intent(inout) :: self
+        integer, intent(in) :: i
+        self%i = i
+    end subroutine
+end subroutine

@@ -1749,6 +1749,12 @@ semantic error: dummy argument 'y' of elemental procedure 'cc1_ead_s' cannot be 
 4114 |         integer, allocatable, intent(inout) :: y  ! {Error} dummy argument 'y' of elemental procedure 'cc1_ead_s' cannot be allocatable
      |                                                ^ 
 
+semantic error: 'cc1_bip_set' must be a module procedure or an external procedure with an explicit interface
+    --> tests/errors/continue_compilation_1.f90:4240:9
+     |
+4240 |         procedure :: cc1_bip_set  ! {Error} 'cc1_bip_set' must be a module procedure or an external procedure with an explicit interface
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
+
 semantic error: Restriction type mismatch with provided function argument
     --> tests/errors/continue_compilation_1.f90:1832:33
      |
