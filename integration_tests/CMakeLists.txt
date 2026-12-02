@@ -3237,6 +3237,8 @@ RUN(NAME derived_types_250 LABELS gfortran llvm EXTRAFILES derived_types_250_mod
 RUN(NAME derived_types_251 LABELS gfortran llvm EXTRAFILES derived_types_251_module1.f90 derived_types_251_module2.f90 EXTRA_ARGS --separate-compilation) # module a with type b_node next to module a_b with type node (#14189)
 RUN(NAME derived_types_265 LABELS gfortran llvm) # generic binding of a type declared in a program, internal procedure or module procedure (#14845)
 RUN(NAME derived_types_266 LABELS gfortran llvm) # generic binding of a type in a module procedure naming a later module procedure (#14845)
+RUN(NAME derived_types_267 LABELS gfortran llvm) # generic binding of a type in a procedure extending a type of an enclosing scope (#14845)
+RUN(NAME derived_types_268 LABELS llvm) # generic bindings of types in procedures that GFortran rejects (#14845)
 RUN(NAME defined_assignment_01 LABELS llvm flang)
 RUN(NAME defined_assignment_02 LABELS gfortran llvm)
 RUN(NAME defined_assignment_03 LABELS gfortran llvm)
