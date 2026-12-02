@@ -8063,3 +8063,9 @@ semantics_only_cc = true
 [[test]]
 filename = "errors/continue_compilation_traits_generic_init.f90"
 semantics_only_cc = true
+
+# A binding that names an internal procedure of the main program is reported
+# (#14918).
+[[test]]
+filename = "errors/binding_internal_procedure_01.f90"
+semantics_only_cc = true
