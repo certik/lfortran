@@ -215,12 +215,15 @@ that has every procedure a trait requires still conforms to it only where an
 `nopass` and `public` bindings are supported. A `final` statement adds final
 subroutines to the type, as in its definition (`bind_implements_final`), also
 in a statement with traits and for a generic type, whose instances map them
-like the final subroutines of its definition. A deferred binding and an
+like the final subroutines of its definition. A `generic` binding (a generic
+name, operator, assignment or defined input/output) is a generic binding of
+the type, as in its definition; for a generic type it is not implemented yet.
+A deferred binding and an
 abstract type are diagnosed; static and operator bindings, other binding
 forms, intrinsic types, and types of other units are not
 implemented yet in a statement without traits. `traits_implements_bindings_01`
-checks the bindings at run time, `traits_implements_final_01` the `final`
-statements, and
+checks the bindings at run time, `traits_implements_final_01` and
+`traits_implements_generic_01` the `final` and `generic` bindings, and
 `continue_compilation_traits_binding_completion` the diagnostics.
 
 ## Initializer and operator requirements
@@ -1371,7 +1374,14 @@ end subroutine setup
   ```
 
   An overloaded message cannot be bound in an `implements` block; it is
-  implemented by the type's generic binding.
+  implemented by the type's generic binding. An `implements` statement of the
+  unit that declares a concrete type can declare that generic binding, as in
+  the container's `implements IContainer :: Container` with
+  `generic :: register => register0, register1, register2`
+  (`bind_implements_type_bindings`): its `generic` binding of a message name
+  and the procedure bindings whose names are all specifics of its generic
+  bindings, and none a message, are bindings of the type, not witnesses
+  (`traits_implements_generic_01`).
 - **Calls on the type** go through the type's generic binding (E6), not
   through the conformance's bindings, whenever the type's binding of the
   name is a generic binding: `call r%add(5)` selects a non-generic specific

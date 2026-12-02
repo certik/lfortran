@@ -6298,6 +6298,10 @@ public:
             AST::procedure_decl_t *procedure = x.m_procedures[i];
             if (AST::is_a<AST::InitialProcedure_t>(*procedure) ||
                     AST::is_a<AST::FinalName_t>(*procedure)) continue;
+            if (is_type_generic_binding(*procedure)) {
+                check_implements_generic_binding(x, *procedure);
+                continue;
+            }
             if (AST::is_a<AST::OperatorProcedure_t>(*procedure)) {
                 trait_error("operator bindings in an implements statement without traits "
                     "are not implemented yet", procedure->base.loc);
@@ -6332,6 +6336,52 @@ public:
                     procedure->base.loc);
             }
         }
+    }
+
+    // A GENERIC binding (a generic name, operator, assignment or defined
+    // input/output) as in the type-bound procedure part of a type.
+    static bool is_type_generic_binding(const AST::procedure_decl_t &x) {
+        return AST::is_a<AST::GenericName_t>(x) || AST::is_a<AST::GenericOperator_t>(x) ||
+            AST::is_a<AST::GenericDefinedOperator_t>(x) ||
+            AST::is_a<AST::GenericAssignment_t>(x) || AST::is_a<AST::GenericWrite_t>(x) ||
+            AST::is_a<AST::GenericRead_t>(x);
+    }
+
+    void check_implements_generic_binding(const AST::Implements_t &x,
+            const AST::procedure_decl_t &binding) {
+        if (AST::is_a<AST::AttrGenericTypeParams_t>(*x.m_implementing_type)) {
+            trait_error("generic bindings of a generic type in an implements statement "
+                "are not implemented yet", binding.base.loc);
+        }
+    }
+
+    // The names of the messages of the traits that `x` adopts.
+    std::set<std::string> implements_trait_messages(const AST::Implements_t &x) {
+        std::set<std::string> trait_messages;
+        std::set<ASR::Trait_t*> visited_traits;
+        std::function<void(ASR::Trait_t*)> collect_messages = [&](ASR::Trait_t *trait) {
+            if (!trait || !visited_traits.insert(trait).second) return;
+            for (const auto &entry : trait->m_symtab->get_scope()) {
+                if (ASR::is_a<ASR::Function_t>(*entry.second) ||
+                        ASR::is_a<ASR::Template_t>(*entry.second)) {
+                    trait_messages.insert(ASRUtils::trait_message_name(entry.second));
+                }
+            }
+            for (size_t k = 0; k < trait->n_parents; k++) {
+                ASR::symbol_t *p = ASRUtils::symbol_get_past_external(trait->m_parents[k]);
+                if (p && ASR::is_a<ASR::Trait_t>(*p)) {
+                    collect_messages(ASR::down_cast<ASR::Trait_t>(p));
+                }
+            }
+        };
+        for (size_t i = 0; i < x.n_traits; i++) {
+            ASR::symbol_t *tsym = current_scope->resolve_symbol(to_lower(x.m_traits[i]));
+            ASR::symbol_t *tdecl = tsym ? ASRUtils::symbol_get_past_external(tsym) : nullptr;
+            if (tdecl && ASR::is_a<ASR::Trait_t>(*tdecl)) {
+                collect_messages(ASR::down_cast<ASR::Trait_t>(tdecl));
+            }
+        }
+        return trait_messages;
     }
 
     // The concrete derived type that `x` targets when this unit declares it,
@@ -6369,28 +6419,89 @@ public:
 
     // The bindings of a trait implementation `x` that are bindings of its
     // type, as in the type's definition, rather than witnesses of messages:
-    // FINAL statements. They need a concrete type that this unit declares.
-    static bool is_implements_type_binding(const AST::procedure_decl_t &binding) {
-        return AST::is_a<AST::FinalName_t>(binding);
+    // FINAL statements, GENERIC bindings, and the procedure bindings whose
+    // names are all specifics of its GENERIC bindings and none a message of
+    // the adopted traits. They need a concrete type that this unit declares.
+    bool is_implements_type_binding(const AST::Implements_t &x,
+            const AST::procedure_decl_t &binding) {
+        if (AST::is_a<AST::FinalName_t>(binding) || AST::is_a<AST::GenericName_t>(binding)) {
+            return true;
+        }
+        if (!AST::is_a<AST::DerivedTypeProc_t>(binding)) return false;
+        auto &declaration = *AST::down_cast<AST::DerivedTypeProc_t>(&binding);
+        if (declaration.m_name || declaration.n_symbols == 0) return false;
+        std::set<std::string> specifics;
+        for (size_t i = 0; i < x.n_procedures; i++) {
+            if (!AST::is_a<AST::GenericName_t>(*x.m_procedures[i])) continue;
+            auto *generic = AST::down_cast<AST::GenericName_t>(x.m_procedures[i]);
+            for (size_t j = 0; j < generic->n_names; j++) {
+                specifics.insert(to_lower(generic->m_names[j]));
+            }
+        }
+        if (specifics.empty()) return false;
+        std::set<std::string> messages = implements_trait_messages(x);
+        for (size_t j = 0; j < declaration.n_symbols; j++) {
+            auto *use_symbol = AST::down_cast<AST::UseSymbol_t>(declaration.m_symbols[j]);
+            std::string name = to_lower(use_symbol->m_local_rename
+                ? use_symbol->m_local_rename : use_symbol->m_remote_sym);
+            if (!specifics.count(name) || messages.count(name)) return false;
+        }
+        return true;
     }
 
     // Binds the type bindings (is_implements_type_binding) of the trait
     // implementation `x` to its type.
     void bind_implements_type_bindings(const AST::Implements_t &x) {
         ASR::Struct_t *structure = nullptr;
+        std::set<std::string> messages;
+        bool has_messages = false;
+        std::string enclosing = dt_name;
         for (size_t i = 0; i < x.n_procedures; i++) {
             AST::procedure_decl_t *binding = x.m_procedures[i];
-            if (!is_implements_type_binding(*binding)) continue;
+            if (!is_implements_type_binding(x, *binding)) continue;
             if (!structure) {
                 structure = local_implements_type(x);
                 if (!structure) {
-                    trait_error("final bindings in an implements statement require a "
-                        "concrete derived type declared in the same unit",
+                    trait_error("final and generic bindings in an implements statement "
+                        "require a concrete derived type declared in the same unit",
                         binding->base.loc);
                 }
+                dt_name = structure->m_name;
             }
-            bind_implements_final(*structure, *AST::down_cast<AST::FinalName_t>(binding));
+            if (AST::is_a<AST::FinalName_t>(*binding)) {
+                bind_implements_final(*structure, *AST::down_cast<AST::FinalName_t>(binding));
+                continue;
+            }
+            if (AST::is_a<AST::GenericName_t>(*binding)) {
+                check_implements_generic_binding(x, *binding);
+                if (!has_messages) {
+                    messages = implements_trait_messages(x);
+                    has_messages = true;
+                }
+                auto *generic = AST::down_cast<AST::GenericName_t>(binding);
+                if (!messages.count(to_lower(generic->m_name))) {
+                    trait_error("binding methods outside the adopted traits is not "
+                        "implemented yet", binding->base.loc);
+                }
+                visit_GenericName(*generic);
+                continue;
+            }
+            auto *declaration = AST::down_cast<AST::DerivedTypeProc_t>(binding);
+            std::string name = structure->m_name;
+            for (size_t j = 0; j < declaration->n_symbols; j++) {
+                auto *use_symbol = AST::down_cast<AST::UseSymbol_t>(declaration->m_symbols[j]);
+                std::string binding_name = to_lower(use_symbol->m_local_rename
+                    ? use_symbol->m_local_rename : use_symbol->m_remote_sym);
+                auto bindings = class_procedures.find(name);
+                if (bindings != class_procedures.end() &&
+                        bindings->second.count(binding_name)) {
+                    trait_error("duplicate binding '" + binding_name + "' for type '" +
+                        name + "'", binding->base.loc);
+                }
+            }
+            visit_DerivedTypeProc(*declaration);
         }
+        dt_name = enclosing;
     }
 
     // Each implements statement without traits of this unit binds its
@@ -6435,30 +6546,7 @@ public:
                 ASR::down_cast<ASR::Struct_t>(decl)->m_is_abstract) {
             return false;
         }
-        std::set<std::string> trait_messages;
-        std::set<ASR::Trait_t*> visited_traits;
-        std::function<void(ASR::Trait_t*)> collect_messages = [&](ASR::Trait_t *trait) {
-            if (!trait || !visited_traits.insert(trait).second) return;
-            for (const auto &entry : trait->m_symtab->get_scope()) {
-                if (ASR::is_a<ASR::Function_t>(*entry.second) ||
-                        ASR::is_a<ASR::Template_t>(*entry.second)) {
-                    trait_messages.insert(ASRUtils::trait_message_name(entry.second));
-                }
-            }
-            for (size_t k = 0; k < trait->n_parents; k++) {
-                ASR::symbol_t *p = ASRUtils::symbol_get_past_external(trait->m_parents[k]);
-                if (p && ASR::is_a<ASR::Trait_t>(*p)) {
-                    collect_messages(ASR::down_cast<ASR::Trait_t>(p));
-                }
-            }
-        };
-        for (size_t i = 0; i < x.n_traits; i++) {
-            ASR::symbol_t *tsym = current_scope->resolve_symbol(to_lower(x.m_traits[i]));
-            ASR::symbol_t *tdecl = tsym ? ASRUtils::symbol_get_past_external(tsym) : nullptr;
-            if (tdecl && ASR::is_a<ASR::Trait_t>(*tdecl)) {
-                collect_messages(ASR::down_cast<ASR::Trait_t>(tdecl));
-            }
-        }
+        std::set<std::string> trait_messages = implements_trait_messages(x);
         for (size_t j = 0; j < declaration.n_symbols; j++) {
             auto *use_symbol = AST::down_cast<AST::UseSymbol_t>(declaration.m_symbols[j]);
             std::string binding_name = to_lower(use_symbol->m_local_rename
@@ -6543,6 +6631,10 @@ public:
                 if (AST::is_a<AST::FinalName_t>(*x.m_procedures[i])) {
                     bind_implements_final(*ASR::down_cast<ASR::Struct_t>(declaration),
                         *AST::down_cast<AST::FinalName_t>(x.m_procedures[i]));
+                    continue;
+                }
+                if (is_type_generic_binding(*x.m_procedures[i])) {
+                    visit_procedure_decl(*x.m_procedures[i]);
                     continue;
                 }
                 if (!AST::is_a<AST::DerivedTypeProc_t>(*x.m_procedures[i])) continue;
@@ -6924,7 +7016,7 @@ public:
                 }
                 continue;
             }
-            if (is_implements_type_binding(*x.m_procedures[i])) continue;
+            if (is_implements_type_binding(x, *x.m_procedures[i])) continue;
             if (!AST::is_a<AST::DerivedTypeProc_t>(*x.m_procedures[i])) {
                 trait_error("this trait binding form is not implemented yet",
                     x.m_procedures[i]->base.loc);
