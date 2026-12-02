@@ -6296,7 +6296,8 @@ public:
         }
         for (size_t i = 0; i < x.n_procedures; i++) {
             AST::procedure_decl_t *procedure = x.m_procedures[i];
-            if (AST::is_a<AST::InitialProcedure_t>(*procedure)) continue;
+            if (AST::is_a<AST::InitialProcedure_t>(*procedure) ||
+                    AST::is_a<AST::FinalName_t>(*procedure)) continue;
             if (AST::is_a<AST::OperatorProcedure_t>(*procedure)) {
                 trait_error("operator bindings in an implements statement without traits "
                     "are not implemented yet", procedure->base.loc);
@@ -6330,6 +6331,65 @@ public:
                 trait_error("an implements statement cannot declare deferred bindings",
                     procedure->base.loc);
             }
+        }
+    }
+
+    // The concrete derived type that `x` targets when this unit declares it,
+    // or nullptr.
+    ASR::Struct_t *local_implements_type(const AST::Implements_t &x) {
+        std::string name = generic_implements_target(x);
+        if (name.empty()) return nullptr;
+        ASR::symbol_t *symbol = current_scope->resolve_symbol(name);
+        ASR::symbol_t *decl = symbol ? ASRUtils::symbol_get_past_external(symbol) : nullptr;
+        if (!decl || !ASR::is_a<ASR::Struct_t>(*decl) || symbol != decl ||
+                ASRUtils::symbol_parent_symtab(decl) != current_scope ||
+                ASR::down_cast<ASR::Struct_t>(decl)->m_is_abstract) {
+            return nullptr;
+        }
+        return ASR::down_cast<ASR::Struct_t>(decl);
+    }
+
+    // A FINAL statement of an implements statement adds final subroutines to
+    // its type, as in the type's definition.
+    void bind_implements_final(ASR::Struct_t &structure, const AST::FinalName_t &x) {
+        std::string name = to_lower(x.m_name);
+        Vec<char*> names;
+        names.reserve(al, structure.n_member_functions + 1);
+        for (size_t i = 0; i < structure.n_member_functions; i++) {
+            if (name == structure.m_member_functions[i]) {
+                trait_error("duplicate final subroutine '" + name + "' for type '" +
+                    std::string(structure.m_name) + "'", x.base.base.loc);
+            }
+            names.push_back(al, structure.m_member_functions[i]);
+        }
+        names.push_back(al, s2c(al, name));
+        structure.m_member_functions = names.p;
+        structure.n_member_functions = names.size();
+    }
+
+    // The bindings of a trait implementation `x` that are bindings of its
+    // type, as in the type's definition, rather than witnesses of messages:
+    // FINAL statements. They need a concrete type that this unit declares.
+    static bool is_implements_type_binding(const AST::procedure_decl_t &binding) {
+        return AST::is_a<AST::FinalName_t>(binding);
+    }
+
+    // Binds the type bindings (is_implements_type_binding) of the trait
+    // implementation `x` to its type.
+    void bind_implements_type_bindings(const AST::Implements_t &x) {
+        ASR::Struct_t *structure = nullptr;
+        for (size_t i = 0; i < x.n_procedures; i++) {
+            AST::procedure_decl_t *binding = x.m_procedures[i];
+            if (!is_implements_type_binding(*binding)) continue;
+            if (!structure) {
+                structure = local_implements_type(x);
+                if (!structure) {
+                    trait_error("final bindings in an implements statement require a "
+                        "concrete derived type declared in the same unit",
+                        binding->base.loc);
+                }
+            }
+            bind_implements_final(*structure, *AST::down_cast<AST::FinalName_t>(binding));
         }
     }
 
@@ -6427,6 +6487,7 @@ public:
             for (const AST::Implements_t *implementation : trait_impls->second) {
                 std::string enclosing = dt_name;
                 try {
+                    bind_implements_type_bindings(*implementation);
                     for (size_t i = 0; i < implementation->n_procedures; i++) {
                         if (!AST::is_a<AST::DerivedTypeProc_t>(*implementation->m_procedures[i])) continue;
                         auto *binding = AST::down_cast<AST::DerivedTypeProc_t>(implementation->m_procedures[i]);
@@ -6479,6 +6540,11 @@ public:
         dt_name = name;
         try {
             for (size_t i = 0; i < x.n_procedures; i++) {
+                if (AST::is_a<AST::FinalName_t>(*x.m_procedures[i])) {
+                    bind_implements_final(*ASR::down_cast<ASR::Struct_t>(declaration),
+                        *AST::down_cast<AST::FinalName_t>(x.m_procedures[i]));
+                    continue;
+                }
                 if (!AST::is_a<AST::DerivedTypeProc_t>(*x.m_procedures[i])) continue;
                 auto *binding = AST::down_cast<AST::DerivedTypeProc_t>(x.m_procedures[i]);
                 for (size_t j = 0; j < binding->n_symbols; j++) {
@@ -6858,6 +6924,7 @@ public:
                 }
                 continue;
             }
+            if (is_implements_type_binding(*x.m_procedures[i])) continue;
             if (!AST::is_a<AST::DerivedTypeProc_t>(*x.m_procedures[i])) {
                 trait_error("this trait binding form is not implemented yet",
                     x.m_procedures[i]->base.loc);

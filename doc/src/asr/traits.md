@@ -212,11 +212,15 @@ own bindings. The statement may precede or follow the type, and
 a name the type already binds is diagnosed. It acknowledges no trait: a type
 that has every procedure a trait requires still conforms to it only where an
 `implements` statement or attribute names the trait. `pass`, named `pass`,
-`nopass` and `public` bindings are supported. A deferred binding and an
+`nopass` and `public` bindings are supported. A `final` statement adds final
+subroutines to the type, as in its definition (`bind_implements_final`), also
+in a statement with traits and for a generic type, whose instances map them
+like the final subroutines of its definition. A deferred binding and an
 abstract type are diagnosed; static and operator bindings, other binding
-forms, intrinsic and generic types, and types of other units are not
+forms, intrinsic types, and types of other units are not
 implemented yet in a statement without traits. `traits_implements_bindings_01`
-checks the bindings at run time, and
+checks the bindings at run time, `traits_implements_final_01` the `final`
+statements, and
 `continue_compilation_traits_binding_completion` the diagnostics.
 
 ## Initializer and operator requirements
