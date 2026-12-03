@@ -1780,6 +1780,12 @@ class EditProcedureCallsVisitor : public ASR::ASRPassBaseWalkVisitor<EditProcedu
             ASR::ASRPassBaseWalkVisitor<EditProcedureCallsVisitor>::visit_Variable(x);
         }
 
+        // A trait binding names its implementing procedure, like a type-bound
+        // procedure, so that procedure stays an implementation.
+        void visit_trait_binding(const ASR::trait_binding_t &x) {
+            keep(x.m_procedure);
+        }
+
         void keep(ASR::symbol_t* sym) {
             sym = ASRUtils::symbol_get_past_external(sym);
             if (v.proc2newproc.find(sym) != v.proc2newproc.end()) {
