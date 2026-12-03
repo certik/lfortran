@@ -3600,10 +3600,14 @@ end module
     }
     SUBCASE("equal signatures do not establish nominal parenthood") {
         auto *unrelated = ASRUtils::trait_runtime_contract(scope->get_symbol("iunrelated"));
-        auto *type = ASR::down_cast<ASR::TraitObjectType_t>(
-            ASRUtils::extract_type(projection->m_type));
-        type->m_contract = ASRUtils::import_type_declaration(al, &unrelated->base,
-            function("project")->m_symtab);
+        // Types are interned: the projection gets a new type rather than
+        // having its shared type changed in place.
+        REQUIRE(ASRUtils::is_trait_pointer(projection->m_type));
+        const auto &loc = projection->base.base.loc;
+        projection->m_type = ASRUtils::TYPE(ASR::make_Pointer_t(al, loc,
+            ASRUtils::TYPE(ASR::make_TraitObjectType_t(al, loc,
+                ASRUtils::import_type_declaration(al, &unrelated->base,
+                    function("project")->m_symtab)))));
         rejects("asr.verify.trait_project.parent");
     }
     SUBCASE("a borrowed value cannot become a pointer without target proof") {
@@ -3741,8 +3745,9 @@ end module
     }
     SUBCASE("retained values must use the exact declared contract") {
         auto *other = ASRUtils::trait_runtime_contract(ASRUtils::expr_type(function->m_args[0]));
-        ASR::down_cast<ASR::TraitOwnerList_t>(storage->m_type)->m_contract =
-            ASRUtils::import_type_declaration(al, &other->base, block->m_symtab);
+        REQUIRE(ASR::is_a<ASR::TraitOwnerList_t>(*storage->m_type));
+        storage->m_type = ASRUtils::TYPE(ASR::make_TraitOwnerList_t(al, loc,
+            ASRUtils::import_type_declaration(al, &other->base, block->m_symtab)));
         rejects("asr.verify.trait_results.contract_matches");
     }
     SUBCASE("wrong symbol kinds fail without an unchecked variable cast") {
@@ -4870,8 +4875,13 @@ end module
         rejects("asr.verify.trait_project.slot_origin");
     }
     SUBCASE("a conjunction cannot acquire a named child") {
-        auto *view = ASR::down_cast<ASR::TraitObjectType_t>(ASRUtils::extract_type(projection->m_type));
-        view->m_contract = &ASRUtils::trait_runtime_contract(scope->get_symbol("child"))->base;
+        // Types are interned: the projection gets a new type rather than
+        // having its shared type changed in place.
+        REQUIRE(ASRUtils::is_trait_pointer(projection->m_type));
+        const auto &loc = projection->base.base.loc;
+        projection->m_type = ASRUtils::TYPE(ASR::make_Pointer_t(al, loc,
+            ASRUtils::TYPE(ASR::make_TraitObjectType_t(al, loc,
+                &ASRUtils::trait_runtime_contract(scope->get_symbol("child"))->base))));
         rejects("asr.verify.trait_project.parent");
     }
     SUBCASE("unsupported backends reject executable anonymous views") {
@@ -6011,12 +6021,17 @@ end module
         }
     }
     REQUIRE(normalized != nullptr);
-    auto set_representation = [](ASR::Function_t *procedure, size_t argument,
+    // Types are interned: the argument gets a new type rather than having
+    // its shared type changed in place.
+    auto set_representation = [&](ASR::Function_t *procedure, size_t argument,
             ASR::array_physical_typeType physical_type) {
-        for (auto *type : {ASRUtils::expr_type(procedure->m_args[argument]),
-                ASRUtils::get_FunctionType(procedure)->m_arg_types[argument]}) {
-            ASR::down_cast<ASR::Array_t>(type)->m_physical_type = physical_type;
-        }
+        auto *variable = ASRUtils::EXPR2VAR(procedure->m_args[argument]);
+        auto *array = ASR::down_cast<ASR::Array_t>(variable->m_type);
+        auto *type = ASRUtils::TYPE(ASR::make_Array_t(al, array->base.base.loc,
+            array->m_type, array->m_dims, array->n_dims, physical_type,
+            array->m_memory_space));
+        variable->m_type = type;
+        ASRUtils::get_FunctionType(procedure)->m_arg_types[argument] = type;
     };
 
     SUBCASE("inherited shapes must match in either order") {
@@ -8169,11 +8184,12 @@ end module
         rejects("asr.verify.trait_implementation.intrinsic_type");
     }
     SUBCASE("unresolved kind placeholders are not concrete intrinsic types") {
-        real_type->m_kind = 1000;
+        real_implementation->m_implementing_type = ASRUtils::TYPE(ASR::make_Real_t(al,
+            real_type->base.base.loc, 1000));
         rejects("asr.verify.trait_implementation.intrinsic_type");
     }
     SUBCASE("a receiver must have the implementing intrinsic kind") {
-        real_type->m_kind = 4;
+        real_implementation->m_implementing_type = real4;
         rejects("asr.verify.trait_witness.receiver_type");
     }
     SUBCASE("a pointer receiver cannot impersonate an intrinsic value") {

@@ -4927,9 +4927,9 @@ public:
         if (!kind_wildcard) return {type};
         std::vector<ASR::ttype_t*> types;
         for (int64_t kind : ASRUtils::supported_kinds(ASR::ttypeType::String)) {
-            auto *copy = ASRUtils::duplicate_type(al, type);
-            ASR::down_cast<ASR::String_t>(copy)->m_kind = kind;
-            types.push_back(copy);
+            auto *string = ASR::down_cast<ASR::String_t>(type);
+            types.push_back(ASRUtils::TYPE(ASR::make_String_t(al, type->base.loc, kind,
+                string->m_len, string->m_len_kind, string->m_physical_type)));
         }
         return types;
     }
@@ -6118,9 +6118,13 @@ public:
                 } else {
                     std::string name = scope->get_unique_name("__type_" + parameter +
                         "_" + ASRUtils::symbol_name(declaration));
-                    auto *type = ASRUtils::duplicate_type(al,
+                    // Types are interned, so the placeholder's type is a new
+                    // one rather than the declaration's changed in place.
+                    auto *declared_type = ASR::down_cast<ASR::TypeParameter_t>(
                         ASRUtils::symbol_type(declaration));
-                    ASR::down_cast<ASR::TypeParameter_t>(type)->m_param = s2c(al, name);
+                    auto *type = ASRUtils::TYPE(ASR::make_TypeParameter_t(al,
+                        declared_type->base.base.loc, s2c(al, name),
+                        declared_type->m_deferred_attr, declared_type->m_is_class));
                     placeholder = ASR::down_cast<ASR::symbol_t>(
                         ASRUtils::make_Variable_t_util(al, loc, scope, s2c(al, name),
                             nullptr, 0, ASR::intentType::In, nullptr, nullptr,
