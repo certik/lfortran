@@ -11529,7 +11529,7 @@ public:
                 // `type(integer)`, `type(real(8))`, ... (TYPE(intrinsic-type-spec))
                 // declares an entity of the intrinsic type, exactly as
                 // `integer`, `real(8)`, ... do, so it is processed as one.
-                if (sym_type->m_type == AST::decl_typeType::TypeType
+                if (sym_type && sym_type->m_type == AST::decl_typeType::TypeType
                         && sym_type->m_attr
                         && AST::is_a<AST::AttrType_t>(*sym_type->m_attr)
                         && is_fortran_intrinsic_type(
