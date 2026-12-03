@@ -1,5 +1,5 @@
 ! Type names as procedure designators (DI extension E3): two initializers
-! that match the interface, structure constructors that are not admissible
+! that match a generic interface, structure constructors that are not admissible
 ! (a private component without default initialization, a private component
 ! given a value, a pointer component, too many dummy arguments, a mismatch
 ! of a component's type or of the result, a subroutine interface), a type
@@ -71,6 +71,12 @@ module continue_compilation_traits_type_designator_m
             type(Two) :: r
         end function mk_two
 
+        function mk_two_of{T}(x) result(r)
+            import :: Two
+            type(T), intent(in) :: x
+            type(Two) :: r
+        end function mk_two_of
+
         function mk_secret() result(r)
             import :: Secret
             type(Secret) :: r
@@ -127,9 +133,9 @@ contains
     end function two_a
 
     function two_b(y) result(r)
-        integer, intent(in) :: y
+        real, intent(in) :: y
         type(Two) :: r
-        r%v = -y
+        r%v = -int(y)
     end function two_b
 
     function secret_init(n) result(r)
@@ -138,8 +144,8 @@ contains
         r%n = n
     end function secret_init
 
-    subroutine use_two(f)
-        procedure(mk_two) :: f
+    subroutine use_two{T}(f)
+        procedure(mk_two_of{T}) :: f
     end subroutine use_two
 
     subroutine use_secret(f)
@@ -196,7 +202,7 @@ program continue_compilation_traits_type_designator
     type(Logger) :: lg
     type(Plain) :: pl
 
-    ! Two initializers match the interface.
+    ! Two initializers match the generic interface, for different types T.
     call use_two(Two)
     ! Secret's initializer takes an argument, and Secret() omits the
     ! private component n, which has no default.
