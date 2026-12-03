@@ -6175,8 +6175,14 @@ public:
     void check_allocate_derived_type_spec(ASR::expr_t* object,
             ASR::symbol_t* spec_sym, ASR::symbol_t* spec_template,
             const Location& spec_loc) {
-        bool polymorphic = ASRUtils::is_class_type(
-            ASRUtils::extract_type(ASRUtils::expr_type(object)));
+        ASR::ttype_t* object_type = ASRUtils::extract_type(
+            ASRUtils::expr_type(object));
+        if (ASR::is_a<ASR::TraitObjectType_t>(*object_type)) {
+            // A runtime trait allocation selects the conformance of the
+            // type-spec to the trait contract, which is checked there.
+            return;
+        }
+        bool polymorphic = ASRUtils::is_class_type(object_type);
         switch (derived_type_spec_mismatch(spec_sym, spec_template, object,
                 polymorphic)) {
             case TypeSpecMismatch::None: {
