@@ -436,6 +436,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    fpm_cmd_update_modules_31::fpm_cmd_settings
                                 ),
                             fpm_update_settings:
                                 (Struct
@@ -561,6 +565,10 @@
                                     4 fpm_cmd_settings
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    fpm_cmd_update_modules_31::fpm_update_settings
                                 )
                         })
                     fpm_cmd_update_modules_31
@@ -665,6 +673,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    fpm_dependency_modules_31::dependency_config_t
                                 ),
                             dependency_node_t:
                                 (Struct
@@ -822,6 +834,10 @@
                                     9 dependency_config_t
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    fpm_dependency_modules_31::dependency_node_t
                                 ),
                             dependency_tree_t:
                                 (Struct
@@ -1000,6 +1016,7 @@
                                                     .false.
                                                     .false.
                                                     Private
+                                                    ()
                                                 ),
                                             verbosity:
                                                 (Variable
@@ -1082,6 +1099,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    fpm_dependency_modules_31::dependency_tree_t
                                 ),
                             error_t:
                                 (Struct
@@ -1139,6 +1160,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    fpm_dependency_modules_31::error_t
                                 ),
                             update_dependency:
                                 (Function

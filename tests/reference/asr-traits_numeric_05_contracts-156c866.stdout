@@ -43,6 +43,7 @@
                     .false.
                     .false.
                     .false.
+                    .false.
                     ()
                 ),
             traits_numeric_05_other_m:
@@ -70,6 +71,7 @@
                     traits_numeric_05_other_m
                     ()
                     []
+                    .false.
                     .false.
                     .false.
                     .false.

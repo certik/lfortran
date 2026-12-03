@@ -15,7 +15,7 @@
                                     traits_runtime_01_m
                                     [directvalue]
                                     payload
-                                    Public
+                                    Private
                                 ),
                             1_scaledvalue_factor:
                                 (ExternalSymbol
@@ -25,7 +25,7 @@
                                     traits_runtime_01_m
                                     [scaledvalue]
                                     factor
-                                    Public
+                                    Private
                                 ),
                             1_scaledvalue_payload:
                                 (ExternalSymbol
@@ -35,7 +35,7 @@
                                     traits_runtime_01_m
                                     [scaledvalue]
                                     payload
-                                    Public
+                                    Private
                                 ),
                             __implements_directvalue_ivalue:
                                 (ExternalSymbol
@@ -454,6 +454,36 @@
                     (SymbolTable
                         2
                         {
+                            1_directvalue_payload:
+                                (ExternalSymbol
+                                    2
+                                    1_directvalue_payload
+                                    7 payload
+                                    traits_runtime_01_m
+                                    [directvalue]
+                                    payload
+                                    Private
+                                ),
+                            1_scaledvalue_factor:
+                                (ExternalSymbol
+                                    2
+                                    1_scaledvalue_factor
+                                    8 factor
+                                    traits_runtime_01_m
+                                    [scaledvalue]
+                                    factor
+                                    Private
+                                ),
+                            1_scaledvalue_payload:
+                                (ExternalSymbol
+                                    2
+                                    1_scaledvalue_payload
+                                    8 payload
+                                    traits_runtime_01_m
+                                    [scaledvalue]
+                                    payload
+                                    Private
+                                ),
                             __implements_directvalue_ivalue:
                                 (TraitImplementation
                                     2
@@ -1063,16 +1093,6 @@
                                     (SymbolTable
                                         9
                                         {
-                                            1_directvalue_payload:
-                                                (ExternalSymbol
-                                                    9
-                                                    1_directvalue_payload
-                                                    7 payload
-                                                    traits_runtime_01_m
-                                                    [directvalue]
-                                                    payload
-                                                    Public
-                                                ),
                                             r:
                                                 (Variable
                                                     9
@@ -1158,7 +1178,7 @@
                                         (Var 9 r)
                                         (StructInstanceMember
                                             (Var 9 self)
-                                            9 1_directvalue_payload
+                                            2 1_directvalue_payload
                                             (Integer 4)
                                             ()
                                         )
@@ -1225,6 +1245,7 @@
                                     ()
                                     ()
                                     []
+                                    ()
                                     .false.
                                     []
                                     ()
@@ -1481,26 +1502,6 @@
                                     (SymbolTable
                                         10
                                         {
-                                            1_scaledvalue_factor:
-                                                (ExternalSymbol
-                                                    10
-                                                    1_scaledvalue_factor
-                                                    8 factor
-                                                    traits_runtime_01_m
-                                                    [scaledvalue]
-                                                    factor
-                                                    Public
-                                                ),
-                                            1_scaledvalue_payload:
-                                                (ExternalSymbol
-                                                    10
-                                                    1_scaledvalue_payload
-                                                    8 payload
-                                                    traits_runtime_01_m
-                                                    [scaledvalue]
-                                                    payload
-                                                    Public
-                                                ),
                                             r:
                                                 (Variable
                                                     10
@@ -1590,14 +1591,14 @@
                                             (IntegerBinOp
                                                 (StructInstanceMember
                                                     (Var 10 self)
-                                                    10 1_scaledvalue_factor
+                                                    2 1_scaledvalue_factor
                                                     (Integer 4)
                                                     ()
                                                 )
                                                 Mul
                                                 (StructInstanceMember
                                                     (Var 10 self)
-                                                    10 1_scaledvalue_payload
+                                                    2 1_scaledvalue_payload
                                                     (Integer 4)
                                                     ()
                                                 )
@@ -1700,6 +1701,7 @@
                                     ()
                                     ()
                                     []
+                                    ()
                                     .false.
                                     []
                                     ()
@@ -1709,6 +1711,7 @@
                     traits_runtime_01_m
                     ()
                     [traits_runtime_01_m]
+                    .false.
                     .false.
                     .false.
                     .false.

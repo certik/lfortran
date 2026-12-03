@@ -2,7 +2,7 @@
     "basename": "asr-dtio_callback_arity-4d5ace9",
     "cmd": "lfortran --show-asr --no-color {infile} -o {outfile}",
     "infile": "tests/asr/verify/dtio_callback_arity.asr",
-    "infile_hash": "00f15462b061e991754b1bd111cde9d7b207a34f74c588c3ada9764a",
+    "infile_hash": "4af40172f24c6d3fa0afcd1bb96803c8f923897ff852ee15c8c2f763",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,

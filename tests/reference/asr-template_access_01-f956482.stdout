@@ -379,7 +379,7 @@
                                                     (Real 4)
                                                     ()
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -414,6 +414,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    template_access_01_tmpl_m::box
                                 ),
                             rmk:
                                 (Function
@@ -709,7 +713,7 @@
                                                                     )
                                                                     ()
                                                                     Source
-                                                                    Private
+                                                                    Public
                                                                     Required
                                                                     .false.
                                                                     .false.
@@ -748,6 +752,10 @@
                                                     ()
                                                     []
                                                     ()
+                                                    .false.
+                                                    []
+                                                    ()
+                                                    template_access_01_tmpl_m::box
                                                 ),
                                             f:
                                                 (Function

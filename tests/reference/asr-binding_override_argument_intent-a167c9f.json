@@ -2,7 +2,7 @@
     "basename": "asr-binding_override_argument_intent-a167c9f",
     "cmd": "lfortran --show-asr --no-color {infile} -o {outfile}",
     "infile": "tests/asr/verify/binding_override_argument_intent.asr",
-    "infile_hash": "7c5ab93278db9d3c67f202c951ad1b847ee24baf236b56be2a20cd11",
+    "infile_hash": "e6dcb98612cd9aaf575779580db61fd9cc98c2f24ea03b81d3ce41cb",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,

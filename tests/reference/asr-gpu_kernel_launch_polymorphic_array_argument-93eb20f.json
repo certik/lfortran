@@ -2,12 +2,12 @@
     "basename": "asr-gpu_kernel_launch_polymorphic_array_argument-93eb20f",
     "cmd": "lfortran --show-asr --no-color {infile} -o {outfile}",
     "infile": "tests/asr/verify/gpu_kernel_launch_polymorphic_array_argument.asr",
-    "infile_hash": "8e3c17cc39d6a994f4b73954737d510516cff8116e30861bc44889d4",
+    "infile_hash": "e2f65633faac0b60a4155c9755300a5a4b06bae05fa9f506f1c54b8a",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,
     "stdout_hash": null,
     "stderr": "asr-gpu_kernel_launch_polymorphic_array_argument-93eb20f.stderr",
-    "stderr_hash": "3edfa90d92b002a7729be4546c4b0313fecc81ac3f48a0c22d4f1813",
+    "stderr_hash": "8197a947b6400284b600cf3408420ba1526a466a24f0369074bb767d",
     "returncode": 2
 }

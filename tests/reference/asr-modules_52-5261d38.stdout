@@ -630,6 +630,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    module_52_tomlf_error::toml_error
                                 )
                         })
                     module_52_tomlf_error
@@ -738,6 +742,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    module_52_tomlf_type::toml_table
                                 )
                         })
                     module_52_tomlf_type

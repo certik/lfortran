@@ -311,6 +311,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    modules_44_fpm_cmd_new::fpm_cmd_settings
                                 ),
                             fpm_new_settings:
                                 (Struct
@@ -368,6 +372,10 @@
                                     2 fpm_cmd_settings
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    modules_44_fpm_cmd_new::fpm_new_settings
                                 ),
                             warnwrite_string____1:
                                 (ExternalSymbol

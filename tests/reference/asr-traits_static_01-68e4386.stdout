@@ -775,6 +775,26 @@
                     (SymbolTable
                         2
                         {
+                            1_largebox_value:
+                                (ExternalSymbol
+                                    2
+                                    1_largebox_value
+                                    8 value
+                                    traits_static_01_m
+                                    [largebox]
+                                    value
+                                    Private
+                                ),
+                            1_smallbox_value:
+                                (ExternalSymbol
+                                    2
+                                    1_smallbox_value
+                                    7 value
+                                    traits_static_01_m
+                                    [smallbox]
+                                    value
+                                    Private
+                                ),
                             __implements_largebox_ivalue:
                                 (TraitImplementation
                                     2
@@ -1330,16 +1350,6 @@
                                     (SymbolTable
                                         10
                                         {
-                                            1_largebox_value:
-                                                (ExternalSymbol
-                                                    10
-                                                    1_largebox_value
-                                                    8 value
-                                                    traits_static_01_m
-                                                    [largebox]
-                                                    value
-                                                    Public
-                                                ),
                                             res:
                                                 (Variable
                                                     10
@@ -1428,7 +1438,7 @@
                                             Mul
                                             (StructInstanceMember
                                                 (Var 10 self)
-                                                10 1_largebox_value
+                                                2 1_largebox_value
                                                 (Integer 4)
                                                 ()
                                             )
@@ -1498,6 +1508,7 @@
                                     ()
                                     ()
                                     []
+                                    ()
                                     .false.
                                     []
                                     ()
@@ -1797,16 +1808,6 @@
                                     (SymbolTable
                                         9
                                         {
-                                            1_smallbox_value:
-                                                (ExternalSymbol
-                                                    9
-                                                    1_smallbox_value
-                                                    7 value
-                                                    traits_static_01_m
-                                                    [smallbox]
-                                                    value
-                                                    Public
-                                                ),
                                             res:
                                                 (Variable
                                                     9
@@ -1892,7 +1893,7 @@
                                         (Var 9 res)
                                         (StructInstanceMember
                                             (Var 9 self)
-                                            9 1_smallbox_value
+                                            2 1_smallbox_value
                                             (Integer 4)
                                             ()
                                         )
@@ -1959,6 +1960,7 @@
                                     ()
                                     ()
                                     []
+                                    ()
                                     .false.
                                     []
                                     ()
@@ -1968,6 +1970,7 @@
                     traits_static_01_m
                     ()
                     [traits_static_01_m]
+                    .false.
                     .false.
                     .false.
                     .false.

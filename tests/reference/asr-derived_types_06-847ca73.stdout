@@ -1466,7 +1466,7 @@
                                                     (Integer 4)
                                                     ()
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -1492,7 +1492,7 @@
                                                     (Integer 4)
                                                     ()
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -1517,6 +1517,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 ),
                                             year:
                                                 (Variable
@@ -1530,7 +1531,7 @@
                                                     (Integer 4)
                                                     ()
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -1576,6 +1577,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    tomlf_datetime::toml_date
                                 ),
                             toml_datetime:
                                 (Struct
@@ -1603,7 +1608,7 @@
                                                     )
                                                     7 toml_date
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -1644,7 +1649,7 @@
                                                     )
                                                     7 toml_time
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -1669,6 +1674,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 ),
                                             ~assign:
                                                 (CustomOperator
@@ -1724,6 +1730,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    tomlf_datetime::toml_datetime
                                 ),
                             toml_time:
                                 (Struct
@@ -1742,7 +1752,7 @@
                                                     (Integer 4)
                                                     ()
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -1770,7 +1780,7 @@
                                                     )
                                                     ()
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -1796,7 +1806,7 @@
                                                     (Integer 4)
                                                     ()
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -1822,7 +1832,7 @@
                                                     (Integer 4)
                                                     ()
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -1847,6 +1857,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 ),
                                             zone:
                                                 (Variable
@@ -1862,7 +1873,7 @@
                                                     )
                                                     ()
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -1916,6 +1927,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    tomlf_datetime::toml_time
                                 ),
                             ~toml_time:
                                 (GenericProcedure

@@ -119,6 +119,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    main::bar_a
                                 ),
                             bar_b:
                                 (Struct
@@ -172,6 +176,10 @@
                                     2 bar_a
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    main::bar_b
                                 ),
                             bar_c:
                                 (Struct
@@ -225,6 +233,10 @@
                                     2 bar_b
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    main::bar_c
                                 ),
                             foo:
                                 (Variable
@@ -324,6 +336,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    main::foo_a
                                 ),
                             foo_b:
                                 (Struct
@@ -387,6 +403,10 @@
                                     2 foo_a
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    main::foo_b
                                 ),
                             foo_c:
                                 (Struct
@@ -450,6 +470,10 @@
                                     2 foo_b
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    main::foo_c
                                 )
                         })
                     main

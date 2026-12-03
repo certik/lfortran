@@ -341,6 +341,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    tomlf_de_tokenizer_24::toml_table
                                 ),
                             toml_tokenizer:
                                 (Struct
@@ -428,6 +432,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    tomlf_de_tokenizer_24::toml_tokenizer
                                 ),
                             toml_tokenizer_:
                                 (Struct
@@ -456,6 +464,10 @@
                                     2 toml_tokenizer
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    tomlf_de_tokenizer_24::toml_tokenizer_
                                 )
                         })
                     tomlf_de_tokenizer_24

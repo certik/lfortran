@@ -2,7 +2,7 @@
     "basename": "asr-host_associated_type_mismatch-32e3bc2",
     "cmd": "lfortran --show-asr --no-color {infile} -o {outfile}",
     "infile": "tests/asr/verify/host_associated_type_mismatch.asr",
-    "infile_hash": "c856868b7a1196f86d261849c8bb87caa8c6cc498f3673a45f35ce38",
+    "infile_hash": "c711cad81b066262dcf623f63e38631e3d274911cc523ed2efb18af8",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,

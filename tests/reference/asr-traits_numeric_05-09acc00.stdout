@@ -5224,6 +5224,7 @@
                     .false.
                     .false.
                     .false.
+                    .false.
                     ()
                 ),
             traits_numeric_05_contracts_m:
@@ -5263,6 +5264,7 @@
                     ()
                     [iso_fortran_env]
                     .true.
+                    .false.
                     .false.
                     .false.
                     ()
@@ -5319,6 +5321,7 @@
                     traits_numeric_05_contracts_m
                     traits_numeric_05_other_m]
                     .true.
+                    .false.
                     .false.
                     .false.
                     ()
@@ -6919,6 +6922,7 @@
                     .true.
                     .false.
                     .false.
+                    .false.
                     ()
                 ),
             traits_numeric_05_other_m:
@@ -6947,6 +6951,7 @@
                     ()
                     []
                     .true.
+                    .false.
                     .false.
                     .false.
                     ()

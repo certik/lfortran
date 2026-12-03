@@ -187,7 +187,7 @@
                                                                     9
                                                                     this
                                                                     []
-                                                                    In
+                                                                    InOut
                                                                     ()
                                                                     ()
                                                                     Default
@@ -725,7 +725,7 @@
                                                                     )
                                                                     ()
                                                                     Source
-                                                                    Private
+                                                                    Public
                                                                     Required
                                                                     .false.
                                                                     .false.
@@ -750,6 +750,7 @@
                                                                     .false.
                                                                     .false.
                                                                     Public
+                                                                    ()
                                                                 ),
                                                             resize:
                                                                 (StructMethodDeclaration
@@ -762,6 +763,7 @@
                                                                     .false.
                                                                     .false.
                                                                     Public
+                                                                    ()
                                                                 ),
                                                             sz:
                                                                 (Variable
@@ -775,7 +777,7 @@
                                                                     (Integer 4)
                                                                     ()
                                                                     Source
-                                                                    Private
+                                                                    Public
                                                                     Required
                                                                     .false.
                                                                     .false.
@@ -811,6 +813,10 @@
                                                     ()
                                                     []
                                                     ()
+                                                    .false.
+                                                    []
+                                                    ()
+                                                    template_vector_m::Vector
                                                 ),
                                             v:
                                                 (Variable
@@ -993,7 +999,7 @@
                                                                     5
                                                                     this
                                                                     []
-                                                                    In
+                                                                    InOut
                                                                     ()
                                                                     ()
                                                                     Default
@@ -1643,7 +1649,7 @@
                                                                     )
                                                                     ()
                                                                     Source
-                                                                    Private
+                                                                    Public
                                                                     Required
                                                                     .false.
                                                                     .false.
@@ -1668,6 +1674,7 @@
                                                                     .false.
                                                                     .false.
                                                                     Public
+                                                                    ()
                                                                 ),
                                                             resize:
                                                                 (StructMethodDeclaration
@@ -1680,6 +1687,7 @@
                                                                     .false.
                                                                     .false.
                                                                     Public
+                                                                    ()
                                                                 ),
                                                             sz:
                                                                 (Variable
@@ -1693,7 +1701,7 @@
                                                                     (Integer 4)
                                                                     ()
                                                                     Source
-                                                                    Private
+                                                                    Public
                                                                     Required
                                                                     .false.
                                                                     .false.
@@ -1742,6 +1750,10 @@
                                                     ()
                                                     []
                                                     ()
+                                                    .false.
+                                                    []
+                                                    ()
+                                                    template_vector_m::Vector
                                                 )
                                         })
                                     vector_t

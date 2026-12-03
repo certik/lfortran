@@ -337,7 +337,7 @@
                                                     (Real 4)
                                                     ()
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -362,6 +362,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 ),
                                             sqrt_subtract:
                                                 (StructMethodDeclaration
@@ -374,6 +375,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 )
                                         })
                                     t_1
@@ -396,6 +398,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    derived_types_15_module_1::t_1
                                 )
                         })
                     derived_types_15_module_1

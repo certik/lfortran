@@ -127,6 +127,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    bindc_char_len_01::t
                                 ),
                             x:
                                 (Variable

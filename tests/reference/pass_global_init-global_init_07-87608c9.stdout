@@ -1105,6 +1105,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    global_init_07_m::extent
                                 ),
                             module_bound:
                                 (Function

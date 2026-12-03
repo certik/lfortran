@@ -844,6 +844,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    tomlf_structure_vector::toml_node
                                 ),
                             toml_value:
                                 (ExternalSymbol
@@ -979,6 +983,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    tomlf_structure_vector::toml_vector
                                 )
                         })
                     tomlf_structure_vector
@@ -1161,6 +1169,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 ),
                                             raw:
                                                 (Variable
@@ -1213,6 +1222,10 @@
                                     6 toml_value
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    tomlf_type_keyval::toml_keyval
                                 ),
                             toml_value:
                                 (ExternalSymbol
@@ -1512,6 +1525,7 @@
                                                     .true.
                                                     .false.
                                                     Public
+                                                    ()
                                                 ),
                                             key:
                                                 (Variable
@@ -1552,6 +1566,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 )
                                         })
                                     toml_value
@@ -1576,6 +1591,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    tomlf_type_value::toml_value
                                 )
                         })
                     tomlf_type_value

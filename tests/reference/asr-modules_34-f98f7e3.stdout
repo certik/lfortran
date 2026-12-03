@@ -167,6 +167,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    fpm_manifest_package_modules_34::package_config_t
                                 ),
                             version_t:
                                 (ExternalSymbol
@@ -805,6 +809,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 )
                                         })
                                     version_t
@@ -835,6 +840,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    fpm_versioning_modules_34::version_t
                                 )
                         })
                     fpm_versioning_modules_34

@@ -137,6 +137,10 @@
                                     15 toml_structure
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    tomlf_structure_base::toml_ordered
                                 ),
                             toml_structure:
                                 (Struct
@@ -154,6 +158,7 @@
                                                     .true.
                                                     .false.
                                                     Public
+                                                    ()
                                                 )
                                         })
                                     toml_structure
@@ -176,6 +181,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    tomlf_structure_base::toml_structure
                                 )
                         })
                     tomlf_structure_base
@@ -601,6 +610,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 ),
                                             list:
                                                 (Variable
@@ -663,6 +673,10 @@
                                     4 toml_value
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    tomlf_type_array::toml_array
                                 ),
                             toml_ordered:
                                 (ExternalSymbol
@@ -789,6 +803,7 @@
                                                     .true.
                                                     .false.
                                                     Public
+                                                    ()
                                                 ),
                                             key:
                                                 (Variable
@@ -804,7 +819,7 @@
                                                     )
                                                     ()
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -841,6 +856,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    tomlf_type_value::toml_value
                                 )
                         })
                     tomlf_type_value

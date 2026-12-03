@@ -695,6 +695,10 @@
                                     2 shape
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    shape_mod::rectangle
                                 ),
                             shape:
                                 (Struct
@@ -764,6 +768,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 ),
                                             x:
                                                 (Variable
@@ -844,6 +849,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    shape_mod::shape
                                 )
                         })
                     shape_mod

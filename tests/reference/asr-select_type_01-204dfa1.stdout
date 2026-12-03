@@ -79,6 +79,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    select_type_01::base
                                 ),
                             base_target:
                                 (Variable
@@ -206,6 +210,10 @@
                                     2 base
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    select_type_01::child
                                 ),
                             child_target:
                                 (Variable

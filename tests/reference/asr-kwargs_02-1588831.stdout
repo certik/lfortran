@@ -328,6 +328,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 ),
                                             log_io_error:
                                                 (StructMethodDeclaration
@@ -340,6 +341,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 )
                                         })
                                     logger_type
@@ -362,6 +364,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    kwargs_02_stdlib_logger::logger_type
                                 )
                         })
                     kwargs_02_stdlib_logger

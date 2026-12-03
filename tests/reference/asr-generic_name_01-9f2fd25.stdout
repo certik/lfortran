@@ -77,6 +77,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 ),
                                             r:
                                                 (Variable
@@ -115,6 +116,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 )
                                         })
                                     complextype
@@ -139,6 +141,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    Complex_module::ComplexType
                                 ),
                             integer_add_subrout:
                                 (Function

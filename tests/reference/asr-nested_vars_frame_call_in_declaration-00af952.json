@@ -2,7 +2,7 @@
     "basename": "asr-nested_vars_frame_call_in_declaration-00af952",
     "cmd": "lfortran --show-asr --no-color {infile} -o {outfile}",
     "infile": "tests/asr/verify/nested_vars_frame_call_in_declaration.asr",
-    "infile_hash": "b75372c69c78b2a156ba06fea3c8cdb597e4d05a45439f5a532f10ed",
+    "infile_hash": "4ffa40337bee651fa0199c921f896e5dd2ce76b3f003ae184296d198",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,

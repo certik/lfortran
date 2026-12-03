@@ -2,12 +2,12 @@
     "basename": "asr-nested_vars_host_variable-5a17353",
     "cmd": "lfortran --show-asr --no-color {infile} -o {outfile}",
     "infile": "tests/asr/verify/nested_vars_host_variable.asr",
-    "infile_hash": "bc50d457580b580d2b28bd50c407e88f8eada337f7f95e713c293536",
+    "infile_hash": "518f21e6bb503edc9f7632436bbc91360b97edb7b7386bbc3a138652",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,
     "stdout_hash": null,
     "stderr": "asr-nested_vars_host_variable-5a17353.stderr",
-    "stderr_hash": "af129216cfb9bbc5f178a7f113a372e43035713f069a2e415a2eae5e",
+    "stderr_hash": "14d5f9da8bbb376d9a6db3c67f83837812b42bab7f78b6143a29677f",
     "returncode": 2
 }

@@ -130,6 +130,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    ()
                                 )
                         })
                     allocate_on_assignment_02
@@ -273,6 +277,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    allocate_on_assignment_02_m::t
                                 ),
                             t2:
                                 (Struct
@@ -326,6 +334,10 @@
                                     2 t
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    allocate_on_assignment_02_m::t2
                                 )
                         })
                     allocate_on_assignment_02_m

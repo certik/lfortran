@@ -277,6 +277,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    fpm_git::git_target_t
                                 )
                         })
                     fpm_git
@@ -443,6 +447,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    fpm_manifest_dependency::dependency_config_t
                                 ),
                             error_t:
                                 (Struct
@@ -500,6 +508,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    fpm_manifest_dependency::error_t
                                 ),
                             git_target_branch:
                                 (ExternalSymbol
@@ -1072,6 +1084,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    fpm_manifest_dependency::toml_table
                                 )
                         })
                     fpm_manifest_dependency

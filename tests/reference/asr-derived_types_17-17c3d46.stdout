@@ -253,7 +253,7 @@
                                                     (Integer 4)
                                                     ()
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -288,6 +288,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    derived_types_17_module_1::t_1
                                 )
                         })
                     derived_types_17_module_1

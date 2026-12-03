@@ -101,6 +101,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    mod_struct_allocate::rp1d
                                 ),
                             sds:
                                 (Struct
@@ -192,6 +196,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    mod_struct_allocate::sds
                                 )
                         })
                     mod_struct_allocate

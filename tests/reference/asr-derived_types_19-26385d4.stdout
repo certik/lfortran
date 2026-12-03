@@ -267,6 +267,10 @@
                                     4 toml_value
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    derived_types_module_19::child_value
                                 ),
                             default_class:
                                 (Function
@@ -405,6 +409,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    derived_types_module_19::toml_value
                                 )
                         })
                     derived_types_module_19

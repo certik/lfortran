@@ -42,7 +42,7 @@
                                                     traits_generic_requirement_01_m
                                                     [scaledsum]
                                                     factor
-                                                    Public
+                                                    Private
                                                 ),
                                             s:
                                                 (Variable
@@ -271,7 +271,7 @@
                                                     traits_generic_requirement_01_m
                                                     [scaledsum]
                                                     factor
-                                                    Public
+                                                    Private
                                                 ),
                                             s:
                                                 (Variable
@@ -5304,6 +5304,16 @@
                     (SymbolTable
                         2
                         {
+                            1_scaledsum_factor:
+                                (ExternalSymbol
+                                    2
+                                    1_scaledsum_factor
+                                    19 factor
+                                    traits_generic_requirement_01_m
+                                    [scaledsum]
+                                    factor
+                                    Private
+                                ),
                             __implements_scaledsum_isum:
                                 (TraitImplementation
                                     2
@@ -7341,7 +7351,7 @@
                                                                     traits_generic_requirement_01_m
                                                                     [scaledsum]
                                                                     factor
-                                                                    Public
+                                                                    Private
                                                                 ),
                                                             s:
                                                                 (Variable
@@ -8403,7 +8413,7 @@
                                                                     traits_generic_requirement_01_m
                                                                     [scaledsum]
                                                                     factor
-                                                                    Public
+                                                                    Private
                                                                 ),
                                                             s:
                                                                 (Variable
@@ -11287,16 +11297,6 @@
                                                     (SymbolTable
                                                         23
                                                         {
-                                                            1_scaledsum_factor:
-                                                                (ExternalSymbol
-                                                                    23
-                                                                    1_scaledsum_factor
-                                                                    19 factor
-                                                                    traits_generic_requirement_01_m
-                                                                    [scaledsum]
-                                                                    factor
-                                                                    Public
-                                                                ),
                                                             s:
                                                                 (Variable
                                                                     23
@@ -11476,7 +11476,7 @@
                                                                 ()
                                                                 [((StructInstanceMember
                                                                     (Var 23 self)
-                                                                    23 1_scaledsum_factor
+                                                                    2 1_scaledsum_factor
                                                                     (Integer 4)
                                                                     ()
                                                                 ))]
@@ -11656,6 +11656,7 @@
                                     ()
                                     ()
                                     []
+                                    ()
                                     .true.
                                     [2 isum]
                                     ()
@@ -12714,6 +12715,7 @@
                                     ()
                                     ()
                                     []
+                                    ()
                                     .true.
                                     [2 isum]
                                     ()
@@ -13910,6 +13912,7 @@
                     ()
                     [iso_fortran_env
                     traits_generic_requirement_01_m]
+                    .false.
                     .false.
                     .false.
                     .false.

@@ -7695,6 +7695,7 @@
                     .false.
                     .false.
                     .false.
+                    .false.
                     ()
                 ),
             traits_numeric_09_shadow_m:
@@ -7702,6 +7703,16 @@
                     (SymbolTable
                         16
                         {
+                            1_box_n:
+                                (ExternalSymbol
+                                    16
+                                    1_box_n
+                                    22 n
+                                    traits_numeric_09_shadow_m
+                                    [box]
+                                    n
+                                    Private
+                                ),
                             __implements_box_integer:
                                 (TraitImplementation
                                     16
@@ -8020,6 +8031,7 @@
                                     ()
                                     ()
                                     []
+                                    ()
                                     .false.
                                     []
                                     ()
@@ -8030,16 +8042,6 @@
                                     (SymbolTable
                                         23
                                         {
-                                            1_box_n:
-                                                (ExternalSymbol
-                                                    23
-                                                    1_box_n
-                                                    22 n
-                                                    traits_numeric_09_shadow_m
-                                                    [box]
-                                                    n
-                                                    Public
-                                                ),
                                             r:
                                                 (Variable
                                                     23
@@ -8125,7 +8127,7 @@
                                         (Var 23 r)
                                         (StructInstanceMember
                                             (Var 23 self)
-                                            23 1_box_n
+                                            16 1_box_n
                                             (Integer 4)
                                             ()
                                         )
@@ -11246,6 +11248,7 @@
                     traits_numeric_09_shadow_m
                     ()
                     [traits_numeric_09_shadow_m]
+                    .false.
                     .false.
                     .false.
                     .false.

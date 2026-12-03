@@ -157,6 +157,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 ),
                                             print:
                                                 (StructMethodDeclaration
@@ -169,6 +170,7 @@
                                                     .false.
                                                     .false.
                                                     Public
+                                                    ()
                                                 ),
                                             radius:
                                                 (Variable
@@ -182,7 +184,7 @@
                                                     (Real 4)
                                                     ()
                                                     Source
-                                                    Private
+                                                    Public
                                                     Required
                                                     .false.
                                                     .false.
@@ -217,6 +219,10 @@
                                     ()
                                     []
                                     ()
+                                    .false.
+                                    []
+                                    ()
+                                    class_circle1::Circle
                                 ),
                             circle_area:
                                 (Function

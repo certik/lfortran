@@ -488,7 +488,7 @@
                                                                     )
                                                                     ()
                                                                     Source
-                                                                    Private
+                                                                    Public
                                                                     Required
                                                                     .false.
                                                                     .false.
@@ -518,7 +518,7 @@
                                                                     )
                                                                     ()
                                                                     Source
-                                                                    Private
+                                                                    Public
                                                                     Required
                                                                     .false.
                                                                     .false.
@@ -563,6 +563,10 @@
                                                     ()
                                                     []
                                                     ()
+                                                    .false.
+                                                    []
+                                                    ()
+                                                    template_struct_01_m::tuple
                                                 )
                                         })
                                     struct_t
@@ -1062,7 +1066,7 @@
                                                                     (Integer 4)
                                                                     ()
                                                                     Source
-                                                                    Private
+                                                                    Public
                                                                     Required
                                                                     .false.
                                                                     .false.
@@ -1088,7 +1092,7 @@
                                                                     (Integer 4)
                                                                     ()
                                                                     Source
-                                                                    Private
+                                                                    Public
                                                                     Required
                                                                     .false.
                                                                     .false.
@@ -1124,6 +1128,10 @@
                                                     ()
                                                     []
                                                     ()
+                                                    .false.
+                                                    []
+                                                    ()
+                                                    template_struct_01_m::tuple
                                                 ),
                                             real_tuple:
                                                 (Struct
@@ -1142,7 +1150,7 @@
                                                                     (Real 4)
                                                                     ()
                                                                     Source
-                                                                    Private
+                                                                    Public
                                                                     Required
                                                                     .false.
                                                                     .false.
@@ -1168,7 +1176,7 @@
                                                                     (Real 4)
                                                                     ()
                                                                     Source
-                                                                    Private
+                                                                    Public
                                                                     Required
                                                                     .false.
                                                                     .false.
@@ -1204,6 +1212,10 @@
                                                     ()
                                                     []
                                                     ()
+                                                    .false.
+                                                    []
+                                                    ()
+                                                    template_struct_01_m::tuple
                                                 ),
                                             ti:
                                                 (Variable
