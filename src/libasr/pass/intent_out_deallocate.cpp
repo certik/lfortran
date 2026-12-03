@@ -921,9 +921,16 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
     // deallocated.  For a polymorphic dummy, only the declared type is known
     // here, and neither its components nor its parent component are
     // finalized.
+    //
+    // With `element_default_init`, as for the reset procedure of a type, the
+    // elements of its array components are also default-initialized when
+    // nothing was finalized, after the cleanup: the code generator's entry
+    // initialization of an intent(out) dummy covers every other component
+    // (see emit_array_element_default_init_stmts).
     void emit_struct_entry_stmts(ASR::expr_t* entity, ASR::Struct_t* struct_type,
             bool is_polymorphic, SymbolTable* scope, const Location& loc,
-            ASR::ttype_t* logical_type, Vec<ASR::stmt_t*>& out_stmts) {
+            ASR::ttype_t* logical_type, Vec<ASR::stmt_t*>& out_stmts,
+            bool element_default_init = false) {
         bool has_finalizer = struct_hierarchy_has_finalizer(struct_type);
         Vec<ASR::stmt_t*> entry_stmts;
         entry_stmts.reserve(al, 1);
@@ -934,7 +941,8 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
             emit_struct_component_finalize_stmts(entity, struct_type, scope,
                 loc, entry_stmts, true);
         }
-        if (has_finalizer || entry_stmts.size() > 0) {
+        bool default_init = has_finalizer || entry_stmts.size() > 0;
+        if (default_init) {
             // Finalization leaves the dummy with whatever its final
             // subroutines left behind, so its default initialization is
             // applied afterwards (F2018 8.5.10).  A component that was
@@ -947,6 +955,46 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
         }
         emit_struct_cleanup_stmts(entity, struct_type, scope, loc,
             logical_type, out_stmts);
+        if (element_default_init && !default_init) {
+            emit_array_element_default_init_stmts(entity, struct_type, scope,
+                loc, out_stmts);
+        }
+    }
+
+    // The default initialization of the elements of the array components of
+    // derived type, without a default of their own, of `struct_expr` and of
+    // its derived type components: what the code generator's entry
+    // initialization of an intent(out) dummy leaves out.
+    void emit_array_element_default_init_stmts(ASR::expr_t* struct_expr,
+            ASR::Struct_t* struct_type, SymbolTable* scope,
+            const Location& loc, Vec<ASR::stmt_t*>& out_stmts) {
+        for (ASR::Struct_t* st = struct_type; st != nullptr;
+                st = st->m_parent ? ASR::down_cast<ASR::Struct_t>(
+                    ASRUtils::symbol_get_past_external(st->m_parent))
+                    : nullptr) {
+            for (auto& m : st->m_symtab->get_scope()) {
+                if (!ASR::is_a<ASR::Variable_t>(*m.second)) continue;
+                ASR::Variable_t* m_var = ASR::down_cast<ASR::Variable_t>(
+                    m.second);
+                if (m_var->m_symbolic_value != nullptr) continue;
+                ASR::Struct_t* m_struct = component_struct_type(m_var);
+                ASR::Struct_t* elem_struct = array_component_struct_type(
+                    m_var);
+                if (m_struct != nullptr &&
+                        !ASRUtils::is_class_type(m_var->m_type)) {
+                    emit_array_element_default_init_stmts(ASRUtils::EXPR(
+                        ASRUtils::getStructInstanceMember_t(al, loc,
+                            (ASR::asr_t*)struct_expr, m.second, m.second,
+                            scope)), m_struct, scope, loc, out_stmts);
+                } else if (elem_struct != nullptr) {
+                    emit_array_component_default_init_stmts(ASRUtils::EXPR(
+                        ASRUtils::getStructInstanceMember_t(al, loc,
+                            (ASR::asr_t*)struct_expr, m.second, m.second,
+                            scope)), elem_struct, nullptr, scope, loc,
+                        out_stmts);
+                }
+            }
+        }
     }
 
     // Helper: Wrap statement in optional presence check if needed
@@ -994,7 +1042,7 @@ public:
         const Location &loc = entity->base.loc;
         emit_struct_entry_stmts(entity, ASR::down_cast<ASR::Struct_t>(decl_sym),
             false, scope, loc, ASRUtils::TYPE(ASR::make_Logical_t(al, loc, 4)),
-            out_stmts);
+            out_stmts, true);
     }
 
     // What an intent(out) dummy of derived type gets on entry, less the
