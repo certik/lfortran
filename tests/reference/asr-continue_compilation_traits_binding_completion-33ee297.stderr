@@ -36,6 +36,15 @@ semantic error: an implements statement cannot declare deferred bindings
 137 |         procedure(open_output), deferred, pass :: output
     |                                 ^^^^^^^^ 
 
+semantic error: ambiguous interfaces in generic 'counted' for 'from_count' and 'from_total'
+   --> tests/errors/continue_compilation_traits_binding_completion.f90:153:9
+    |
+153 |         initial :: from_total
+    |         ^^^^^^^^^^^^^^^^^^^^^^ 'from_total' is not distinguishable from 'from_count' by its arguments
+    |
+149 |         initial :: from_count
+    |         ~~~~~~~~~~~~~~~~~~~~~~ 'from_count' is specified here
+
 semantic error: ambiguous bindings of initializer required by trait 'iconstructable': procedures 'from_count' and 'from_total' both match
    --> tests/errors/continue_compilation_traits_binding_completion.f90:156:5 - 157:27
     |

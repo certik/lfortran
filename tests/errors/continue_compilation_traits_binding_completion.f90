@@ -138,8 +138,8 @@ module cc_traits_binding_completion_deferred
     end implements Open
 end module cc_traits_binding_completion_deferred
 
-! E06: two initializers the type already binds implement the initializer
-! requirement that a later statement acknowledges.
+! E06: two initializers the type already binds, so an ambiguous generic, both
+! implement the initializer requirement that a later statement acknowledges.
 module cc_traits_binding_completion_ambiguous
     use cc_traits_binding_completion_contracts, only: IConstructable
     implicit none
