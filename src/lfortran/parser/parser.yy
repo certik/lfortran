@@ -14,8 +14,8 @@ see the documentation in that script for details and motivation.
 %param {LCompilers::LFortran::Parser &p}
 %locations
 %glr-parser
-%expect    195 // shift/reduce conflicts
-%expect-rr 192 // reduce/reduce conflicts
+%expect    196 // shift/reduce conflicts
+%expect-rr 193 // reduce/reduce conflicts
 
 // Uncomment this to get verbose error messages
 //%define parse.error verbose

@@ -29,12 +29,13 @@ void PureChecks::check_declaration(const ASR::Function_t &f,
     }
 }
 
-void PureChecks::check_definition(const ASR::Function_t &f,
+bool PureChecks::check_definition(const ASR::Function_t &f,
         diag::Diagnostics &diag, const CompilerOptions &compiler_options,
         const std::map<const ASR::symbol_t*, ASR::symbol_t*>
             &implicit_interface_procedures) {
-    if (!ASRUtils::get_FunctionType(f)->m_pure) return;
-    bool ok = body_has_no_side_effects(f, diag, implicit_interface_procedures);
+    if (!ASRUtils::get_FunctionType(f)->m_pure) return false;
+    bool body_ok = body_has_no_side_effects(f, diag, implicit_interface_procedures);
+    bool ok = body_ok;
     for (auto &item : f.m_symtab->get_scope()) {
         if (!ASR::is_a<ASR::Variable_t>(*item.second)) continue;
         // The dummies are checked by check_declaration.
@@ -45,6 +46,7 @@ void PureChecks::check_definition(const ASR::Function_t &f,
     if (!ok && !compiler_options.continue_compilation) {
         throw SemanticAbort();
     }
+    return !body_ok;
 }
 
 bool PureChecks::body_has_no_side_effects(const ASR::Function_t &f,

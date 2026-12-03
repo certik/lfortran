@@ -7953,7 +7953,7 @@ public:
                     s2c(al, current_scope->get_unique_name("~inspection_type")), instance_type,
                     nullptr, 0, nullptr, 0, nullptr, 0, ASR::abiType::Source,
                     ASR::accessType::Private, false, true, false, nullptr, 0,
-                    nullptr, nullptr, nullptr, 0, false, nullptr, 0, nullptr, nullptr));
+                    nullptr, nullptr, nullptr, 0, nullptr, false, nullptr, 0, nullptr, nullptr));
                 current_scope->add_symbol(ASRUtils::symbol_name(poly_symbol), poly_symbol);
                 auto *inspection = ASRUtils::EXPR(ASR::make_TraitInspect_t(al,
                     x.base.base.loc, view, poly_symbol, poly_type));

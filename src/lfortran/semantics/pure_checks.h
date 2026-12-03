@@ -21,7 +21,8 @@ public:
         const CompilerOptions &compiler_options);
 
     // Rules that need the body; `implicit_interface_procedures` maps call variables to procedures.
-    static void check_definition(const ASR::Function_t &f,
+    // Returns whether an effect of the body was diagnosed.
+    static bool check_definition(const ASR::Function_t &f,
         diag::Diagnostics &diag, const CompilerOptions &compiler_options,
         const std::map<const ASR::symbol_t*, ASR::symbol_t*>
             &implicit_interface_procedures);

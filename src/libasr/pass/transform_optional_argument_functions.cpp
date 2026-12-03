@@ -1211,16 +1211,6 @@ class UpdateProcedureEntityTypes:
                     current_scope);
         }
 
-        void visit_StructInstanceMember(const ASR::StructInstanceMember_t& x) {
-            ASR::BaseWalkVisitor<UpdateProcedureEntityTypes>::visit_StructInstanceMember(x);
-            auto *member = ASRUtils::symbol_get_past_external(x.m_m);
-            if (member && retyped.count(member)) {
-                const_cast<ASR::StructInstanceMember_t&>(x).m_type =
-                    ASRUtils::import_trait_type(al, ASRUtils::symbol_type(member),
-                        current_scope);
-            }
-        }
-
         // `null()` stores the procedure type it is disassociated from. The
         // reference it names is updated first, and the constant has to follow
         // when that procedure's argument list changed. Copying the procedure's
@@ -1260,6 +1250,12 @@ class UpdateProcedureEntityTypes:
             if( member == nullptr || !ASR::is_a<ASR::Variable_t>(*member) ) {
                 return;
             }
+            if( retyped.count(member) ) {
+                const_cast<ASR::StructInstanceMember_t&>(x).m_type =
+                    ASRUtils::import_trait_type(al, ASRUtils::symbol_type(member),
+                        current_scope);
+                return;
+            }
             ASR::Variable_t* var = ASR::down_cast<ASR::Variable_t>(member);
             if( var->m_type_declaration == nullptr ) {
                 return;
@@ -1270,8 +1266,9 @@ class UpdateProcedureEntityTypes:
                 transformed.find(decl) == transformed.end() ) {
                 return;
             }
-            ASR::ttype_t* signature = ASR::down_cast<ASR::Function_t>(
-                decl)->m_function_signature;
+            ASR::ttype_t* signature = ASRUtils::import_trait_type(al,
+                ASR::down_cast<ASR::Function_t>(decl)->m_function_signature,
+                current_scope);
             ASR::StructInstanceMember_t& xx =
                 const_cast<ASR::StructInstanceMember_t&>(x);
             if( ASRUtils::is_pointer(xx.m_type) ) {

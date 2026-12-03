@@ -14441,7 +14441,7 @@ public:
             nullptr, 0, nullptr, 0, nullptr, 0,
             is_bindc ? ASR::abiType::BindC : ASR::abiType::Source,
             struct_access, false, is_abstract, false, nullptr, 0, nullptr,
-            parent_sym, nullptr, 0, is_sealed, obligations.p, obligations.size(),
+            parent_sym, nullptr, 0, nullptr, is_sealed, obligations.p, obligations.size(),
             nullptr, s2c(al, declared_qualified_name(x.m_name))));
         ASR::symbol_t *derived_type_sym = &struct_->base;
         if (compiler_options.implicit_typing) {
@@ -32624,7 +32624,7 @@ public:
         ASR::asr_t *dtype = ASR::make_Struct_t(al, loc, struct_symtab,
             s2c(al, "~unlimited_polymorphic_type"), nullptr, nullptr, 0, nullptr, 0,
             nullptr, 0, ASR::abiType::Source, ASR::accessType::Private, false, true, false,
-            nullptr, 0, nullptr, nullptr, nullptr, 0, false, nullptr, 0, nullptr, nullptr);
+            nullptr, 0, nullptr, nullptr, nullptr, 0, nullptr, false, nullptr, 0, nullptr, nullptr);
         ASR::symbol_t *struct_symbol = ASR::down_cast<ASR::symbol_t>(dtype);
         ASR::down_cast<ASR::Struct_t>(struct_symbol)->m_struct_signature =
             ASRUtils::make_StructType_t_util(al, loc, struct_symbol, true);
@@ -41344,7 +41344,7 @@ public:
             s2c(al, name), nullptr, nullptr, 0, members.p, members.size(), nullptr, 0,
             definition->m_abi, ASR::accessType::Private, definition->m_is_packed,
             definition->m_is_abstract, definition->m_is_sequence, nullptr, 0, nullptr,
-            nullptr, nullptr, 0, definition->m_is_sealed, nullptr, 0, metadata,
+            nullptr, nullptr, 0, nullptr, definition->m_is_sealed, nullptr, 0, metadata,
             s2c(al, name)));
         target->add_symbol(name, &instance->base);
         std::map<std::string, ASR::symbol_t*> symbol_subs;
@@ -41692,7 +41692,7 @@ public:
             s2c(al, name), nullptr, nullptr, 0, members.p, members.size(), nullptr, 0,
             definition->m_abi, ASR::accessType::Private, definition->m_is_packed,
             definition->m_is_abstract, definition->m_is_sequence, nullptr, 0, nullptr,
-            parent, nullptr, 0, definition->m_is_sealed, nullptr, 0, metadata,
+            parent, nullptr, 0, nullptr, definition->m_is_sealed, nullptr, 0, metadata,
             s2c(al, qualified_name)));
         owner->add_symbol(name, &instance->base);
         std::map<std::string, ASR::symbol_t*> symbol_subs;
