@@ -37837,9 +37837,12 @@ public:
             ASR::symbol_t **non_generic = nullptr) {
         if (non_generic) *non_generic = nullptr;
         if (!actuals && !keywords && !explicit_args) {
-            return resolve_overloaded_specific(generic, actuals, n_actuals, keywords,
-                n_keywords, explicit_args, n_explicit_args, is_function, receiver, loc,
-                structure_constructor, non_generic);
+            ASR::symbol_t *matched = nullptr;
+            ASR::symbol_t *selected = resolve_overloaded_specific(generic, actuals,
+                n_actuals, keywords, n_keywords, explicit_args, n_explicit_args,
+                is_function, receiver, loc, structure_constructor, &matched);
+            if (non_generic) *non_generic = matched;
+            return selected;
         }
         auto key = std::make_tuple(current_scope, (const void*)actuals,
             (const void*)keywords, (const void*)explicit_args,
