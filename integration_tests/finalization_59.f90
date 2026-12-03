@@ -1,65 +1,40 @@
-module finalization_59_m
+! An array constructor with a type-spec whose elements are structure
+! constructors of a type with an allocatable component of a finalizable
+! type, passed as an actual argument (#3140). The number of finalizations
+! of the temporaries is not checked.
+module finalization_59_mod
     implicit none
-    integer :: events = 0
-    type :: Parent
-        integer :: n = 17
+    type finalizable
+        integer :: i
     contains
-        final :: parent_final
+        final :: print_finalized
     end type
-    type :: Leaf
-        integer, allocatable :: data(:)
-    contains
-        final :: leaf_final
+    type t
+        type(finalizable), allocatable :: x
     end type
-    type, extends(Parent) :: Child
-        type(Leaf), allocatable :: leaf
-    contains
-        final :: child_final
-    end type
-    type :: Envelope
-        type(Child), allocatable :: parts(:)
-    end type
+    integer :: sum_seen = 0
+    integer :: calls = 0
 contains
-    impure elemental subroutine child_final(self)
-        type(Child), intent(inout) :: self
-        events = 10 * events + 2
+    subroutine sub(x)
+        type(t), intent(in) :: x(2)
+        print *, "in sub"
+        calls = calls + 1
+        if (.not. allocated(x(1)%x)) error stop 1
+        if (.not. allocated(x(2)%x)) error stop 2
+        if (x(1)%x%i /= 1) error stop 3
+        if (x(2)%x%i /= 2) error stop 4
+        sum_seen = x(1)%x%i + x(2)%x%i
     end subroutine
-    impure elemental subroutine parent_final(self)
-        type(Parent), intent(inout) :: self
-        events = 10 * events + 1
-    end subroutine
-    impure elemental subroutine leaf_final(self)
-        type(Leaf), intent(inout) :: self
-        if (any(self%data /= 5)) error stop 10
-        events = 10 * events + 3
+    subroutine print_finalized(x)
+        type(finalizable), intent(inout) :: x
+        print *, "finalizing t(finalizable)", x%i
     end subroutine
 end module
 
 program finalization_59
-    use finalization_59_m
+    use finalization_59_mod
     implicit none
-    type(Envelope) :: source, empty
-    type(Envelope), allocatable :: owner
-    integer :: i
-    allocate(source%parts(2))
-    do i = 1, 2
-        allocate(source%parts(i)%leaf)
-        allocate(source%parts(i)%leaf%data(3))
-        source%parts(i)%leaf%data = 5
-    end do
-    allocate(owner, source=source)
-    if (events /= 0) error stop 1
-    owner = source
-    if (events /= 223311) error stop 2
-    events = 0
-    owner = empty
-    if (events /= 223311) error stop 3
-    events = 0
-    owner = source
-    if (events /= 0) error stop 4
-    deallocate(owner)
-    if (events /= 223311) error stop 5
-    events = 0
-    deallocate(source%parts)
-    if (events /= 223311) error stop 6
+    call sub([t:: t(x=finalizable(1)), t(x=finalizable(2))])
+    if (calls /= 1) error stop 5
+    if (sum_seen /= 3) error stop 6
 end program

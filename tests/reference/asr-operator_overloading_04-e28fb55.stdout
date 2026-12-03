@@ -7,21 +7,21 @@
                     (SymbolTable
                         2
                         {
+                            1_string_type_raw:
+                                (ExternalSymbol
+                                    2
+                                    1_string_type_raw
+                                    3 raw
+                                    operator_overloading_04_stdlib_string_type
+                                    [string_type]
+                                    raw
+                                    Private
+                                ),
                             assign_string_char:
                                 (Function
                                     (SymbolTable
                                         4
                                         {
-                                            1_string_type_raw:
-                                                (ExternalSymbol
-                                                    4
-                                                    1_string_type_raw
-                                                    3 raw
-                                                    operator_overloading_04_stdlib_string_type
-                                                    [string_type]
-                                                    raw
-                                                    Public
-                                                ),
                                             lhs:
                                                 (Variable
                                                     4
@@ -112,7 +112,7 @@
                                     [(Assignment
                                         (StructInstanceMember
                                             (Var 4 lhs)
-                                            4 1_string_type_raw
+                                            2 1_string_type_raw
                                             (Allocatable
                                                 (String 1 () DeferredLength DescriptorString)
                                             )
@@ -186,26 +186,13 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    operator_overloading_04_stdlib_string_type::string_type
                                 ),
                             trim_string:
                                 (Function
                                     (SymbolTable
                                         5
                                         {
-                                            1_string_type_raw:
-                                                (ExternalSymbol
-                                                    5
-                                                    1_string_type_raw
-                                                    3 raw
-                                                    operator_overloading_04_stdlib_string_type
-                                                    [string_type]
-                                                    raw
-                                                    Public
-                                                ),
                                             string:
                                                 (Variable
                                                     5
@@ -309,7 +296,7 @@
                                         (Var 5 trimmed_string)
                                         (StructInstanceMember
                                             (Var 5 string)
-                                            5 1_string_type_raw
+                                            2 1_string_type_raw
                                             (Allocatable
                                                 (String 1 () DeferredLength DescriptorString)
                                             )
@@ -321,7 +308,7 @@
                                             [((Var 5 trimmed_string))
                                             ((StructInstanceMember
                                                 (Var 5 string)
-                                                5 1_string_type_raw
+                                                2 1_string_type_raw
                                                 (Allocatable
                                                     (String 1 () DeferredLength DescriptorString)
                                                 )
@@ -352,6 +339,7 @@
                     operator_overloading_04_stdlib_string_type
                     ()
                     []
+                    .false.
                     .false.
                     .false.
                     .false.
@@ -530,6 +518,7 @@
                     operator_overloading_stdlib_string_use
                     ()
                     [operator_overloading_04_stdlib_string_type]
+                    .false.
                     .false.
                     .false.
                     .false.

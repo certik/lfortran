@@ -21,10 +21,11 @@
 namespace LCompilers {
 
 /*
-Expands the high level GpuKernelLaunch, GpuSync, GpuWait and GpuDiscard
-statements into explicit ASR that calls the `lfortran_gpu_*` runtime, so that the host side of a
-kernel launch is ordinary ASR: it shows up in --show-asr, every backend can
-lower it, and later passes can optimise it.
+Expands the high level GpuKernelLaunch, GpuSync, GpuWait, GpuDiscard and
+GpuKeep statements into explicit ASR that calls the `lfortran_gpu_*`
+runtime, so that the host side of a kernel launch is ordinary ASR: it shows
+up in --show-asr, every backend can lower it, and later passes can optimise
+it.
 
 The generated sequence mirrors the argument layout that the device code
 generators (asr_to_metal.cpp and asr_to_cuda.cpp) expect:
@@ -58,7 +59,10 @@ A scratch buffer of the launch (GpuKernelLaunch.scratch), which only the
 device holds, is set with lfortran_gpu_set_scratch_arg and read back
 after the launch with lfortran_gpu_read_scratch_arg when the launch says so.
 Per-thread workspaces use the same interface but are never read back. The
-runtime owns this storage and may reuse it across launches.
+runtime owns this storage and reuses it across the launches of the kernel;
+it is zero when the runtime first gives it, and what a launch leaves in it
+is what the next launch of the kernel finds there unless the runtime gives
+it new, zero, memory (the counter of GpuReduceCombine relies on that).
 
 The finalized Function.gpu layout fixes the buffer order, scalar fields and
 workspace bindings. This pass expands that contract without deciding whether
@@ -173,6 +177,30 @@ class DeviceLaunchExpandVisitor :
                 args.push_back(al, call_arg(loc, buffer_byte_size(loc,
                     x.m_vars[i])));
                 pass_result.push_back(al, b.SubroutineCall(discard, args));
+            }
+        }
+
+        // lfortran_gpu_keep(ctx, c_loc(v), size_in_bytes(v)) for each
+        // variable, before the sync or wait that follows: the host does not
+        // change it before a launch reads it again.
+        void visit_GpuKeep(const ASR::GpuKeep_t &x) {
+            const Location &loc = x.base.base.loc;
+            ASRUtils::ASRBuilder b(al, loc);
+            ASR::expr_t *ctx = declare_local(loc, "gpu_ctx", b.CPtr());
+            pass_result.reserve(al, x.n_vars + 1);
+            pass_result.push_back(al, b.Assignment(ctx, gpu_init_call(loc)));
+            ASR::symbol_t *keep = runtime_subroutine(loc,
+                "lfortran_gpu_keep", {b.CPtr(), b.CPtr(), int64},
+                {true, true, true});
+            for (size_t i = 0; i < x.n_vars; i++) {
+                Vec<ASR::call_arg_t> args;
+                args.reserve(al, 3);
+                args.push_back(al, call_arg(loc, ctx));
+                args.push_back(al, call_arg(loc, address_of(loc,
+                    x.m_vars[i])));
+                args.push_back(al, call_arg(loc, buffer_byte_size(loc,
+                    x.m_vars[i])));
+                pass_result.push_back(al, b.SubroutineCall(keep, args));
             }
         }
 
@@ -367,9 +395,10 @@ class DeviceLaunchExpandVisitor :
 
         // The checks of check_element_count for every array of a launch
         // whose number of elements is only known at run time. The
-        // per-thread workspaces of block local arrays are not checked: a
-        // thread's slice of one starts at an unsigned 32-bit product, also
-        // with --descriptor-index-64 (#15380).
+        // per-thread workspaces of block local arrays are not checked: the
+        // kernel finds a thread's slice of one at a 64-bit offset, so the
+        // slices of all threads together may hold more than huge(0)
+        // elements (#15380).
         void check_element_counts_of(const ASR::GpuKernelLaunch_t &x,
                 Vec<ASR::stmt_t*> &out) {
             const Location &loc = x.base.base.loc;
@@ -460,7 +489,7 @@ class DeviceLaunchExpandVisitor :
                     members.p, members.n, nullptr, 0,
                     ASR::abiType::BindC, ASR::accessType::Public,
                     false, false, false, nullptr, 0, nullptr, nullptr,
-                    nullptr, 0, false, nullptr, 0, nullptr, nullptr));
+                    nullptr, 0, nullptr, false, nullptr, 0, nullptr, nullptr));
             ASR::down_cast<ASR::Struct_t>(struct_sym)->m_struct_signature =
                 ASRUtils::make_StructType_t_util(al, loc, struct_sym, true);
             global_scope->add_symbol(struct_name, struct_sym);
@@ -507,8 +536,10 @@ class DeviceLaunchExpandVisitor :
                     ASRUtils::symbol_type(member));
 
                 ASR::expr_t *n = declare_local(loc, "gpu_struct_count", int32);
+                // Counted in integer(8): the components may hold more than
+                // huge(0) elements in all.
                 ASR::expr_t *total = declare_local(loc, "gpu_member_total",
-                    int32);
+                    int64);
                 ASR::expr_t *k = declare_local(loc, "gpu_struct_index", int32);
                 // The extents and lower bounds are in the kind the kernel
                 // reads them in (gpu_create_kernel_layout), the kind it
@@ -520,8 +551,15 @@ class DeviceLaunchExpandVisitor :
                     ASR::make_Integer_t(al, loc, size_kind));
                 ASR::expr_t *sizes = declare_local(loc, "gpu_member_sizes",
                     b.allocatable(b.Array({-1}, size_type)));
+                // Where each element's component starts in the packed data,
+                // in the kind the kernel reads it in, the kind it computes
+                // element offsets in.
+                int offset_kind = component.offsets
+                    ? ASRUtils::extract_kind_from_ttype_t(
+                        component.offsets->m_type) : 4;
+                ASR::ttype_t *offset_type = b.int_type(offset_kind);
                 ASR::expr_t *offsets = declare_local(loc, "gpu_member_offsets",
-                    b.allocatable(b.Array({-1}, int32)));
+                    b.allocatable(b.Array({-1}, offset_type)));
                 ASR::expr_t *data = declare_local(loc, "gpu_member_data",
                     b.allocatable(b.Array({-1}, int8)));
 
@@ -547,10 +585,10 @@ class DeviceLaunchExpandVisitor :
                 size_dims.push_back(al, size_dim);
                 out.push_back(al, b.Allocate(sizes, size_dims.p,
                     size_dims.n));
-                out.push_back(al, b.Assignment(total, b.i32(0)));
+                out.push_back(al, b.Assignment(total, b.i64(0)));
                 std::vector<ASR::stmt_t*> measure;
                 measure.push_back(b.Assignment(b.ArrayItem_01(offsets, {k}),
-                    total));
+                    offset_kind == 8 ? total : b.i2i_t(total, offset_type)));
                 std::vector<ASR::stmt_t*> extents, no_extents;
                 for (size_t d = 0; d < rank; d++) {
                     extents.push_back(b.Assignment(
@@ -569,6 +607,12 @@ class DeviceLaunchExpandVisitor :
                         member_lower_bound(loc, sizes, k, rank, d),
                         b.i_t(1, size_type)));
                 }
+                // The number of elements is taken from the component itself
+                // in integer(8), not from the extents above, which may be
+                // narrower than the host's.
+                extents.push_back(b.Assignment(total, b.Add(total,
+                    b.ArraySize(struct_member(loc, arg, k, member), nullptr,
+                        int64))));
                 if (may_be_unallocated) {
                     measure.push_back(b.If(is_allocated(loc,
                         struct_member(loc, arg, k, member)), extents,
@@ -577,14 +621,14 @@ class DeviceLaunchExpandVisitor :
                     measure.insert(measure.end(), extents.begin(),
                         extents.end());
                 }
-                // The offsets into the packed data are still counted in
-                // 32 bits (#15929).
-                ASR::expr_t *count = member_element_count(loc, sizes, k,
-                    rank);
-                if (size_kind != 4) count = b.i2i_t(count, int32);
-                measure.push_back(b.Assignment(total, b.Add(total, count)));
                 out.push_back(al, b.DoLoop(k, b.i32(1), n, measure));
                 member_sizes_bufs[key] = sizes;
+                // A kernel that addresses the packed data in 32 bits cannot
+                // reach past huge(0) elements of it, so the launch stops
+                // before it allocates and fills it (#15929).
+                if (check_element_counts) {
+                    out.push_back(al, check_element_count(loc, total));
+                }
                 // A member that is allocated but holds no elements in any
                 // of them -- `allocate(x%m(0,3))` -- leaves nothing to hand
                 // over, but the buffer still has to have a byte in it: the
@@ -593,7 +637,7 @@ class DeviceLaunchExpandVisitor :
                 ASR::expr_t *data_bytes = declare_local(loc,
                     "gpu_member_bytes", int64);
                 out.push_back(al, b.Assignment(data_bytes,
-                    b.Mul(b.i2i_t(total, int64), element_bytes)));
+                    b.Mul(total, element_bytes)));
                 out.push_back(al, b.If(b.Lt(data_bytes, b.i64(1)),
                     {b.Assignment(data_bytes, b.i64(1))}, {}));
                 out.push_back(al, allocate_bytes(loc, data, data_bytes));
@@ -610,9 +654,10 @@ class DeviceLaunchExpandVisitor :
                                     element_bytes)))}));
                 }
 
-                ASR::expr_t *index_bytes = b.Mul(b.i2i_t(n, int64), b.i64(4));
-                ASR::expr_t *sizes_bytes = b.Mul(size_kind == 4 ? index_bytes
-                    : b.Mul(b.i2i_t(n, int64), b.i64(size_kind)),
+                ASR::expr_t *index_bytes = b.Mul(b.i2i_t(n, int64),
+                    b.i64(offset_kind));
+                ASR::expr_t *sizes_bytes = b.Mul(
+                    b.Mul(b.i2i_t(n, int64), b.i64(size_kind)),
                     b.i64(2 * (int64_t)rank));
                 buffers.push_back({data, address_of(loc, data), data_bytes});
                 buffers.push_back({offsets, address_of(loc, offsets),
@@ -667,20 +712,19 @@ class DeviceLaunchExpandVisitor :
         // one is walked in the same order the device reads it back in
         // rather than declined: subscript d is
         // lbound_d + mod((index - 1) / (e_0 * ... * e_{d-1}), e_d).
+        // It is computed in integer(8), the kind the descriptor keeps the
+        // bounds in: a lower bound may be beyond huge(0), with or without
+        // --descriptor-index-64, and this runs only on the host.
         std::vector<ASR::expr_t*> element_subscripts(const Location &loc,
                 ASR::expr_t *arg, ASR::expr_t *index) {
             ASRUtils::ASRBuilder b(al, loc);
             std::vector<ASR::expr_t*> subscripts;
             int rank = ASRUtils::extract_n_dims_from_ttype(
                 ASRUtils::expr_type(arg));
-            if (rank <= 1) {
-                subscripts.push_back(index);
-                return subscripts;
-            }
-            ASR::expr_t *flat = b.Sub(index, b.i32(1));
+            ASR::expr_t *flat = b.Sub(b.i2i_t(index, int64), b.i64(1));
             ASR::expr_t *stride = nullptr;
             for (int d = 0; d < rank; d++) {
-                ASR::expr_t *extent = b.ArraySize(arg, b.i32(d + 1), int32);
+                ASR::expr_t *extent = b.ArraySize(arg, b.i32(d + 1), int64);
                 ASR::expr_t *pos = stride == nullptr
                     ? flat : b.Div(flat, stride);
                 if (d + 1 < rank) {
@@ -688,7 +732,7 @@ class DeviceLaunchExpandVisitor :
                     // survive the passes that run after this one.
                     pos = b.Sub(pos, b.Mul(b.Div(pos, extent), extent));
                 }
-                subscripts.push_back(b.Add(b.GetLBound(arg, d + 1), pos));
+                subscripts.push_back(b.Add(b.GetLBound(arg, d + 1, 8), pos));
                 stride = stride == nullptr ? extent : b.Mul(stride, extent);
             }
             return subscripts;
@@ -706,9 +750,13 @@ class DeviceLaunchExpandVisitor :
                 ASR::expr_t *data, ASR::expr_t *offsets, ASR::expr_t *index,
                 ASR::expr_t *element_bytes) {
             ASRUtils::ASRBuilder b(al, loc);
+            ASR::expr_t *offset = b.ArrayItem_01(offsets, {index});
+            if (ASRUtils::extract_kind_from_ttype_t(
+                    ASRUtils::expr_type(offset)) != 8) {
+                offset = b.i2i_t(offset, int64);
+            }
             return address_of(loc, b.ArrayItem_01(data, {b.Add(
-                b.Mul(b.i2i_t(b.ArrayItem_01(offsets, {index}), int64),
-                    element_bytes), b.i64(1))}));
+                b.Mul(offset, element_bytes), b.i64(1))}));
         }
 
         // Where the extent of dimension `d` of element `index` sits in the

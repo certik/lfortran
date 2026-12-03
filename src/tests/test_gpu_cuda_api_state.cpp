@@ -140,6 +140,14 @@ static void discard_fill_entry(void **args)
     out[1] = value + 1;
 }
 
+static void fill_entry(void **args)
+{
+    unit_launch();
+    int32_t *out = arg<int32_t *>(args, 0);
+    live(out, 1000 * sizeof(int32_t));
+    out[0] = arg<int32_t>(args, 1);
+}
+
 // out[chunk] = chunk + the sum of the 64 read-only values.
 static void read_once_entry(void **args)
 {
@@ -314,6 +322,151 @@ static int read_once()
     return 0;
 }
 
+// A small buffer a launch only reads is copied to the device when its bytes
+// differ from what the device holds, not at every launch.
+static int small_reads_case()
+{
+    auto *ctx = lfortran_gpu_init();
+    require(ctx != nullptr, "runtime initialization");
+    lfortran_gpu_register_kernel("small_reads", entry(read_once_entry));
+    std::array<int32_t, 64> a;
+    for (int i = 0; i < 64; i++) a[i] = i + 1;
+    int32_t sum_a = 64 * 65 / 2;
+    std::array<int32_t, 8> out{};
+    int grid[3] = {1, 1, 1}, block[3] = {1, 1, 1};
+    auto h2d = []() { return stats().async_copies[cudaMemcpyHostToDevice]; };
+    auto launch = [&](int32_t chunk) {
+        auto *k = lfortran_gpu_load_kernel(ctx, "small_reads", 11);
+        lfortran_gpu_set_buffer_arg(k, 0, out.data(), sizeof(out),
+            LFORTRAN_GPU_WRITE);
+        lfortran_gpu_set_buffer_arg(k, 1, a.data(), sizeof(a),
+            LFORTRAN_GPU_READ);
+        lfortran_gpu_set_scalar_arg(k, 2, &chunk, sizeof(chunk));
+        lfortran_gpu_launch(ctx, k, grid, block);
+        lfortran_gpu_release_kernel(k);
+    };
+    launch(0);
+    unsigned long long first = h2d();
+    for (int32_t chunk = 1; chunk < 5; chunk++) launch(chunk);
+    require(h2d() == first, "the unchanged buffer is not copied again");
+    a[0] += 100;
+    sum_a += 100;
+    launch(5);
+    require(h2d() == first + 1, "a changed buffer is copied again");
+    launch(6);
+    require(h2d() == first + 1, "and kept");
+    lfortran_gpu_sync(ctx);
+    require(out[5] == 5 + sum_a && out[6] == 6 + sum_a
+        && out[4] == 4 + sum_a - 100, "every launch reads the bytes it was given");
+    lfortran_gpu_shutdown(ctx);
+    check_api_use();
+    return 0;
+}
+
+// In the copy model a range of at least KEEP_READ_MIN_BYTES that launches
+// only read keeps its copy in device memory until the next wait: the
+// launches of a time loop, which hand the buffer over every time, copy it in
+// once. After lfortran_gpu_wait or lfortran_gpu_sync the host may have
+// changed it, and the next launch copies it again. An entry no launch used
+// in two wait periods is forgotten and its memory freed.
+static int keep_reads()
+{
+    auto *ctx = lfortran_gpu_init();
+    require(ctx != nullptr, "runtime initialization");
+    lfortran_gpu_register_kernel("keep_reads", entry(read_once_entry));
+    std::vector<int32_t> a(KEEP_READ_MIN_BYTES / sizeof(int32_t) * 2);
+    for (size_t i = 0; i < a.size(); i++) a[i] = 1;
+    std::array<int32_t, 8> out{};
+    int grid[3] = {1, 1, 1}, block[3] = {1, 1, 1};
+    auto h2d = []() { return stats().async_copies[cudaMemcpyHostToDevice]; };
+    auto launch = [&](int32_t chunk) {
+        auto *k = lfortran_gpu_load_kernel(ctx, "keep_reads", 10);
+        lfortran_gpu_set_buffer_arg(k, 0, out.data(), sizeof(out),
+            LFORTRAN_GPU_WRITE);
+        lfortran_gpu_set_buffer_arg(k, 1, a.data(), a.size() * sizeof(int32_t),
+            LFORTRAN_GPU_READ);
+        lfortran_gpu_set_scalar_arg(k, 2, &chunk, sizeof(chunk));
+        lfortran_gpu_launch(ctx, k, grid, block);
+        lfortran_gpu_release_kernel(k);
+    };
+    auto start = h2d();
+    for (int32_t i = 0; i < 3; i++) launch(i);
+    printf("keep reads: %llu uploads for 3 launches\n", h2d() - start);
+    require(h2d() - start == 2, "a kept range is uploaded once");
+    lfortran_gpu_wait(ctx);
+    for (size_t i = 0; i < a.size(); i++) a[i] = 2;
+    launch(3);
+    require(h2d() - start == 3, "after a wait the range is uploaded again");
+    lfortran_gpu_sync(ctx);
+    require(out[0] == 64 && out[2] == 66 && out[3] == 131,
+        "every launch reads the values the host last wrote");
+    for (size_t i = 0; i < a.size(); i++) a[i] = 3;
+    launch(4);
+    lfortran_gpu_sync(ctx);
+    require(out[4] == 196, "after a sync the range is uploaded again");
+    auto allocations = stats().live_allocations;
+    lfortran_gpu_wait(ctx);
+    lfortran_gpu_wait(ctx);
+    lfortran_gpu_sync(ctx);
+    require(stats().live_allocations == allocations,
+        "an unused entry gives its memory to the cache, not to the driver");
+    lfortran_gpu_shutdown(ctx);
+    check_api_use();
+    return 0;
+}
+
+// lfortran_gpu_keep right before a wait keeps the copies inside the range it
+// names fresh past that wait (the host does not change the range until the
+// launches after it read it); a copy only partly inside, or one not named,
+// is uploaded again. The next wait without it ends the copy as before.
+static int keep_across_waits()
+{
+    auto *ctx = lfortran_gpu_init();
+    require(ctx != nullptr, "runtime initialization");
+    lfortran_gpu_register_kernel("keep_across", entry(read_once_entry));
+    std::vector<int32_t> a(KEEP_READ_MIN_BYTES / sizeof(int32_t) * 2, 1);
+    size_t bytes = a.size() * sizeof(int32_t);
+    std::array<int32_t, 8> out{};
+    int grid[3] = {1, 1, 1}, block[3] = {1, 1, 1};
+    auto h2d = []() { return stats().async_copies[cudaMemcpyHostToDevice]; };
+    // A launch uploads `out`, which it writes, unless it is still on the
+    // device (no sync since the last launch): the uploads of `a` are those
+    // beyond that.
+    auto launch = [&](int32_t chunk, unsigned long long out_uploads = 1) {
+        auto before = h2d();
+        auto *k = lfortran_gpu_load_kernel(ctx, "keep_across", 11);
+        lfortran_gpu_set_buffer_arg(k, 0, out.data(), sizeof(out),
+            LFORTRAN_GPU_WRITE);
+        lfortran_gpu_set_buffer_arg(k, 1, a.data(), bytes,
+            LFORTRAN_GPU_READ);
+        lfortran_gpu_set_scalar_arg(k, 2, &chunk, sizeof(chunk));
+        lfortran_gpu_launch(ctx, k, grid, block);
+        lfortran_gpu_release_kernel(k);
+        return h2d() - before - out_uploads;
+    };
+    require(launch(0) == 1, "the first launch uploads the range");
+    lfortran_gpu_sync(ctx);
+    require(launch(1) == 1, "after a sync the range is uploaded again");
+    lfortran_gpu_keep(ctx, a.data(), bytes);
+    lfortran_gpu_sync(ctx);
+    require(launch(2) == 0, "a kept range is not uploaded again");
+    lfortran_gpu_keep(ctx, a.data() + 1, bytes - sizeof(int32_t));
+    lfortran_gpu_sync(ctx);
+    require(launch(3) == 1, "a copy partly outside the range is not kept");
+    lfortran_gpu_keep(ctx, a.data(), bytes);
+    lfortran_gpu_wait(ctx);
+    require(launch(4, 0) == 0, "a wait keeps it as a sync does");
+    lfortran_gpu_sync(ctx);
+    for (size_t i = 0; i < a.size(); i++) a[i] = 2;
+    require(launch(5) == 1, "the next sync ends the copy");
+    lfortran_gpu_sync(ctx);
+    require(out[2] == 66 && out[3] == 67 && out[4] == 68 && out[5] == 133,
+        "every launch reads the values the host last wrote");
+    lfortran_gpu_shutdown(ctx);
+    check_api_use();
+    return 0;
+}
+
 // A deferred free that fails stops the program with the CUDA error, here
 // for memory that is not a device allocation.
 static int failed_free()
@@ -325,6 +478,43 @@ static int failed_free()
     lfortran_gpu_sync(ctx);
     fprintf(stderr, "a failed cudaFree was ignored\n");
     return 1;
+}
+
+// Syncing with nothing issued since the last sync does not wait for the
+// device, and the device memory of a host array that is gone is reused by the
+// next one instead of being freed and allocated again.
+static int idle_sync_and_pool()
+{
+    auto *ctx = lfortran_gpu_init();
+    require(ctx != nullptr, "runtime initialization");
+    lfortran_gpu_register_kernel("idle_sync", entry(fill_entry));
+    int grid[3] = {1, 1, 1}, block[3] = {1, 1, 1};
+    for (int i = 0; i < 10; i++) lfortran_gpu_sync(ctx);
+    require(stats().synchronizations == 0, "no work, no waiting");
+    unsigned long long mallocs_before = stats().mallocs;
+    for (int32_t i = 0; i < 40; i++) {
+        std::vector<int32_t> out(1000);
+        auto *k = lfortran_gpu_load_kernel(ctx, "idle_sync", 9);
+        lfortran_gpu_set_buffer_arg(k, 0, out.data(), out.size() * 4,
+            LFORTRAN_GPU_WRITE);
+        lfortran_gpu_set_scalar_arg(k, 1, &i, sizeof(i));
+        lfortran_gpu_launch(ctx, k, grid, block);
+        lfortran_gpu_release_kernel(k);
+        lfortran_gpu_discard(ctx, out.data(), out.size() * 4);
+        lfortran_gpu_sync(ctx);
+        for (int j = 0; j < 5; j++) lfortran_gpu_sync(ctx);
+        sync_launches.clear();
+    }
+    printf("idle sync: %llu synchronizations, %llu allocations, %llu frees "
+        "for 40 launches\n", stats().synchronizations,
+        stats().mallocs - mallocs_before, stats().frees);
+    require(stats().synchronizations == 40, "one wait for each launch");
+    require(stats().mallocs - mallocs_before <= 4,
+        "the memory of a finished array serves the next one");
+    require(stats().frees == 0, "freed memory stays in the cache");
+    lfortran_gpu_shutdown(ctx);
+    check_api_use();
+    return 0;
 }
 
 // The unified memory model (LFORTRAN_GPU_MEMORY=unified): a kernel uses a
@@ -415,6 +605,183 @@ static int unified_memory_model()
     return 0;
 }
 
+// The managed memory model (LFORTRAN_GPU_MEMORY=managed): an allocation of
+// at least MANAGED_MIN_BYTES is managed memory, which a kernel uses in place,
+// and the first launch that uses it prefetches all of it to the device; later
+// launches do not. The prefetch is the cudaMemPrefetchAsync of the version of
+// the CUDA runtime API the runtime is compiled against (CUDART_VERSION):
+// CTest runs this case against the emulated CUDA 13 API and, in
+// test_gpu_cuda_api_state_cuda12, against the CUDA 12 one.
+static void *host_alloc(void *, int64_t size)
+{
+    return malloc((size_t)size);
+}
+
+static void *host_realloc(void *, void *ptr, int64_t size)
+{
+    return realloc(ptr, (size_t)size);
+}
+
+static void host_dealloc(void *, void *ptr)
+{
+    free(ptr);
+}
+
+// Fills with the bytes (offset mod 251), `*calls` counts the chunks.
+static int64_t pattern_fill(void *context, char *buffer, int64_t n,
+    int64_t offset)
+{
+    ++*(int *)context;
+    for (int64_t i = 0; i < n; i++) buffer[i] = (char)((offset + i) % 251);
+    return n;
+}
+
+static void managed_entry(void **args)
+{
+    unit_launch();
+    int32_t *data = arg<int32_t *>(args, 0);
+    int32_t sequence = arg<int32_t>(args, 1);
+    data[0] += sequence;
+}
+
+// CTest runs this case with LFORTRAN_GPU_MEMORY=managed.
+static int managed_memory_model()
+{
+    // A unit test links no program allocator for the managed one to replace.
+    previous_allocator = {host_alloc, host_realloc, host_dealloc, nullptr};
+    auto *ctx = lfortran_gpu_init();
+    require(ctx != nullptr, "runtime initialization");
+    require(memory_model == MEMORY_MANAGED,
+        "LFORTRAN_GPU_MEMORY=managed selects the model");
+    auto *data = (int32_t *)managed_alloc(nullptr,
+        MANAGED_PREFETCH_MIN_BYTES);
+    require(data != nullptr
+        && managed_contains(data, MANAGED_PREFETCH_MIN_BYTES),
+        "a large allocation is managed memory");
+    require(stats().memory_advice == 0,
+        "a large allocation is prefetched, not advised");
+    data[0] = 10;
+    lfortran_gpu_register_kernel("managed", entry(managed_entry));
+    int grid[3] = {1, 1, 1}, block[3] = {1, 1, 1};
+    for (int32_t sequence = 1; sequence <= 2; sequence++) {
+        auto *k = lfortran_gpu_load_kernel(ctx, "managed", 7);
+        lfortran_gpu_set_buffer_arg(k, 0, data, sizeof(int32_t),
+            LFORTRAN_GPU_WRITE);
+        lfortran_gpu_set_scalar_arg(k, 1, &sequence, sizeof(sequence));
+        lfortran_gpu_launch(ctx, k, grid, block);
+        lfortran_gpu_release_kernel(k);
+        require(stats().device_prefetches == 1,
+            "the first launch that uses the allocation prefetches it");
+    }
+    lfortran_gpu_sync(ctx);
+    require(data[0] == 10 + 1 + 2, "the kernels wrote the memory in place");
+    require(stats().host_prefetches == 0, "nothing is prefetched to the host");
+    require(stats().async_copies[cudaMemcpyHostToDevice] == 0
+        && stats().copies[cudaMemcpyDeviceToHost] == 0,
+        "managed memory is not copied");
+    // A freed block goes to a cache, and is handed out again once the host
+    // has waited for the device since.
+    unsigned long long frees = stats().frees;
+    unsigned long long mallocs = stats().mallocs;
+    managed_dealloc(nullptr, data);
+    require(stats().frees == frees,
+        "a freed managed block goes to the cache, not to the driver");
+    // The device has no work pending, so the block is handed out again.
+    auto *again = (int32_t *)managed_alloc(nullptr, MANAGED_PREFETCH_MIN_BYTES);
+    require(again == data && stats().mallocs == mallocs,
+        "an allocation of the size of a cached block reuses it");
+    managed_dealloc(nullptr, again);
+    auto *larger = (int32_t *)managed_alloc(nullptr, 2 * MANAGED_PREFETCH_MIN_BYTES);
+    require(larger != nullptr && larger != data
+        && managed_contains(larger, 2 * MANAGED_PREFETCH_MIN_BYTES),
+        "a larger allocation does not reuse a smaller cached block");
+    managed_dealloc(nullptr, larger);
+    managed_cache_flush();
+    require(stats().frees == frees + 2, "flushing the cache frees the blocks");
+    // A small allocation is managed memory too, with the device as its
+    // preferred location and mapped for the host, and no prefetch.
+    auto *small = (int32_t *)managed_alloc(nullptr, MANAGED_MIN_BYTES);
+    require(small != nullptr && managed_contains(small, MANAGED_MIN_BYTES),
+        "a small allocation is managed memory");
+    require(stats().memory_advice == 2,
+        "a small allocation is advised: preferred on the device, mapped for the host");
+    small[0] = 5;
+    auto *k = lfortran_gpu_load_kernel(ctx, "managed", 7);
+    int32_t one = 1;
+    lfortran_gpu_set_buffer_arg(k, 0, small, sizeof(int32_t),
+        LFORTRAN_GPU_WRITE);
+    lfortran_gpu_set_scalar_arg(k, 1, &one, sizeof(one));
+    lfortran_gpu_launch(ctx, k, grid, block);
+    lfortran_gpu_release_kernel(k);
+    lfortran_gpu_sync(ctx);
+    require(small[0] == 6, "the kernel wrote the small memory in place");
+    require(stats().device_prefetches == 1,
+        "the launch that uses a small allocation does not prefetch it");
+    managed_dealloc(nullptr, small);
+    // An array no launch has used yet is filled through page-locked buffers
+    // and put on the device, once.
+    size_t bytes = 2*STAGE_BYTES + 12345;
+    auto *array = (char *)managed_alloc(nullptr, bytes);
+    require(array != nullptr && managed_contains(array, bytes),
+        "the array to fill is managed memory");
+    unsigned long long prefetches = stats().device_prefetches;
+    unsigned long long copies = stats().async_copies[cudaMemcpyHostToDevice];
+    int chunks = 0;
+    require(lfortran_gpu_fill_managed(array + 100, (int64_t)bytes - 100,
+        pattern_fill, &chunks) == (int64_t)bytes - 100, "the fill is complete");
+    require(chunks == 3, "the fill reads in chunks of the buffer size");
+    for (size_t i = 100; i < bytes; i += 997) {
+        require(array[i] == (char)((i - 100) % 251), "the filled bytes");
+    }
+    require(stats().device_prefetches == prefetches + 1,
+        "the array is placed on the device first");
+    require(stats().async_copies[cudaMemcpyHostToDevice] == copies + 3,
+        "one copy for each chunk");
+    require(lfortran_gpu_fill_managed(array, 10, pattern_fill, &chunks) == -1,
+        "an array already on the device is not filled again");
+    char stack_array[16];
+    require(lfortran_gpu_fill_managed(stack_array, 16, pattern_fill, &chunks) == -1,
+        "memory that is not managed is not filled");
+    managed_dealloc(nullptr, array);
+    lfortran_gpu_shutdown(ctx);
+    check_api_use();
+    // Only once every check passed, since CTest matches this line.
+    printf("managed memory passed on the CUDA runtime API %d: device "
+        "prefetches=%llu\n", CUDART_VERSION, stats().device_prefetches);
+    return 0;
+}
+
+// CTest runs this case with LFORTRAN_GPU_MEMORY=managed. A procedure that
+// allocates many temporaries of one size (one for each layer of a model)
+// frees them all without a cudaFree, which would wait for the device: the
+// blocks are kept for the next call.
+static int managed_pool_capacity()
+{
+    previous_allocator = {host_alloc, host_realloc, host_dealloc, nullptr};
+    auto *ctx = lfortran_gpu_init();
+    require(ctx != nullptr, "runtime initialization");
+    require(memory_model == MEMORY_MANAGED,
+        "LFORTRAN_GPU_MEMORY=managed selects the model");
+    enum { TEMPORARIES = 300 };
+    static void *temporaries[TEMPORARIES];
+    for (int i = 0; i < TEMPORARIES; i++) {
+        temporaries[i] = managed_alloc(nullptr, MANAGED_MIN_BYTES);
+        require(temporaries[i] != nullptr, "temporary allocation");
+    }
+    unsigned long long frees = stats().frees;
+    for (int i = 0; i < TEMPORARIES; i++) {
+        managed_dealloc(nullptr, temporaries[i]);
+    }
+    require(stats().frees == frees, "freed temporaries are kept, not freed");
+    require(stats().implicit_synchronizations == 0,
+        "freeing temporaries does not wait for the device");
+    lfortran_gpu_shutdown(ctx);
+    check_api_use();
+    printf("managed pool capacity passed on the CUDA runtime API %d\n",
+        CUDART_VERSION);
+    return 0;
+}
+
 // Without a device the runtime stops at initialization: it must not skip
 // the launch and leave the program with the values never computed.
 static int no_device()
@@ -445,10 +812,10 @@ int main(int argc, char **argv)
             launches, sync_launches.size());
         require(launches == (unsigned long long)expected_launches,
             "each requested dispatch runs once");
-        require(sync_launches.size() == 2
-            && sync_launches[0] == expected_launches
-            && sync_launches[1] == expected_launches,
-            "no synchronization during stable alias preparation");
+        require(sync_launches.size() == 1
+            && sync_launches[0] == expected_launches,
+            "no synchronization during stable alias preparation, and none "
+            "at shutdown when the device is idle");
         if (strncmp(argv[2], "discard-", 8) == 0) {
             require(stats().async_copies[cudaMemcpyHostToDevice] == 1,
                 "aliased discard falls back to one upload");
@@ -464,6 +831,18 @@ int main(int argc, char **argv)
     if (argc == 2 && strcmp(argv[1], "read-once") == 0) {
         return read_once();
     }
+    if (argc == 2 && strcmp(argv[1], "small-reads") == 0) {
+        return small_reads_case();
+    }
+    if (argc == 2 && strcmp(argv[1], "keep-reads") == 0) {
+        return keep_reads();
+    }
+    if (argc == 2 && strcmp(argv[1], "keep-across-waits") == 0) {
+        return keep_across_waits();
+    }
+    if (argc == 2 && strcmp(argv[1], "idle-sync-pool") == 0) {
+        return idle_sync_and_pool();
+    }
     if (argc == 2 && strcmp(argv[1], "failed-free") == 0) {
         return failed_free();
     }
@@ -472,6 +851,12 @@ int main(int argc, char **argv)
     }
     if (argc == 2 && strcmp(argv[1], "unified") == 0) {
         return unified_memory_model();
+    }
+    if (argc == 2 && strcmp(argv[1], "managed-pool") == 0) {
+        return managed_pool_capacity();
+    }
+    if (argc == 2 && strcmp(argv[1], "managed") == 0) {
+        return managed_memory_model();
     }
     if (argc == 2 && strcmp(argv[1], "resident") == 0) {
         return resident_table_order(output_access);
@@ -484,9 +869,14 @@ int main(int argc, char **argv)
         "frees=%llu, first sync after launch=%lld\n", s.launches, s.mallocs,
         s.frees, sync_launches.empty() ? -1LL
             : sync_launches.front());
-    require(s.launches == 201 && s.mallocs == 6031 && s.frees == 4110,
+    // With a scratch buffer the read-back syncs once more, and the entry of
+    // `output`, which no launch has used in the two wait periods before, is
+    // forgotten there and its memory freed.
+    require(s.launches == 201 && s.mallocs == 6017
+        && s.frees == (scratch ? 3073u : 3072u),
         "per-slot reuse and deferred replacement counts");
-    require(sync_launches.size() == (scratch ? 4 : 3)
+    // The syncs of the read-back and of the shutdown find the device idle.
+    require(sync_launches.size() == 2
         && sync_launches.front() == 200 && sync_launches[1] == 201,
         "one capacity flush before launch 201, no eager launch synchronization");
     require(s.live_allocations == 0, "shutdown releases cached memory");

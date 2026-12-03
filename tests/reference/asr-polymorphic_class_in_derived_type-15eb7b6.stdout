@@ -114,10 +114,7 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    fortuno_types::dict_item
                                 ),
                             ~unlimited_polymorphic_type:
                                 (Struct
@@ -145,15 +142,13 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
-                                    ()
                                     ()
                                 )
                         })
                     fortuno_types
                     ()
                     []
+                    .false.
                     .false.
                     .false.
                     .false.

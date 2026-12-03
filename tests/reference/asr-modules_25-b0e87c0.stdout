@@ -151,7 +151,7 @@
                                                     )
                                                     ()
                                                     Source
-                                                    Public
+                                                    Private
                                                     Required
                                                     .false.
                                                     .false.
@@ -176,7 +176,6 @@
                                                     .false.
                                                     .false.
                                                     Public
-                                                    ()
                                                 )
                                         })
                                     toml_character_tokenizer
@@ -200,10 +199,7 @@
                                     ()
                                     4 toml_tokenizer
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    tomlf_de_character::toml_character_tokenizer
                                 ),
                             toml_tokenizer:
                                 (ExternalSymbol
@@ -222,6 +218,7 @@
                     .true.
                     .false.
                     .false.
+                    .false.
                     ()
                 ),
             tomlf_de_tokenizer_25:
@@ -229,6 +226,16 @@
                     (SymbolTable
                         8
                         {
+                            1_toml_tokenizer_current:
+                                (ExternalSymbol
+                                    8
+                                    1_toml_tokenizer_current
+                                    10 current
+                                    tomlf_de_tokenizer_25
+                                    [toml_tokenizer]
+                                    current
+                                    Private
+                                ),
                             next_token:
                                 (Function
                                     (SymbolTable
@@ -337,22 +344,13 @@
                                     .false.
                                     .false.
                                     ()
+                                    (.true.)
                                 ),
                             parse_select:
                                 (Function
                                     (SymbolTable
                                         13
                                         {
-                                            1_toml_tokenizer_current:
-                                                (ExternalSymbol
-                                                    13
-                                                    1_toml_tokenizer_current
-                                                    10 current
-                                                    tomlf_de_tokenizer_25
-                                                    [toml_tokenizer]
-                                                    current
-                                                    Public
-                                                ),
                                             de:
                                                 (Variable
                                                     13
@@ -461,7 +459,7 @@
                                     (Associate
                                         (StructInstanceMember
                                             (Var 13 de)
-                                            13 1_toml_tokenizer_current
+                                            8 1_toml_tokenizer_current
                                             (Pointer
                                                 (StructType
                                                     [(Logical 4)]
@@ -504,7 +502,7 @@
                                                     (Logical 4)
                                                     ()
                                                     Source
-                                                    Public
+                                                    Private
                                                     Required
                                                     .false.
                                                     .false.
@@ -538,10 +536,7 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    tomlf_de_tokenizer_25::toml_table
                                 ),
                             toml_tokenizer:
                                 (Struct
@@ -587,7 +582,7 @@
                                                     )
                                                     8 toml_table
                                                     Source
-                                                    Public
+                                                    Private
                                                     Required
                                                     .false.
                                                     .false.
@@ -612,7 +607,6 @@
                                                     .true.
                                                     .false.
                                                     Public
-                                                    ()
                                                 )
                                         })
                                     toml_tokenizer
@@ -641,10 +635,7 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    tomlf_de_tokenizer_25::toml_tokenizer
                                 ),
                             toml_tokenizer_:
                                 (Struct
@@ -672,16 +663,14 @@
                                     ()
                                     8 toml_tokenizer
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    tomlf_de_tokenizer_25::toml_tokenizer_
                                 )
                         })
                     tomlf_de_tokenizer_25
                     ()
                     []
                     .true.
+                    .false.
                     .false.
                     .false.
                     ()

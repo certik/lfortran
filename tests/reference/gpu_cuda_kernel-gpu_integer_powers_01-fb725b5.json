@@ -1,0 +1,13 @@
+{
+    "basename": "gpu_cuda_kernel-gpu_integer_powers_01-fb725b5",
+    "cmd": "lfortran --no-color --gpu=cuda --show-gpu-kernel-source {infile}",
+    "infile": "tests/../integration_tests/gpu_integer_powers_01.f90",
+    "infile_hash": "1bd57a83fd03c0273e8212bf105d0f0613a04db27da32bab20122bac",
+    "outfile": null,
+    "outfile_hash": null,
+    "stdout": "gpu_cuda_kernel-gpu_integer_powers_01-fb725b5.stdout",
+    "stdout_hash": "02936d76c5169e846e38fd4c283e64902a8e23aec8ca22e649d4387f",
+    "stderr": null,
+    "stderr_hash": null,
+    "returncode": 0
+}

@@ -245,6 +245,12 @@ namespace LCompilers {
             std::vector<llvm::Type*> els_8 = {
                 llvm::Type::getDoubleTy(context),
                 llvm::Type::getDoubleTy(context)};
+            std::vector<llvm::Type*> els_10 = {
+                getFPType(10),
+                getFPType(10)};
+            std::vector<llvm::Type*> els_16 = {
+                llvm::Type::getFP128Ty(context),
+                llvm::Type::getFP128Ty(context)};
             std::vector<llvm::Type*> els_4_ptr = {
                 llvm::Type::getFloatTy(context)->getPointerTo(),
                 llvm::Type::getFloatTy(context)->getPointerTo()};
@@ -256,6 +262,11 @@ namespace LCompilers {
                 llvm::Type::getInt64Ty(context)  /*length*/ };
             complex_type_4 = llvm::StructType::create(context, els_4, "complex_4", true);
             complex_type_8 = llvm::StructType::create(context, els_8, "complex_8", true);
+            // Not packed: complex(10) and complex(16) have the alignment of
+            // their parts, as in C, so they are laid out like C in a derived
+            // type and their parts can be moved with aligned instructions.
+            complex_type_10 = llvm::StructType::create(context, els_10, "complex_10");
+            complex_type_16 = llvm::StructType::create(context, els_16, "complex_16");
             complex_type_4_ptr = llvm::StructType::create(context, els_4_ptr, "complex_4_ptr");
             complex_type_8_ptr = llvm::StructType::create(context, els_8_ptr, "complex_8_ptr");
             character_type = llvm::Type::getInt8Ty(context)->getPointerTo();
@@ -494,9 +505,14 @@ namespace LCompilers {
                 + std::to_string(label.spans.size()) + std::string(1, '\0') + label.message;
             for (const diag::Span &span : label.spans) {
                 SpanLineCol s;
-                lm.pos_to_linecol(lm.output_to_input_pos(span.loc.first, false), s.start_l, s.start_c, infile);
-                lm.pos_to_linecol(lm.output_to_input_pos(span.loc.last, false), s.last_l, s.last_c, infile);
-                s.filename = infile;
+                std::string last_filename;
+                lm.output_pos_to_linecol(span.loc.first, false, s.start_l, s.start_c, s.filename);
+                lm.output_pos_to_linecol(span.loc.last, false, s.last_l, s.last_c, last_filename);
+                if (last_filename != s.filename) {
+                    s.last_l = s.start_l;
+                    s.last_c = s.start_c;
+                }
+                if (s.filename.empty()) s.filename = infile;
                 info_key += std::string(1, '\0') + s.filename + ":" + std::to_string(s.start_l)
                     + ":" + std::to_string(s.start_c) + ":" + std::to_string(s.last_l)
                     + ":" + std::to_string(s.last_c);
@@ -763,10 +779,12 @@ namespace LCompilers {
                     break;
                 case 10:
 #if defined(__APPLE__) && defined(__aarch64__)
-                    // Apple Silicon: long double = 128-bit IEEE quad
+                    // Apple arm64: kind 10 is stored as fp128 (the C long
+                    // double is a double)
                     type_ptr = llvm::Type::getFP128Ty(context)->getPointerTo();
 #elif defined(__APPLE__)
-                    // macOS x86-64: Apple maps long double to 64-bit double
+                    // macOS x86-64: kind 10 is stored as double (the C long
+                    // double is the x87 80-bit type)
                     type_ptr = llvm::Type::getDoubleTy(context)->getPointerTo();
 #else
                     // Linux/Windows x86: 80-bit extended precision
@@ -790,10 +808,12 @@ namespace LCompilers {
                     break;
                 case 10:
 #if defined(__APPLE__) && defined(__aarch64__)
-                    // Apple Silicon: long double = 128-bit IEEE quad
+                    // Apple arm64: kind 10 is stored as fp128 (the C long
+                    // double is a double)
                     type_ptr = llvm::Type::getFP128Ty(context);
 #elif defined(__APPLE__)
-                    // macOS x86-64: Apple maps long double to 64-bit double
+                    // macOS x86-64: kind 10 is stored as double (the C long
+                    // double is the x87 80-bit type)
                     type_ptr = llvm::Type::getDoubleTy(context);
 #else
                     // Linux/Windows x86: 80-bit extended precision
@@ -820,8 +840,14 @@ namespace LCompilers {
             case 8:
                 type = complex_type_8;
                 break;
+            case 10:
+                type = complex_type_10;
+                break;
+            case 16:
+                type = complex_type_16;
+                break;
             default:
-                throw CodeGenError("Only 32 and 64 bits complex kinds are supported.");
+                throw CodeGenError("Only 32, 64, 80 and 128 bits complex kinds are supported.");
         }
         if( type != nullptr ) {
             if( get_pointer ) {
@@ -1186,7 +1212,7 @@ namespace LCompilers {
                                 type = type_fx2;
                             }
                         } else {
-                            LCOMPILERS_ASSERT(a_kind == 8)
+                            LCOMPILERS_ASSERT(a_kind == 8 || a_kind == 10 || a_kind == 16)
                             if (compiler_options.platform == Platform::Windows) {
                                 // 128 bit aggregate type is passed by reference
                                 type = getComplexType(a_kind, true);
@@ -1529,8 +1555,8 @@ namespace LCompilers {
             // <2 x float>
             return FIXED_VECTOR_TYPE::get(llvm::Type::getFloatTy(context), 2);
         }
-        LCOMPILERS_ASSERT(a_kind == 8)
-        if (compiler_options.platform == Platform::Windows) {
+        LCOMPILERS_ASSERT(a_kind == 8 || a_kind == 10 || a_kind == 16)
+        if (a_kind == 8 && compiler_options.platform == Platform::Windows) {
             return nullptr;
         }
         return getComplexType(a_kind);
@@ -2298,6 +2324,44 @@ namespace LCompilers {
         }, [](){});
     }
 
+    void LLVMUtils::copy_to_own_string_descriptor(llvm::Type* array_desc_type, llvm::Value* array_desc,
+        llvm::Type* string_desc_type, llvm::Value* src_str_desc) {
+        llvm::Value* own_str_desc = CreateLoad2(string_desc_type->getPointerTo(),
+            arr_api->get_pointer_to_data(array_desc_type, array_desc));
+        builder->CreateStore(CreateLoad2(string_desc_type, src_str_desc), own_str_desc);
+    }
+
+    void LLVMUtils::disassociate_own_string_descriptor(llvm::Type* array_desc_type, llvm::Value* array_desc,
+        llvm::Type* string_desc_type) {
+        llvm::Value* own_str_desc = CreateLoad2(string_desc_type->getPointerTo(),
+            arr_api->get_pointer_to_data(array_desc_type, array_desc));
+        builder->CreateStore(llvm::ConstantPointerNull::get(i8_ptr),
+            create_gep2(string_desc_type, own_str_desc, 0));
+    }
+
+    llvm::Value* LLVMUtils::ensure_array_descriptor_on_heap(ASR::expr_t* expr, ASR::ttype_t* array_type,
+        llvm::Type* desc_type, llvm::Value* desc_ptr) {
+        llvm::Value* desc = CreateLoad2(desc_type->getPointerTo(), desc_ptr);
+        llvm::Value* desc_is_null = builder->CreateICmpEQ(
+            builder->CreatePtrToInt(desc, llvm::Type::getInt64Ty(context)),
+            llvm::ConstantInt::get(llvm::Type::getInt64Ty(context), llvm::APInt(64, 0)));
+        create_if_else(desc_is_null, [&]() {
+            llvm::Value* new_desc = arr_api->allocate_descriptor_on_heap(desc_type);
+            if (ASRUtils::is_character(*array_type)) {
+                llvm::Type* str_desc_type = get_type_from_ttype_t_util(
+                    expr, ASRUtils::extract_type(array_type), module);
+                llvm::Value* str_desc = allocate_string_descriptor_on_heap(str_desc_type);
+                builder->CreateStore(str_desc, arr_api->get_pointer_to_data(desc_type, new_desc));
+            } else {
+                llvm::Type* data_type = get_el_type(
+                    expr, ASRUtils::extract_type(array_type), module);
+                arr_api->reset_is_allocated_flag(desc_type, new_desc, data_type);
+            }
+            builder->CreateStore(new_desc, desc_ptr);
+        }, [](){});
+        return CreateLoad2(desc_type->getPointerTo(), desc_ptr);
+    }
+
 
     llvm::Value *LLVMUtils::CreateLoad2([[maybe_unused]] llvm::Type *t, llvm::Value *x, bool is_volatile) {
 #if LLVM_VERSION_MAJOR >= 8
@@ -2833,9 +2897,7 @@ namespace LCompilers {
                 }
                 // TODO: Use new llvm_utils->generate_runtime_error api here
                 print_error(context, *module, *builder, {fmt_ptr});
-                const int exit_code_int = 1;
-                llvm::Value *exit_code = llvm::ConstantInt::get(context, llvm::APInt(32, exit_code_int));
-                exit(context, *module, *builder, exit_code);
+                emit_error_exit();
             }, [&]() {
                 // value is null so do nothing
             });
@@ -4117,7 +4179,8 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                             }
                             llvm::Value *is_allocated = arr_api->get_is_allocated_flag(src, src_expr);
                             create_if_else(is_allocated, [=]() {            
-                                arr_api->copy_array(llvm_array_type, src, llvm_array_type, dest, module, src_expr, asr_src_type, false);
+                                arr_api->copy_array(llvm_array_type, src, llvm_array_type, dest, module, src_expr, asr_src_type, false,
+                                    llvm::ConstantInt::getTrue(context));
                             }, [=]() {
                             });
                             break;
@@ -4162,31 +4225,9 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                 ASR::Allocatable_t* alloc_type = ASR::down_cast<ASR::Allocatable_t>(asr_src_type);
                 llvm::Type* llvm_type = get_type_from_ttype_t_util(src_expr, alloc_type->m_type, module);
                 if( ASRUtils::is_array(alloc_type->m_type) ) {// non-primitive type
-                    auto ensure_dest_array_descriptor = [&]() {
-                        llvm::Value* dest_descr_ptr = dest;
-                        llvm::Value* dest_descr = CreateLoad2(llvm_type->getPointerTo(), dest_descr_ptr);
-                        llvm::Value* desc_is_null = builder->CreateICmpEQ(
-                            builder->CreatePtrToInt(dest_descr, llvm::Type::getInt64Ty(context)),
-                            llvm::ConstantInt::get(llvm::Type::getInt64Ty(context), llvm::APInt(64, 0)));
-                        create_if_else(desc_is_null, [&]() {
-                            llvm::Value* new_descr = arr_api->allocate_descriptor_on_heap(llvm_type);
-                            if (ASRUtils::is_character(*alloc_type->m_type)) {
-                                llvm::Type* llvm_str_desc_type = get_type_from_ttype_t_util(
-                                    src_expr, ASRUtils::extract_type(alloc_type->m_type), module);
-                                llvm::Value* str_desc = allocate_string_descriptor_on_heap(llvm_str_desc_type);
-                                builder->CreateStore(str_desc, arr_api->get_pointer_to_data(llvm_type, new_descr));
-                            } else {
-                                llvm::Type* llvm_data_type = get_el_type(
-                                    src_expr, ASRUtils::extract_type(alloc_type->m_type), module);
-                                arr_api->reset_is_allocated_flag(llvm_type, new_descr, llvm_data_type);
-                            }
-                            builder->CreateStore(new_descr, dest_descr_ptr);
-                        }, [](){});
-                        dest = CreateLoad2(llvm_type->getPointerTo(), dest_descr_ptr);
-                    };
                     src = CreateLoad2(llvm_type->getPointerTo(), src);
                     if (ASRUtils::is_character(*alloc_type->m_type)) {
-                        ensure_dest_array_descriptor();
+                        dest = ensure_array_descriptor_on_heap(src_expr, alloc_type->m_type, llvm_type, dest);
                         llvm::Type* llvm_array_type = get_type_from_ttype_t_util(src_expr,
                             ASRUtils::type_get_past_allocatable_pointer(alloc_type->m_type), module);
                         llvm::Type* llvm_str_desc_type = get_type_from_ttype_t_util(
@@ -4221,7 +4262,7 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                         arr_api->fill_array_details(src_expr, nullptr, src, dest,
                             alloc_type->m_type, alloc_type->m_type, module, true);
                     } else {
-                        ensure_dest_array_descriptor();
+                        dest = ensure_array_descriptor_on_heap(src_expr, alloc_type->m_type, llvm_type, dest);
                         deepcopy(src_expr, src, dest,
                                 ASRUtils::type_get_past_allocatable(asr_dest_type), alloc_type->m_type,
                                 module, use_defined_assignment, finalize_dest);
@@ -4372,12 +4413,28 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                         dest_wrapper = CreateLoad2(wrapper_type->getPointerTo(),
                             create_gep2(descr_type, dest_descr, 0));
                     }
+                    // A character array keeps its own string descriptor too.
+                    const bool char_elem = ASRUtils::is_character(*pointer_type->m_type);
+                    llvm::Type* str_desc_type = nullptr;
+                    llvm::Value* dest_str_desc = nullptr;
+                    if (char_elem) {
+                        str_desc_type = get_type_from_ttype_t_util(src_expr,
+                            ASRUtils::extract_type(pointer_type->m_type), module);
+                        dest_str_desc = CreateLoad2(str_desc_type->getPointerTo(),
+                            create_gep2(descr_type, dest_descr, 0));
+                    }
                     llvm::DataLayout data_layout(module->getDataLayout());
                     uint64_t descr_size = data_layout.getTypeAllocSize(descr_type);
                     llvm::Value* size_val = llvm::ConstantInt::get(
                         context, llvm::APInt(64, descr_size));
                     builder->CreateMemCpy(dest_descr, llvm::MaybeAlign(),
                                           src_descr, llvm::MaybeAlign(), size_val);
+                    if (char_elem) {
+                        llvm::Value* dest_data = create_gep2(descr_type, dest_descr, 0);
+                        llvm::Value* src_str_desc = CreateLoad2(str_desc_type->getPointerTo(), dest_data);
+                        builder->CreateStore(dest_str_desc, dest_data);
+                        copy_to_own_string_descriptor(descr_type, dest_descr, str_desc_type, src_str_desc);
+                    }
                     if (class_elem) {
                         llvm::Value* dest_data = create_gep2(descr_type, dest_descr, 0);
                         llvm::Value* src_wrapper = CreateLoad2(
@@ -10315,7 +10372,38 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                     impls.push_back(llvm::ConstantPointerNull::get(llvm_utils->i8_ptr));
                     continue;
                 }
+                // The ancestor whose slot this binding takes over: the owner
+                // of the binding it overrides. A binding named like an
+                // inaccessible private one of an ancestor overrides nothing
+                // and gets a slot of its own.
+                ASR::symbol_t* par = nullptr;
+                if (struct_t->m_parent) {
+                    par = ASRUtils::symbol_get_past_external(struct_t->m_parent);
+                    if (method_decl->m_parent_symtab == struct_t->m_symtab) {
+                        ASR::StructMethodDeclaration_t* base =
+                            ASRUtils::overridden_binding(*method_decl);
+                        par = base ? ASRUtils::symbol_get_past_external(
+                            ASR::down_cast<ASR::symbol_t>(base->m_parent_symtab->asr_owner))
+                            : nullptr;
+                    }
+                }
+                int64_t parent_offset = -1;
+                if (par) {
+                    auto par_offsets = struct_vtab_function_offset.find(par);
+                    if (par_offsets != struct_vtab_function_offset.end()) {
+                        auto par_offset = par_offsets->second.find(method_decl->m_name);
+                        if (par_offset != par_offsets->second.end()) {
+                            parent_offset = par_offset->second;
+                        }
+                    }
+                }
                 if (method_decl->m_is_deferred) {
+                    // Case: a deferred binding overriding a deferred binding of the parent
+                    // keeps the parent's slot, so overrides in extensions land in that slot
+                    if (parent_offset >= 0) {
+                        struct_vtab_function_offset[struct_sym][method_decl->m_name] = parent_offset;
+                        continue;
+                    }
                     llvm::FunctionType *func_type = llvm_utils->get_function_type(
                         *(ASR::down_cast<ASR::Function_t>(
                             ASRUtils::symbol_get_past_external(method_decl->m_proc))),
@@ -10333,15 +10421,12 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                         llvm_symtab_fn[h] = fn;
                     }
                     llvm::Function* F = llvm_symtab_fn[h];
-                    if (struct_t->m_parent) {
-                        ASR::symbol_t* par = ASRUtils::symbol_get_past_external(struct_t->m_parent);
-                        // Case: If current method is overriding any methods from parent class
-                        if ((struct_vtab_function_offset.find(par) != struct_vtab_function_offset.end()) &&
-                              (struct_vtab_function_offset[par].find(method_decl->m_name) != struct_vtab_function_offset[par].end()) ) {
-                            impls[struct_vtab_function_offset[par][method_decl->m_name] + 2] = llvm::ConstantExpr::getBitCast(F, llvm_utils->i8_ptr);
-                            struct_vtab_function_offset[struct_sym][method_decl->m_name] = struct_vtab_function_offset[par][method_decl->m_name];
-                            continue;
-                        }
+                    // Case: If current method is overriding a method of an
+                    // ancestor class, it takes over that method's slot.
+                    if (parent_offset >= 0) {
+                        impls[parent_offset + 2] = llvm::ConstantExpr::getBitCast(F, llvm_utils->i8_ptr);
+                        struct_vtab_function_offset[struct_sym][method_decl->m_name] = parent_offset;
+                        continue;
                     }
                     struct_vtab_function_offset[struct_sym][method_decl->m_name] = impls.size() - 2;  // -2 to account for reserved null ptr and type info
                     impls.push_back(llvm::ConstantExpr::getBitCast(F, llvm_utils->i8_ptr));
@@ -10362,6 +10447,38 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
         }
     }
 
+    int64_t LLVMStruct::get_vtable_function_offset(ASR::symbol_t* struct_sym,
+        ASR::StructMethodDeclaration_t* binding)
+    {
+        std::string name = binding->m_name;
+        if (binding->m_parent_symtab != nullptr &&
+                binding->m_parent_symtab->asr_owner != nullptr &&
+                ASR::is_a<ASR::symbol_t>(*binding->m_parent_symtab->asr_owner)) {
+            ASR::symbol_t* owner = ASRUtils::symbol_get_past_external(
+                ASR::down_cast<ASR::symbol_t>(binding->m_parent_symtab->asr_owner));
+            auto it = struct_vtab_function_offset.find(owner);
+            if (it != struct_vtab_function_offset.end() &&
+                    it->second.find(name) != it->second.end()) {
+                return it->second[name];
+            }
+        }
+        return struct_vtab_function_offset[struct_sym][name];
+    }
+
+    // Program-wide unique name of a derived type: its owners from the
+    // outermost scope to the type, joined by `.` (which no Fortran name
+    // contains). The vtable and type-info globals are `linkonce_odr`, so
+    // distinct types of equal name in different modules must not share a name.
+    static std::string qualified_struct_name(ASR::symbol_t* struct_sym) {
+        struct_sym = ASRUtils::symbol_get_past_external(struct_sym);
+        std::string name = ASRUtils::symbol_name(struct_sym);
+        for (ASR::symbol_t* owner = ASRUtils::get_asr_owner(struct_sym); owner;
+                owner = ASRUtils::get_asr_owner(owner)) {
+            name = std::string(ASRUtils::symbol_name(owner)) + "." + name;
+        }
+        return name;
+    }
+
     void LLVMStruct::create_type_info_for_intrinsic_type(ASR::ttype_t* ttype, int kind, llvm::Module* module)
     {
         if (intrinsic_type_info.find(ASRUtils::intrinsic_type_to_str_with_kind(ttype, kind))
@@ -10375,10 +10492,11 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             llvm_utils->i8_ptr,
             llvm_utils->i8_ptr,
             llvm_utils->i8_ptr,
+            llvm_utils->i8_ptr,
             llvm_utils->i8_ptr
         };
         std::vector<llvm::Constant*> type_info_member_values;
-        type_info_member_values.reserve(4); // A type-info object has 4 members.
+        type_info_member_values.reserve(5); // A type-info object has 5 members.
 
         // Intrinsic type ttype number + kind (used as a unique tag)
         type_info_member_values.push_back(llvm::ConstantExpr::getIntToPtr(
@@ -10393,6 +10511,8 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                 llvm_utils->i8_ptr));
         // No parent and no trait conformances for intrinsic types
         type_info_member_values.push_back(llvm::ConstantPointerNull::get(llvm_utils->i8_ptr));
+        type_info_member_values.push_back(llvm::ConstantPointerNull::get(llvm_utils->i8_ptr));
+        // No type family: the type is its own family
         type_info_member_values.push_back(llvm::ConstantPointerNull::get(llvm_utils->i8_ptr));
 
         llvm::StructType* type_info_struct_type = llvm::StructType::get(context, type_info_member_types, false);
@@ -10548,6 +10668,32 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
         fill_allocate_struct_body(struct_sym, allocate_array_members_function, module);
     }
 
+    llvm::Constant* LLVMStruct::get_type_family(ASR::Struct_t* struct_t, llvm::Module* module)
+    {
+        ASR::Struct_t* kind_template = ASRUtils::get_kind_template(struct_t);
+        bool has_kind_params = false;
+        for (ASR::Struct_t* t = kind_template; t && !has_kind_params;
+                t = ASRUtils::get_struct_parent(t)) {
+            has_kind_params = t->n_kind_params > 0;
+        }
+        if (!has_kind_params) {
+            return llvm::ConstantPointerNull::get(llvm_utils->i8_ptr);
+        }
+        // Only the address of the family object is used. It is writable, so
+        // that it is never merged with another one.
+        const std::string family_name = "_Type_Family_"
+            + qualified_struct_name(&kind_template->base);
+        llvm::GlobalVariable* family = module->getNamedGlobal(family_name);
+        if (family == nullptr) {
+            family = new llvm::GlobalVariable(*module,
+                llvm::Type::getInt8Ty(context), false,
+                llvm::GlobalValue::LinkOnceODRLinkage,
+                llvm::ConstantInt::get(llvm::Type::getInt8Ty(context), 0),
+                family_name);
+        }
+        return llvm::ConstantExpr::getBitCast(family, llvm_utils->i8_ptr);
+    }
+
     void LLVMStruct::create_type_info_for_struct(ASR::symbol_t* struct_sym, llvm::Module* module)
     {
         if (newclass2typeinfo.find(struct_sym) != newclass2typeinfo.end()) return;
@@ -10564,10 +10710,11 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             llvm_utils->i8_ptr,
             llvm_utils->i8_ptr,
             llvm_utils->i8_ptr,
+            llvm_utils->i8_ptr,
             llvm_utils->i8_ptr
         };
         std::vector<llvm::Constant*> type_info_member_values;
-        type_info_member_values.reserve(4); // A type-info object has 4 members.
+        type_info_member_values.reserve(5); // A type-info object has 5 members.
 
         if (struct_t->m_parent) {
             create_type_info_for_struct(struct_t->m_parent, module);
@@ -10597,6 +10744,11 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
         type_info_member_values.push_back(conformances
             ? llvm::ConstantExpr::getBitCast(conformances, llvm_utils->i8_ptr)
             : llvm::ConstantPointerNull::get(llvm_utils->i8_ptr));
+        // The type family: the specializations of a type with kind type
+        // parameters share one, which SAME_TYPE_AS and EXTENDS_TYPE_OF
+        // compare, as they do not consider kind type parameters. Any other
+        // type is its own family (null).
+        type_info_member_values.push_back(get_type_family(struct_t, module));
 
         llvm::StructType* type_info_struct_type = llvm::StructType::get(context, type_info_member_types, false);
         
@@ -11493,6 +11645,11 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
 
         ASR::Function_t* func_t = assignment.procedure;
         ASR::symbol_t* matching_func_sym = &func_t->base;
+        // A deferred assignment's abstract interface declares no procedure.
+        // Calling it would reference a symbol that is never defined.
+        if (!assignment.dispatch_binding && ASRUtils::is_abstract_interface(*func_t)) {
+            return false;
+        }
         auto* assign_type = llvm_utils->get_function_type(*func_t, module);
         llvm::Value* assign_fn = nullptr;
         if (assignment.dispatch_binding) {
@@ -11579,12 +11736,16 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             return v;
         };
 
+        // Defined assignment runs inside the assignment statement. A poll in
+        // the procedure must not abandon that statement.
+        llvm_utils->emit_interrupt_defer(true);
         builder->CreateCall(assign_type, assign_fn, {
             builder->CreateBitCast(adjust_arg(dest, fn_lhs_is_class),
                 assign_type->getParamType(0)),
             builder->CreateBitCast(adjust_arg(src, fn_rhs_is_class),
                 assign_type->getParamType(1))
         });
+        llvm_utils->emit_interrupt_defer(false);
         return true;
     }
 

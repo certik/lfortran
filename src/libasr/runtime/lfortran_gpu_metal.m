@@ -1,6 +1,10 @@
 #import <Metal/Metal.h>
 #import <Foundation/Foundation.h>
 #include "lfortran_gpu_runtime.h"
+#include <dlfcn.h>
+#include <malloc/malloc.h>
+#include <mach/vm_page_size.h>
+#include <os/lock.h>
 #include <sched.h>
 #include <stdatomic.h>
 #include <mach/mach_time.h>
@@ -33,7 +37,12 @@ Launches are asynchronous, and the device keeps what a kernel writes.
   again (the next chunk of a launch that runs in chunks) reads it without a
   copy.
 * A range that overlaps a dirty one without being the same range makes the
-  runtime sync first, so that the host bytes it copies are current.
+  runtime sync first, so that the host bytes it copies are current. Except
+  a range a kernel only reads that holds the dirty ones whole, which no
+  range the kernel writes overlaps: the kernel is handed a copy of the host
+  bytes with those dirty ranges copied over them by a blit in the command
+  buffer, after the launches that wrote them, so that writing part of an
+  array and then reading all of it does not wait for the device.
 * A device buffer is never written by the host while a launch that uses it
   may still run: a copy into a resident buffer still in use goes into a fresh
   buffer instead, and pooled buffers are reused only once the launches that
@@ -48,6 +57,45 @@ Launches are asynchronous, and the device keeps what a kernel writes.
   runs the launches as if in order. At most MAX_PENDING_COMMITS committed
   command buffers are pending: a host that launches faster than the GPU
   runs waits for it there.
+
+That is the copy memory model, the same as the CUDA runtime's
+(lfortran_gpu_cuda.c). An Apple GPU shares the host's memory, but a kernel
+can only use host memory that a Metal buffer covers, which must be whole
+pages, and making a buffer over a large range is cheap while the first
+launch that uses a new one maps its pages for the device (about 10 ms for
+1.4 GB). So the Metal runtime has the managed memory model of the CUDA
+runtime, a special case of the copy model: it replaces the program's
+allocator (the default allocator of lfortran_intrinsics.c), so that an
+allocation of at least MANAGED_MIN_BYTES, such as an allocatable array, is
+made of whole pages (`managed`, sorted by address):
+
+* A range inside such an allocation is used in place and has no entry: the
+  first launch that uses the allocation makes a buffer over its pages
+  without copying them, which the allocation keeps until it is freed, and
+  the kernel is handed that buffer at the offset of the range. Nothing is
+  copied at a launch, and lfortran_gpu_sync copies nothing back for it.
+* The host does not change or free a range a pending launch reads before
+  lfortran_gpu_wait (or lfortran_gpu_sync), which the compiler places where
+  the host next may (gpu_launch_sync.cpp), so lfortran_gpu_wait waits for
+  every launch when one that reads host memory in place may be pending. The
+  host does not access a range a pending launch writes before the sync, as
+  in the copy model.
+* A range a launch only reads of at most MANAGED_COPY_READ_MAX bytes is
+  still copied, so that the host may change it without waiting, unless a
+  pending launch writes the allocation in place: the host bytes are not
+  current then. A range a launch only reads that overlaps one it writes is
+  copied too, so that the kernel reads it as the host holds it, as in the
+  copy model; the runtime waits first for pending launches that write the
+  allocation.
+* Freeing an allocation waits for the launches that use it first.
+* Smaller allocations, memory the allocator did not make (stack and static
+  arrays) and an allocation the device cannot map keep the copy model.
+
+The model is chosen at the first allocation the allocator could make
+managed, or when the runtime starts, whichever is first:
+LFORTRAN_GPU_MEMORY=copy or managed selects one, and auto (the default)
+selects managed on a GPU that shares the host's memory (every Apple GPU) and
+copy otherwise. LFORTRAN_GPU_VERBOSE=1 prints the model chosen.
 */
 
 // A read-only argument up to this size is copied into the encoder.
@@ -56,6 +104,12 @@ static const size_t INLINE_BYTES_MAX = 4096;
 // as the device heap, is released with the kernel handle that holds it.
 static const size_t POOLED_BUFFER_MAX = (size_t)16 * 1024 * 1024;
 enum { POOL_MAX = 128, MAX_RESIDENT = 1024, HASH_SIZE = 4096 };
+// The smallest allocation the managed memory model makes of whole pages:
+// copying a smaller range at a launch costs little.
+enum { MANAGED_MIN_BYTES = 1 << 20 };
+// In the managed memory model, a range a launch only reads is copied when it
+// is at most this many bytes and no pending launch writes it.
+static const size_t MANAGED_COPY_READ_MAX = 64 * 1024;
 // Launches encoded into one command buffer before it is committed, and how
 // many committed command buffers may be pending: a host that launches faster
 // than the device runs waits for the oldest. Few pending launches keep the
@@ -82,11 +136,19 @@ typedef struct buffer_use {
 // runs in chunks encodes each chunk with its one kernel handle, so its
 // chunks share the buffer: what an earlier chunk leaves in it is live for
 // the later chunks and for the host to read back after the last one.
+//
+// With profiling on, each kernel also counts its launches, the bytes they
+// copy to the device and the host time they take until they are encoded;
+// with LFORTRAN_GPU_PROFILE=2 also the GPU time of its launches.
 static struct {
     const char *name;
     const char *source;
     id<MTLComputePipelineState> pipeline;
     id<MTLBuffer> scratch[MAX_ARGS];
+    uint64_t launches;
+    uint64_t h2d_bytes;
+    double host_seconds;
+    double gpu_seconds;
 } source_registry[MAX_KERNELS];
 static int n_registered = 0;
 
@@ -107,9 +169,18 @@ typedef struct pooled {
     uint64_t last_use;
 } pooled;
 
-static int gpu_profile_enabled(void) {
+// LFORTRAN_GPU_PROFILE=1 collects the telemetry; =2 also commits every
+// launch in a command buffer of its own, so that the GPU time of each
+// command buffer is the time of one kernel. That runs the launches one after
+// another, without the overlap of a concurrent encoder, and adds the cost of
+// a commit to each. Either prints a report at exit, to stderr or to the file
+// LFORTRAN_GPU_PROFILE_FILE names.
+static int gpu_profile_level(void) {
     const char *value = getenv("LFORTRAN_GPU_PROFILE");
-    return value != NULL && strcmp(value, "1") == 0;
+    if (value == NULL) return 0;
+    if (strcmp(value, "1") == 0) return 1;
+    if (strcmp(value, "2") == 0) return 2;
+    return 0;
 }
 
 static double telemetry_now(void) {
@@ -136,6 +207,11 @@ struct lfortran_gpu_ctx {
     // is the highest number the device has finished.
     uint64_t serial;
     int profile_enabled;
+    // LFORTRAN_GPU_PROFILE=2: one launch per command buffer, and the
+    // registry entry of the kernel each pending one runs.
+    int profile_kernels;
+    int open_entry;
+    int pending_entry[MAX_PENDING_COMMITS];
     _Atomic uint64_t completed;
     _Atomic uint64_t handled;
     _Atomic int failed;
@@ -160,6 +236,9 @@ struct lfortran_gpu_ctx {
     uint64_t lru_clock;
     // How many times the host has synced.
     uint64_t n_syncs;
+    // The serial of the last command buffer with a launch that reads host
+    // memory in place (the managed memory model).
+    uint64_t in_place_read;
     // The device buffers the dispatches since the last barrier of the open
     // encoder read and write.
     void *reads[MAX_TRACKED];
@@ -191,10 +270,10 @@ struct lfortran_gpu_kernel {
     unsigned char scalar_bytes[SCALAR_BYTES];
     size_t scalar_used;
     void *scalar_heap[MAX_ARGS];
-    // A buffer only the device holds, kept until the kernel is released so
-    // that the host can read part of it back, and used by every launch of
-    // this handle: the chunks of one launch share it, as they share the
-    // device heap state they are handed.
+    // The scratch buffer of the slot the last launch used, kept until the
+    // kernel is released so that the host can read part of it back: the
+    // chunks of one launch share it, as they share the device heap state
+    // they are handed.
     id<MTLBuffer> scratch_buffers[MAX_ARGS];
     // The pooled copy of a read-only buffer argument the last launch read,
     // kept for the next launch until the argument is set again.
@@ -227,6 +306,10 @@ static void telemetry_collect_command_buffer(lfortran_gpu_ctx *ctx,
             ctx->telemetry.gpu_timing_available = 0;
         } else {
             ctx->telemetry.gpu_elapsed_seconds += end - start;
+            if (ctx->profile_kernels) {
+                int entry = ctx->pending_entry[serial % MAX_PENDING_COMMITS];
+                source_registry[entry].gpu_seconds += end - start;
+            }
             double begin = start > ctx->telemetry.gpu_busy_cursor
                 ? start : ctx->telemetry.gpu_busy_cursor;
             if (end > begin) {
@@ -432,6 +515,30 @@ static id<MTLBuffer> dirty_resident(void *host, size_t size) {
     return entries[i].buffer;
 }
 
+// Whether every dirty range that overlaps the range lies inside it, and
+// none is the range itself: a launch that only reads it can be handed the
+// host bytes with the newer values of those ranges copied in on the device.
+// A blit copies between buffers at offsets and sizes that are multiples of
+// 4 bytes only.
+static int holds_dirty(void *host, size_t size) {
+    int any = 0;
+    for (int d = 0; d < n_dirty; d++) {
+        resident *e = &entries[dirty_list[d]];
+        if (!overlaps(e->host, e->size, host, size)) continue;
+        if (e->host == host && e->size == size) return 0;
+        if ((char *)e->host < (char *)host
+                || (char *)e->host + e->size > (char *)host + size) {
+            return 0;
+        }
+        if (((size_t)((char *)e->host - (char *)host)) % 4 != 0
+                || e->size % 4 != 0) {
+            return 0;
+        }
+        any = 1;
+    }
+    return any;
+}
+
 // Whether a range overlaps a dirty one without being the same range.
 static int overlaps_dirty(void *host, size_t size) {
     for (int d = 0; d < n_dirty; d++) {
@@ -442,10 +549,344 @@ static int overlaps_dirty(void *host, size_t size) {
     return 0;
 }
 
+// -------------------------------------------------- managed memory ---
+
+enum { MEMORY_UNCHOSEN = -1, MEMORY_COPY, MEMORY_MANAGED };
+static int memory_model = MEMORY_UNCHOSEN;
+
+// The context of the program, once lfortran_gpu_init has made it.
+static lfortran_gpu_ctx *singleton = NULL;
+
+static void wait_all(lfortran_gpu_ctx *ctx);
+
+// An allocation made of whole pages (the managed memory model).
+typedef struct managed_range {
+    char *base;
+    // The bytes the program asked for, and the whole pages they take.
+    size_t size;
+    size_t length;
+    // The id<MTLBuffer> over the pages, retained, from the first launch
+    // that uses the allocation on; NULL before.
+    void *buffer;
+    // The serials of the last command buffers that use the allocation and
+    // that write it.
+    uint64_t last_use;
+    uint64_t last_write;
+    // The device cannot make a buffer over it: the copy model.
+    int unmapped;
+} managed_range;
+
+static managed_range *managed = NULL;
+static size_t n_managed = 0, managed_capacity = 0;
+// Threads of an OpenMP program allocate concurrently.
+static os_unfair_lock managed_lock = OS_UNFAIR_LOCK_INIT;
+
+static int memory_model_of_device(void) {
+#if defined(__arm64__) || defined(__aarch64__)
+    // Every GPU of an Apple silicon Mac shares the host's memory.
+    return MEMORY_MANAGED;
+#else
+    id<MTLDevice> device = MTLCreateSystemDefaultDevice();
+    return device && [device hasUnifiedMemory] ? MEMORY_MANAGED
+        : MEMORY_COPY;
+#endif
+}
+
+// The memory model, chosen on first use (with managed_lock held, or before
+// any thread is started).
+static int current_memory_model(void) {
+    if (memory_model != MEMORY_UNCHOSEN) return memory_model;
+    const char *value = getenv("LFORTRAN_GPU_MEMORY");
+    int model;
+    if (value == NULL || value[0] == '\0' || strcmp(value, "auto") == 0) {
+        model = memory_model_of_device();
+    } else if (strcmp(value, "copy") == 0) {
+        model = MEMORY_COPY;
+    } else if (strcmp(value, "managed") == 0) {
+        model = MEMORY_MANAGED;
+    } else {
+        fprintf(stderr, "LFORTRAN_GPU_MEMORY=%s is not a memory model of "
+            "the Metal runtime (copy, managed or auto)\n", value);
+        exit(1);
+    }
+    const char *verbose = getenv("LFORTRAN_GPU_VERBOSE");
+    if (verbose != NULL && strcmp(verbose, "1") == 0) {
+        fprintf(stderr, "lfortran_gpu: %s memory model\n",
+            model == MEMORY_MANAGED ? "managed" : "copy");
+    }
+    memory_model = model;
+    return model;
+}
+
+// The index of the first managed allocation that starts after `p`.
+static size_t managed_upper(const void *p) {
+    size_t lo = 0, hi = n_managed;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo)/2;
+        if ((const char *)p < managed[mid].base) hi = mid; else lo = mid + 1;
+    }
+    return lo;
+}
+
+// The managed allocation that holds the `size` bytes at `p`, or NULL.
+static managed_range *managed_holding(const void *p, size_t size) {
+    size_t i = managed_upper(p);
+    if (i == 0) return NULL;
+    managed_range *r = &managed[i - 1];
+    if ((const char *)p + size > r->base + r->size) return NULL;
+    return r;
+}
+
+static int managed_record(void *p, size_t size, size_t length) {
+    os_unfair_lock_lock(&managed_lock);
+    if (n_managed == managed_capacity) {
+        size_t capacity = managed_capacity ? 2*managed_capacity : 64;
+        managed_range *grown = (managed_range *)realloc(managed,
+            capacity*sizeof(managed_range));
+        if (!grown) {
+            os_unfair_lock_unlock(&managed_lock);
+            return 0;
+        }
+        managed = grown;
+        managed_capacity = capacity;
+    }
+    size_t i = managed_upper(p);
+    memmove(&managed[i + 1], &managed[i],
+        (n_managed - i)*sizeof(managed_range));
+    managed_range r = {(char *)p, size, length, NULL, 0, 0, 0};
+    managed[i] = r;
+    n_managed++;
+    os_unfair_lock_unlock(&managed_lock);
+    return 1;
+}
+
+// Removes the managed allocation at `p` from the table into `out`; 0 when
+// there is none.
+static int managed_forget(void *p, managed_range *out) {
+    os_unfair_lock_lock(&managed_lock);
+    size_t i = managed_upper(p);
+    int found = i > 0 && managed[i - 1].base == (char *)p;
+    if (found) {
+        *out = managed[i - 1];
+        memmove(&managed[i - 1], &managed[i],
+            (n_managed - i)*sizeof(managed_range));
+        n_managed--;
+    }
+    os_unfair_lock_unlock(&managed_lock);
+    return found;
+}
+
+// The size of the managed allocation at `p`, or 0.
+static size_t managed_size(void *p) {
+    os_unfair_lock_lock(&managed_lock);
+    size_t i = managed_upper(p);
+    size_t size = i > 0 && managed[i - 1].base == (char *)p
+        ? managed[i - 1].size : 0;
+    os_unfair_lock_unlock(&managed_lock);
+    return size;
+}
+
+// The buffer over the managed allocation that holds the `size` bytes at
+// `host`, made at its first use, and the offset of the range in it, with the
+// serial of the last command buffer that writes it; nil when the range is
+// not in one the device can map. With `serial` nonzero the command buffer
+// `serial` uses the allocation, and writes it when `write` is set.
+static id<MTLBuffer> managed_buffer(lfortran_gpu_ctx *ctx, void *host,
+    size_t size, uint64_t serial, int write, size_t *offset,
+    uint64_t *last_write)
+{
+    if (n_managed == 0 || size == 0) return nil;
+    id<MTLBuffer> buffer = nil;
+    os_unfair_lock_lock(&managed_lock);
+    managed_range *r = managed_holding(host, size);
+    if (r && !r->unmapped && !r->buffer) {
+        // The device maps the pages at the first launch that uses the
+        // buffer, so it is kept as long as the allocation.
+        id<MTLBuffer> made = [ctx->device newBufferWithBytesNoCopy:r->base
+            length:r->length options:MTLResourceStorageModeShared
+            deallocator:nil];
+        if (made) {
+            r->buffer = (__bridge_retained void *)made;
+        } else {
+            r->unmapped = 1;
+        }
+    }
+    if (r && r->buffer) {
+        buffer = (__bridge id<MTLBuffer>)r->buffer;
+        *offset = (size_t)((char *)host - r->base);
+        if (last_write) *last_write = r->last_write;
+        if (serial != 0) {
+            r->last_use = serial;
+            if (write) r->last_write = serial;
+        }
+    }
+    os_unfair_lock_unlock(&managed_lock);
+    return buffer;
+}
+
+// The allocator of the program (lfortran_allocator_t in
+// lfortran_intrinsics.h, which the GPU runtime does not include: a program
+// links both).
+typedef struct host_allocator {
+    void* (*alloc)(void* context, int64_t size);
+    void* (*realloc_func)(void* context, void* ptr, int64_t new_size);
+    void  (*dealloc)(void* context, void* ptr);
+    void* context;
+} host_allocator;
+
+// The allocator the managed one replaced, which makes every allocation that
+// is not managed.
+static host_allocator previous_allocator;
+
+static void* managed_alloc(void *context, int64_t size) {
+    if (size >= MANAGED_MIN_BYTES) {
+        os_unfair_lock_lock(&managed_lock);
+        int model = current_memory_model();
+        os_unfair_lock_unlock(&managed_lock);
+        if (model == MEMORY_MANAGED) {
+            // Memory free() releases too, as memory from malloc, should C
+            // code free it.
+            size_t page = vm_page_size;
+            size_t length = ((size_t)size + page - 1) / page * page;
+            void *p = NULL;
+            if (posix_memalign(&p, page, length) == 0 && p) {
+                if (managed_record(p, (size_t)size, length)) return p;
+                free(p);
+            }
+        }
+    }
+    return previous_allocator.alloc(context, size);
+}
+
+static void managed_dealloc(void *context, void *ptr) {
+    managed_range r;
+    if (ptr && managed_forget(ptr, &r)) {
+        if (r.buffer) {
+            // A pending launch may still use the memory.
+            if (singleton && r.last_use > atomic_load_explicit(
+                    &singleton->completed, memory_order_acquire)) {
+                wait_all(singleton);
+            }
+            CFRelease(r.buffer);
+        }
+        free(ptr);
+        return;
+    }
+    previous_allocator.dealloc(context, ptr);
+}
+
+static void* managed_realloc(void *context, void *ptr, int64_t size) {
+    if (!ptr) return managed_alloc(context, size);
+    size_t old = managed_size(ptr);
+    if (!old) {
+        // An allocation that grows past MANAGED_MIN_BYTES becomes managed
+        // too: the previous allocator is malloc, whose blocks malloc_size
+        // knows.
+        size_t have = size >= MANAGED_MIN_BYTES ? malloc_size(ptr) : 0;
+        if (have == 0) return previous_allocator.realloc_func(context, ptr,
+            size);
+        void *p = managed_alloc(context, size);
+        if (!p) return NULL;
+        memcpy(p, ptr, have < (size_t)size ? have : (size_t)size);
+        previous_allocator.dealloc(context, ptr);
+        return p;
+    }
+    void *p = managed_alloc(context, size);
+    if (!p) return NULL;
+    memcpy(p, ptr, old < (size_t)size ? old : (size_t)size);
+    managed_dealloc(context, ptr);
+    return p;
+}
+
+// The program's allocator, which a program links from the LFortran runtime
+// library; a unit test of this file links none, so it is looked up rather
+// than referenced (a Mach-O link does not accept an undefined weak
+// reference).
+__attribute__((constructor)) static void install_managed_allocator(void) {
+    void *get = dlsym(RTLD_DEFAULT, "_lfortran_get_default_allocator");
+    host_allocator *a = get ? ((host_allocator *(*)(void))get)() : NULL;
+    if (!a || a->alloc == managed_alloc) return;
+    previous_allocator = *a;
+    a->alloc = managed_alloc;
+    a->realloc_func = managed_realloc;
+    a->dealloc = managed_dealloc;
+}
+
 // ------------------------------------------------------------ context ---
 
+static lfortran_gpu_ctx *profiled_ctx = NULL;
+static void retire_all(lfortran_gpu_ctx *ctx);
+
+static void print_profile(lfortran_gpu_ctx *ctx) {
+    // Only waits, and does not exit on a failed launch: the host arrays a
+    // dirty range belongs to may be gone already at exit.
+    retire_all(ctx);
+    const char *path = getenv("LFORTRAN_GPU_PROFILE_FILE");
+    FILE *out = path && *path ? fopen(path, "w") : NULL;
+    if (!out) out = stderr;
+    fprintf(out, "LFortran GPU profile (LFORTRAN_GPU_PROFILE=%d)\n",
+        ctx->profile_kernels ? 2 : 1);
+    if (ctx->telemetry.gpu_timing_available) {
+        fprintf(out, "gpu elapsed %.6f s, gpu busy %.6f s\n",
+            ctx->telemetry.gpu_elapsed_seconds,
+            ctx->telemetry.gpu_busy_seconds);
+    } else {
+        fprintf(out, "gpu timing unavailable\n");
+    }
+    fprintf(out, "jit %.6f s, dispatches %llu, commits %llu, host syncs %llu, "
+        "host waits %llu\n", ctx->telemetry.jit_seconds,
+        (unsigned long long)ctx->telemetry.dispatches,
+        (unsigned long long)ctx->telemetry.commits,
+        (unsigned long long)ctx->telemetry.host_syncs,
+        (unsigned long long)ctx->telemetry.host_waits);
+    fprintf(out, "h2d %llu bytes, d2h %llu bytes, buffer allocations %llu "
+        "(%llu bytes)\n",
+        (unsigned long long)ctx->telemetry.memcpy_h2d_bytes,
+        (unsigned long long)ctx->telemetry.memcpy_d2h_bytes,
+        (unsigned long long)ctx->telemetry.buffer_allocations,
+        (unsigned long long)ctx->telemetry.buffer_alloc_bytes);
+    // The kernels by GPU time, then by host time.
+    int order[MAX_KERNELS];
+    int n = 0;
+    for (int i = 0; i < n_registered; i++) {
+        if (source_registry[i].launches == 0) continue;
+        int j = n++;
+        while (j > 0 && (source_registry[order[j - 1]].gpu_seconds
+                    < source_registry[i].gpu_seconds
+                || (source_registry[order[j - 1]].gpu_seconds
+                        == source_registry[i].gpu_seconds
+                    && source_registry[order[j - 1]].host_seconds
+                        < source_registry[i].host_seconds))) {
+            order[j] = order[j - 1];
+            j--;
+        }
+        order[j] = i;
+    }
+    double total = 0.0;
+    for (int i = 0; i < n; i++) total += source_registry[order[i]].gpu_seconds;
+    fprintf(out, "%-12s %10s %12s %12s %7s %12s %14s  %s\n", "registry",
+        "launches", "gpu s", "gpu us/call", "gpu %", "host s", "h2d bytes",
+        "kernel");
+    for (int i = 0; i < n; i++) {
+        int e = order[i];
+        double gpu = source_registry[e].gpu_seconds;
+        fprintf(out, "%-12d %10llu %12.6f %12.3f %7.2f %12.6f %14llu  %s\n",
+            e, (unsigned long long)source_registry[e].launches, gpu,
+            gpu * 1e6 / (double)source_registry[e].launches,
+            total > 0.0 ? 100.0 * gpu / total : 0.0,
+            source_registry[e].host_seconds,
+            (unsigned long long)source_registry[e].h2d_bytes,
+            source_registry[e].name);
+    }
+    if (out != stderr) fclose(out);
+}
+
+static void print_profile_at_exit(void) {
+    if (profiled_ctx) print_profile(profiled_ctx);
+    profiled_ctx = NULL;
+}
+
 lfortran_gpu_ctx* lfortran_gpu_init(void) {
-    static lfortran_gpu_ctx *singleton = NULL;
     if (singleton) return singleton;
     singleton = (lfortran_gpu_ctx*)calloc(1, sizeof(lfortran_gpu_ctx));
     singleton->device = MTLCreateSystemDefaultDevice();
@@ -457,14 +898,24 @@ lfortran_gpu_ctx* lfortran_gpu_init(void) {
     }
     singleton->queue = [singleton->device newCommandQueue];
     singleton->last_command_buffer = nil;
-    singleton->profile_enabled = gpu_profile_enabled();
+    int profile_level = gpu_profile_level();
+    singleton->profile_enabled = profile_level >= 1;
+    singleton->profile_kernels = profile_level == 2;
     singleton->telemetry.gpu_timing_available = singleton->profile_enabled;
+    if (singleton->profile_enabled) {
+        profiled_ctx = singleton;
+        atexit(print_profile_at_exit);
+    }
+    os_unfair_lock_lock(&managed_lock);
+    current_memory_model();
+    os_unfair_lock_unlock(&managed_lock);
     return singleton;
 }
 
 void lfortran_gpu_shutdown(lfortran_gpu_ctx* ctx) {
     if (!ctx) return;
     sync_all(ctx);
+    if (ctx == profiled_ctx) print_profile_at_exit();
     for (int i = 0; i < n_entries; i++) {
         if (entries[i].used) remove_entry(i);
     }
@@ -473,13 +924,23 @@ void lfortran_gpu_shutdown(lfortran_gpu_ctx* ctx) {
     ctx->device = nil;
     ctx->queue = nil;
     ctx->last_command_buffer = nil;
+    if (ctx == singleton) singleton = NULL;
     free(ctx);
 }
 
 // The Metal Shading Language source is registered by a constructor the host
 // code generator emits, so that loading a kernel only needs its name, exactly
-// like the CUDA and CPU runtimes.
+// like the CUDA and CPU runtimes. A kernel is found by its name, so two
+// different sources registered under one name would run one of them in
+// place of the other: that is an error rather than a wrong result.
 void lfortran_gpu_register_metal_source(const char *name, const char *source) {
+    for (int i = 0; i < n_registered; i++) {
+        if (strcmp(source_registry[i].name, name) != 0) continue;
+        if (strcmp(source_registry[i].source, source) == 0) return;
+        fprintf(stderr, "lfortran_gpu_register_metal_source: two different "
+            "kernels are named '%s'\n", name);
+        exit(1);
+    }
     if (n_registered >= MAX_KERNELS) {
         fprintf(stderr, "lfortran_gpu_register_metal_source: too many kernels\n");
         exit(1);
@@ -706,23 +1167,20 @@ static void order_after_dependences(lfortran_gpu_ctx *ctx,
 }
 
 // The scratch buffer of argument `slot` of the kernel `k`, with room for
-// `size` bytes. One larger than the pool keeps -- the device heap -- is made
-// for the handle, and kept by it for its later launches (the chunks of a
-// launch), which see what the earlier ones left there, like the slot buffer
-// of the CUDA runtime; it is released with the handle.
+// `size` bytes: the one the kernel keeps for the slot, grown when it is too
+// small, like the slot buffer of the CUDA runtime. A large one -- a device
+// heap arena, or the workspaces of a kernel with many threads -- is kept
+// too: making a new one at every launch costs the device more than the
+// kernel (a new buffer's pages are mapped for the device at its first use).
 static id<MTLBuffer> scratch_buffer(lfortran_gpu_kernel *k, int slot,
     size_t size)
 {
     lfortran_gpu_ctx *ctx = k->ctx;
-    if (size > POOLED_BUFFER_MAX) {
-        id<MTLBuffer> buffer = k->scratch_buffers[slot];
-        if (buffer && [buffer length] >= size) return buffer;
-        return tracked_buffer_alloc(ctx, size);
-    }
     id<MTLBuffer> buffer = source_registry[k->entry].scratch[slot];
     if (buffer && [buffer length] >= size) return buffer;
     size_t length = 256;
     while (length < size) length *= 2;
+    if (length > POOLED_BUFFER_MAX) length = size;
     buffer = tracked_buffer_alloc(ctx, length);
     source_registry[k->entry].scratch[slot] = buffer;
     return buffer;
@@ -737,7 +1195,7 @@ static void wait_for_completion(lfortran_gpu_ctx *ctx,
 }
 
 // Waits for every launch made so far.
-static void wait_all(lfortran_gpu_ctx *ctx) {
+static void retire_all(lfortran_gpu_ctx *ctx) {
     commit_open(ctx);
     if (ctx->last_command_buffer) {
         wait_for_completion(ctx, ctx->last_command_buffer);
@@ -763,6 +1221,11 @@ static void wait_all(lfortran_gpu_ctx *ctx) {
     for (int i = 0; i < MAX_PENDING_COMMITS; i++) {
         ctx->pending[i] = nil;
     }
+}
+
+// Waits for every launch made so far, and exits if one failed.
+static void wait_all(lfortran_gpu_ctx *ctx) {
+    retire_all(ctx);
     // A kernel that faulted or was stopped by the watchdog has not computed
     // its results, so the program cannot go on with what is in the buffers;
     // the CUDA runtime exits in this case too.
@@ -809,6 +1272,7 @@ static void commit_open(lfortran_gpu_ctx *ctx) {
         ctx->pending[slot] = nil;
     }
     ctx->pending[slot] = cb;
+    ctx->pending_entry[slot] = ctx->open_entry;
     lfortran_gpu_ctx *c = ctx;
     [cb addCompletedHandler:^(id<MTLCommandBuffer> done) {
         NSError *error = [done error];
@@ -826,20 +1290,80 @@ static void commit_open(lfortran_gpu_ctx *ctx) {
     ctx->last_command_buffer = cb;
 }
 
+// Whether buffer argument `idx` of `k` overlaps one the kernel may write.
+static int overlaps_written_arg(const lfortran_gpu_kernel *k, int idx) {
+    for (int j = 0; j < k->n_args; j++) {
+        if (j == idx || k->kind[j] != ARG_BUFFER
+                || k->access[j] == LFORTRAN_GPU_READ) {
+            continue;
+        }
+        if (overlaps(k->ptrs[idx], k->sizes[idx], k->ptrs[j], k->sizes[j])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void lfortran_gpu_launch(lfortran_gpu_ctx* ctx, lfortran_gpu_kernel* k,
     int grid[3], int block[3])
 {
     lfortran_gpu_validate_launch(grid, block);
     if (!ctx || !k) return;
+    double started = ctx->profile_enabled ? telemetry_now() : 0.0;
+    uint64_t h2d_before = ctx->telemetry.memcpy_h2d_bytes;
 
     // The command buffer, its encoder and the buffers it holds on to are
     // autoreleased: without a pool of its own every launch would keep them
     // until the program ends.
     @autoreleasepool {
-        // The host bytes of a range that overlaps one the device holds
-        // newer values for are not current: get them back first.
+        int is_buffer[MAX_ARGS];
         for (int i = 0; i < k->n_args; i++) {
-            if (k->kind[i] == ARG_BUFFER
+            is_buffer[i] = k->kind[i] == ARG_BUFFER;
+        }
+        // The ranges in managed allocations the kernel uses in place (the
+        // managed memory model), and their offsets in the buffers.
+        id<MTLBuffer> in_place[MAX_ARGS];
+        size_t in_place_offset[MAX_ARGS];
+        int copies_written = 0;
+        for (int i = 0; i < k->n_args; i++) {
+            in_place[i] = nil;
+            if (!is_buffer[i] || k->sizes[i] == 0) continue;
+            uint64_t last_write = 0;
+            id<MTLBuffer> buffer = managed_buffer(ctx, k->ptrs[i],
+                k->sizes[i], 0, 0, &in_place_offset[i], &last_write);
+            if (!buffer) continue;
+            int overlap = k->access[i] == LFORTRAN_GPU_READ
+                && overlaps_written_arg(k, i);
+            if (k->access[i] == LFORTRAN_GPU_READ
+                    && (k->sizes[i] <= MANAGED_COPY_READ_MAX || overlap)) {
+                // A copy, unless a pending launch writes the allocation
+                // and the kernel need not read it as the host holds it.
+                if (completed_by_device(ctx, last_write)) continue;
+                if (overlap) {
+                    copies_written = 1;
+                    continue;
+                }
+            }
+            in_place[i] = buffer;
+        }
+        // A copy of what a pending launch writes in place needs the launch
+        // to be done.
+        if (copies_written) wait_all(ctx);
+        // The host bytes of a range that overlaps one the device holds
+        // newer values for are not current: get them back first. A range
+        // the kernel only reads that holds such ranges, and that no range
+        // it writes overlaps, is put together on the device instead (the
+        // part of an array that earlier launches wrote, when the kernel
+        // reads all of it).
+        int merge[MAX_ARGS];
+        for (int i = 0; i < k->n_args; i++) {
+            merge[i] = is_buffer[i] && !in_place[i]
+                && k->access[i] == LFORTRAN_GPU_READ
+                && k->sizes[i] > 0 && !overlaps_written_arg(k, i)
+                && holds_dirty(k->ptrs[i], k->sizes[i]);
+        }
+        for (int i = 0; i < k->n_args; i++) {
+            if (is_buffer[i] && !in_place[i] && !merge[i]
                     && overlaps_dirty(k->ptrs[i], k->sizes[i])) {
                 sync_all(ctx);
                 break;
@@ -850,17 +1374,13 @@ void lfortran_gpu_launch(lfortran_gpu_ctx* ctx, lfortran_gpu_kernel* k,
         // ready may have to sync, which leaves nothing dirty: then they are
         // made ready again.
         id<MTLBuffer> written[MAX_ARGS];
-        int is_buffer[MAX_ARGS];
-        for (int i = 0; i < k->n_args; i++) {
-            is_buffer[i] = k->kind[i] == ARG_BUFFER;
-        }
         for (uint64_t syncs = ctx->n_syncs - 1; syncs != ctx->n_syncs;) {
             syncs = ctx->n_syncs;
             for (int i = 0; i < k->n_args; i++) {
                 written[i] = nil;
                 if (k->kind[i] != ARG_BUFFER
                         || k->access[i] == LFORTRAN_GPU_READ
-                        || k->sizes[i] == 0) {
+                        || k->sizes[i] == 0 || in_place[i]) {
                     continue;
                 }
                 int discard = k->access[i] == LFORTRAN_GPU_WRITE_DISCARD
@@ -881,6 +1401,48 @@ void lfortran_gpu_launch(lfortran_gpu_ctx* ctx, lfortran_gpu_kernel* k,
                     MTLDispatchTypeConcurrent];
             ctx->n_reads = ctx->n_writes = 0;
         }
+        // The ranges put together on the device: the host bytes, and the
+        // dirty ranges inside copied over them by a blit that the command
+        // buffer runs after the launches that wrote them. A sync above
+        // leaves nothing to put together.
+        id<MTLBuffer> merged[MAX_ARGS];
+        id<MTLBlitCommandEncoder> blit = nil;
+        for (int i = 0; i < k->n_args; i++) {
+            merged[i] = nil;
+            if (!merge[i] || !holds_dirty(k->ptrs[i], k->sizes[i])) continue;
+            // The chunks of a launch hand the argument over once.
+            merged[i] = k->read_buffers[i];
+            if (merged[i]) continue;
+            merged[i] = acquire_buffer(ctx, k->sizes[i]);
+            if (ctx->profile_enabled) {
+                ctx->telemetry.memcpy_h2d_bytes += k->sizes[i];
+            }
+            memcpy([merged[i] contents], k->ptrs[i], k->sizes[i]);
+            k->read_buffers[i] = merged[i];
+            if (!blit) {
+                [ctx->encoder endEncoding];
+                blit = [ctx->open_command_buffer blitCommandEncoder];
+            }
+            for (int d = 0; d < n_dirty; d++) {
+                resident *e = &entries[dirty_list[d]];
+                if (!overlaps(e->host, e->size, k->ptrs[i], k->sizes[i])) {
+                    continue;
+                }
+                [blit copyFromBuffer:e->buffer sourceOffset:0
+                    toBuffer:merged[i]
+                    destinationOffset:(NSUInteger)((char *)e->host
+                        - (char *)k->ptrs[i])
+                    size:e->size];
+                e->last_use = serial;
+            }
+        }
+        if (blit) {
+            [blit endEncoding];
+            ctx->encoder = [ctx->open_command_buffer
+                computeCommandEncoderWithDispatchType:
+                    MTLDispatchTypeConcurrent];
+            ctx->n_reads = ctx->n_writes = 0;
+        }
         id<MTLComputeCommandEncoder> encoder = ctx->encoder;
         [encoder setComputePipelineState:k->pipeline];
         // The device buffers this dispatch reads and writes.
@@ -895,6 +1457,19 @@ void lfortran_gpu_launch(lfortran_gpu_ctx* ctx, lfortran_gpu_kernel* k,
             uses[n_uses++].write = 1;
         }
         for (int i = 0; i < k->n_args; i++) {
+            if (!in_place[i]) continue;
+            int write = k->access[i] != LFORTRAN_GPU_READ;
+            size_t offset;
+            managed_buffer(ctx, k->ptrs[i], k->sizes[i], serial, write,
+                &offset, NULL);
+            release_read_buffer(k, i);
+            [encoder setBuffer:in_place[i] offset:in_place_offset[i]
+                atIndex:i];
+            uses[n_uses].buffer = (__bridge void *)in_place[i];
+            uses[n_uses++].write = write;
+            if (!write) ctx->in_place_read = serial;
+        }
+        for (int i = 0; i < k->n_args; i++) {
             switch (k->kind[i]) {
                 case ARG_BUFFER: {
                     if (k->sizes[i] == 0) {
@@ -904,7 +1479,16 @@ void lfortran_gpu_launch(lfortran_gpu_ctx* ctx, lfortran_gpu_kernel* k,
                         [encoder setBuffer:nil offset:0 atIndex:i];
                         break;
                     }
-                    if (k->access[i] != LFORTRAN_GPU_READ) break;
+                    if (k->access[i] != LFORTRAN_GPU_READ
+                            || in_place[i]) {
+                        break;
+                    }
+                    if (merged[i]) {
+                        uses[n_uses].buffer = (__bridge void *)merged[i];
+                        uses[n_uses++].write = 0;
+                        [encoder setBuffer:merged[i] offset:0 atIndex:i];
+                        break;
+                    }
                     id<MTLBuffer> buffer = dirty_resident(k->ptrs[i],
                         k->sizes[i]);
                     if (buffer) {
@@ -965,7 +1549,20 @@ void lfortran_gpu_launch(lfortran_gpu_ctx* ctx, lfortran_gpu_kernel* k,
         order_after_dependences(ctx, encoder, uses, n_uses);
         [encoder dispatchThreads:MTLSizeMake(total_threads, 1, 1)
             threadsPerThreadgroup:MTLSizeMake(threads_per_group, 1, 1)];
-        if (++ctx->n_encoded >= LAUNCHES_PER_COMMIT) commit_open(ctx);
+        ctx->n_encoded++;
+        if (ctx->profile_enabled) {
+            source_registry[k->entry].launches++;
+            source_registry[k->entry].h2d_bytes
+                += ctx->telemetry.memcpy_h2d_bytes - h2d_before;
+            source_registry[k->entry].host_seconds
+                += telemetry_now() - started;
+        }
+        if (ctx->profile_kernels) {
+            ctx->open_entry = k->entry;
+            commit_open(ctx);
+        } else if (ctx->n_encoded >= LAUNCHES_PER_COMMIT) {
+            commit_open(ctx);
+        }
     }
 }
 
@@ -974,14 +1571,32 @@ void lfortran_gpu_sync(lfortran_gpu_ctx* ctx) {
     sync_all(ctx);
 }
 
-// A launch copies what its kernel only reads, so the host may change it at
-// once: there is nothing to wait for.
+// A launch copies what its kernel only reads, except a range in a managed
+// allocation that it reads in place: the host may change that once the
+// launches that read it are done.
 void lfortran_gpu_wait(lfortran_gpu_ctx* ctx) {
+    if (!ctx || completed_by_device(ctx, ctx->in_place_read)) return;
+    wait_all(ctx);
+}
+
+// A launch copies what its kernel only reads at the launch itself, and keeps
+// no copy for later launches, so there is none to keep.
+void lfortran_gpu_keep(lfortran_gpu_ctx* ctx, void* ptr, size_t size) {
     (void)ctx;
+    (void)ptr;
+    (void)size;
 }
 
 void lfortran_gpu_discard(lfortran_gpu_ctx* ctx, void* ptr, size_t size) {
     if (!ctx || size == 0) return;
+    // A pending launch may use the range in place, in a managed allocation:
+    // the host is about to free its storage.
+    uint64_t last_use = 0;
+    os_unfair_lock_lock(&managed_lock);
+    managed_range *r = managed_holding(ptr, size);
+    if (r) last_use = r->last_use;
+    os_unfair_lock_unlock(&managed_lock);
+    if (last_use != 0 && !completed_by_device(ctx, last_use)) wait_all(ctx);
     for (int d = n_dirty - 1; d >= 0; d--) {
         int i = dirty_list[d];
         if (overlaps(entries[i].host, entries[i].size, ptr, size)) {
@@ -999,6 +1614,10 @@ long long lfortran_gpu_cache_bytes(void) {
 long long lfortran_gpu_heap_size(void) {
     return lfortran_gpu_parse_heap_size();
 }
+
+// Every allocation is memory of the host.
+void lfortran_gpu_begin_host_allocations(void) {}
+void lfortran_gpu_end_host_allocations(void) {}
 
 void lfortran_gpu_metal_telemetry_snapshot(lfortran_gpu_ctx* ctx,
     lfortran_gpu_metal_telemetry *out)

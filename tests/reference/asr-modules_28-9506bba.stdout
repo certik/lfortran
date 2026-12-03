@@ -7,31 +7,31 @@
                     (SymbolTable
                         11
                         {
+                            1_git_target_t_object:
+                                (ExternalSymbol
+                                    11
+                                    1_git_target_t_object
+                                    12 object
+                                    fpm_git
+                                    [git_target_t]
+                                    object
+                                    Private
+                                ),
+                            1_git_target_t_url:
+                                (ExternalSymbol
+                                    11
+                                    1_git_target_t_url
+                                    12 url
+                                    fpm_git
+                                    [git_target_t]
+                                    url
+                                    Private
+                                ),
                             git_target_branch:
                                 (Function
                                     (SymbolTable
                                         13
                                         {
-                                            1_git_target_t_object:
-                                                (ExternalSymbol
-                                                    13
-                                                    1_git_target_t_object
-                                                    12 object
-                                                    fpm_git
-                                                    [git_target_t]
-                                                    object
-                                                    Public
-                                                ),
-                                            1_git_target_t_url:
-                                                (ExternalSymbol
-                                                    13
-                                                    1_git_target_t_url
-                                                    12 url
-                                                    fpm_git
-                                                    [git_target_t]
-                                                    url
-                                                    Public
-                                                ),
                                             branch:
                                                 (Variable
                                                     13
@@ -154,7 +154,7 @@
                                     [(Assignment
                                         (StructInstanceMember
                                             (Var 13 self)
-                                            13 1_git_target_t_url
+                                            11 1_git_target_t_url
                                             (Allocatable
                                                 (String 1 () DeferredLength DescriptorString)
                                             )
@@ -170,7 +170,7 @@
                                     (Assignment
                                         (StructInstanceMember
                                             (Var 13 self)
-                                            13 1_git_target_t_object
+                                            11 1_git_target_t_object
                                             (Allocatable
                                                 (String 1 () DeferredLength DescriptorString)
                                             )
@@ -276,16 +276,14 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    fpm_git::git_target_t
                                 )
                         })
                     fpm_git
                     ()
                     []
                     .true.
+                    .false.
                     .false.
                     .false.
                     ()
@@ -295,6 +293,16 @@
                     (SymbolTable
                         4
                         {
+                            1_dependency_config_t_git:
+                                (ExternalSymbol
+                                    4
+                                    1_dependency_config_t_git
+                                    5 git
+                                    fpm_manifest_dependency
+                                    [dependency_config_t]
+                                    git
+                                    Private
+                                ),
                             dependency_config_t:
                                 (Struct
                                     (SymbolTable
@@ -434,10 +442,7 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    fpm_manifest_dependency::dependency_config_t
                                 ),
                             error_t:
                                 (Struct
@@ -494,10 +499,7 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    fpm_manifest_dependency::error_t
                                 ),
                             git_target_branch:
                                 (ExternalSymbol
@@ -755,16 +757,6 @@
                                     (SymbolTable
                                         9
                                         {
-                                            1_dependency_config_t_git:
-                                                (ExternalSymbol
-                                                    9
-                                                    1_dependency_config_t_git
-                                                    5 git
-                                                    fpm_manifest_dependency
-                                                    [dependency_config_t]
-                                                    git
-                                                    Public
-                                                ),
                                             obj:
                                                 (Variable
                                                     9
@@ -919,7 +911,7 @@
                                                 Allocated
                                                 [(StructInstanceMember
                                                     (Var 9 self)
-                                                    9 1_dependency_config_t_git
+                                                    4 1_dependency_config_t_git
                                                     (Allocatable
                                                         (StructType
                                                             [(Allocatable
@@ -945,7 +937,7 @@
                                         [(Allocate
                                             [((StructInstanceMember
                                                 (Var 9 self)
-                                                9 1_dependency_config_t_git
+                                                4 1_dependency_config_t_git
                                                 (Allocatable
                                                     (StructType
                                                         [(Allocatable
@@ -975,7 +967,7 @@
                                     (Assignment
                                         (StructInstanceMember
                                             (Var 9 self)
-                                            9 1_dependency_config_t_git
+                                            4 1_dependency_config_t_git
                                             (Allocatable
                                                 (StructType
                                                     [(Allocatable
@@ -1079,16 +1071,14 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    fpm_manifest_dependency::toml_table
                                 )
                         })
                     fpm_manifest_dependency
                     ()
                     [fpm_git]
                     .true.
+                    .false.
                     .false.
                     .false.
                     ()

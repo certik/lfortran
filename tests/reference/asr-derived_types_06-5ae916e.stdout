@@ -100,15 +100,13 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
-                                    ()
                                     ()
                                 )
                         })
                     abstract_type
                     ()
                     []
+                    .false.
                     .false.
                     .false.
                     .false.

@@ -85,6 +85,10 @@ typedef struct lfortran_gpu_kernel lfortran_gpu_kernel;
 // Elapsed time sums command-buffer intervals; busy time is their union, not
 // hardware occupancy. Copy counters exclude inline/scalar setBytes arguments.
 // Other backends return zeros, but snapshot_sync still synchronizes the runtime.
+// LFORTRAN_GPU_PROFILE=2 also times each kernel on the GPU, by committing every
+// launch in a command buffer of its own, which serializes the launches. With
+// either setting the runtime prints a report of the totals and of each kernel
+// at exit, to stderr or to the file LFORTRAN_GPU_PROFILE_FILE names.
 typedef struct lfortran_gpu_metal_telemetry {
     int gpu_timing_available;
     uint64_t completed_command_buffers;
@@ -167,7 +171,10 @@ void lfortran_gpu_set_scalar_arg(lfortran_gpu_kernel* k, int idx,
     const void* val, size_t size);
 // A buffer of `size` bytes only the device holds: nothing is copied in or
 // back. What the launch leaves in it lasts until the next launch of the
-// kernel; the runtime may keep the memory for later launches.
+// kernel; the runtime may keep the memory for later launches. The CUDA
+// runtime gives it zero when the memory is new, so what a launch leaves
+// zero there the next launch finds zero (GpuReduceCombine); Metal does not
+// combine on the device and makes no such promise.
 void lfortran_gpu_set_scratch_arg(lfortran_gpu_kernel* k, int idx,
     size_t size);
 // Copies the leading `size` bytes of the scratch buffer `idx` into `dst`,
@@ -193,9 +200,22 @@ void lfortran_gpu_sync(lfortran_gpu_ctx* ctx);
 void lfortran_gpu_wait(lfortran_gpu_ctx* ctx);
 // The host is about to free the `size` bytes at `ptr`, and no longer needs
 // what a launch since the last sync wrote there: the runtime forgets the
-// range without copying anything back.
+// range without copying anything back. A pending launch that uses the range
+// in place is waited for first, so the compiler hands a local array that a
+// launch only reads here too, instead of waiting for every launch that
+// reads host memory in place (lfortran_gpu_wait).
 void lfortran_gpu_discard(lfortran_gpu_ctx* ctx, void* ptr, size_t size);
+// Called right before lfortran_gpu_sync or lfortran_gpu_wait: the host does
+// not change the `size` bytes at `ptr` from there until a launch reads them
+// or the next sync or wait, so a copy a launch since the last wait made of
+// them may still serve the launches after this one.
+void lfortran_gpu_keep(lfortran_gpu_ctx* ctx, void* ptr, size_t size);
 long long lfortran_gpu_heap_size(void);
+// The allocations the program makes between these two calls (the slots of a
+// reduction, which the host reads right after every launch) are memory of the
+// host, never managed memory.
+void lfortran_gpu_begin_host_allocations(void);
+void lfortran_gpu_end_host_allocations(void);
 
 // The size in bytes of the device's last-level cache, which the loop
 // transformations compare what a launch touches with (gpu_index_set_split).

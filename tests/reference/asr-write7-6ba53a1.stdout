@@ -23,7 +23,6 @@
                                                     .false.
                                                     .false.
                                                     Private
-                                                    ()
                                                 ),
                                             pwunf:
                                                 (StructMethodDeclaration
@@ -36,7 +35,6 @@
                                                     .false.
                                                     .false.
                                                     Private
-                                                    ()
                                                 ),
                                             ~write_formatted:
                                                 (GenericProcedure
@@ -72,10 +70,7 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    write7_mod::person
                                 ),
                             pwf:
                                 (Function
@@ -477,6 +472,7 @@
                     write7_mod
                     ()
                     []
+                    .false.
                     .false.
                     .false.
                     .false.

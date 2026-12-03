@@ -15,7 +15,7 @@
                                     derived_types_11
                                     [y]
                                     backslash
-                                    Public
+                                    Private
                                 ),
                             type_y:
                                 (Variable
@@ -179,15 +179,13 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    derived_types_11::y
                                 )
                         })
                     derived_types_11
                     ()
                     []
+                    .false.
                     .false.
                     .false.
                     .false.
@@ -206,7 +204,7 @@
                                     derived_types_11
                                     [y]
                                     backslash
-                                    Public
+                                    Private
                                 ),
                             type_y:
                                 (ExternalSymbol

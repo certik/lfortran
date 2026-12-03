@@ -24,6 +24,7 @@
                     .true.
                     .false.
                     .false.
+                    .false.
                     ()
                 ),
             tomlf_structure_base:
@@ -107,6 +108,7 @@
                                     .false.
                                     .false.
                                     ()
+                                    (.true.)
                                 ),
                             toml_ordered:
                                 (Struct
@@ -134,10 +136,7 @@
                                     ()
                                     10 toml_structure
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    tomlf_structure_base::toml_ordered
                                 ),
                             toml_structure:
                                 (Struct
@@ -155,7 +154,6 @@
                                                     .true.
                                                     .false.
                                                     Public
-                                                    ()
                                                 )
                                         })
                                     toml_structure
@@ -177,16 +175,14 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    tomlf_structure_base::toml_structure
                                 )
                         })
                     tomlf_structure_base
                     ()
                     [tomlf_type_value]
                     .true.
+                    .false.
                     .false.
                     .false.
                     ()
@@ -196,21 +192,31 @@
                     (SymbolTable
                         2
                         {
+                            1_toml_array_list:
+                                (ExternalSymbol
+                                    2
+                                    1_toml_array_list
+                                    14 list
+                                    tomlf_type_array
+                                    [toml_array]
+                                    list
+                                    Private
+                                ),
+                            1_toml_value_key:
+                                (ExternalSymbol
+                                    2
+                                    1_toml_value_key
+                                    5 key
+                                    tomlf_type_value
+                                    [toml_value]
+                                    key
+                                    Private
+                                ),
                             destroy:
                                 (Function
                                     (SymbolTable
                                         15
                                         {
-                                            1_toml_array_list:
-                                                (ExternalSymbol
-                                                    15
-                                                    1_toml_array_list
-                                                    14 list
-                                                    tomlf_type_array
-                                                    [toml_array]
-                                                    list
-                                                    Public
-                                                ),
                                             1_toml_structure:
                                                 (ExternalSymbol
                                                     15
@@ -229,16 +235,6 @@
                                                     tomlf_structure_base
                                                     [toml_structure]
                                                     destroy
-                                                    Public
-                                                ),
-                                            1_toml_value_key:
-                                                (ExternalSymbol
-                                                    15
-                                                    1_toml_value_key
-                                                    5 key
-                                                    tomlf_type_value
-                                                    [toml_value]
-                                                    key
                                                     Public
                                                 ),
                                             self:
@@ -316,7 +312,7 @@
                                             Allocated
                                             [(StructInstanceMember
                                                 (Var 15 self)
-                                                15 1_toml_value_key
+                                                2 1_toml_value_key
                                                 (Allocatable
                                                     (String 1 () DeferredLength DescriptorString)
                                                 )
@@ -329,7 +325,7 @@
                                         [(ExplicitDeallocate
                                             [(StructInstanceMember
                                                 (Var 15 self)
-                                                15 1_toml_value_key
+                                                2 1_toml_value_key
                                                 (Allocatable
                                                     (String 1 () DeferredLength DescriptorString)
                                                 )
@@ -346,7 +342,7 @@
                                             Allocated
                                             [(StructInstanceMember
                                                 (Var 15 self)
-                                                15 1_toml_array_list
+                                                2 1_toml_array_list
                                                 (Allocatable
                                                     (StructType
                                                         []
@@ -366,7 +362,7 @@
                                             ()
                                             [((StructInstanceMember
                                                 (Var 15 self)
-                                                15 1_toml_array_list
+                                                2 1_toml_array_list
                                                 (Allocatable
                                                     (StructType
                                                         []
@@ -379,7 +375,7 @@
                                             ))]
                                             (StructInstanceMember
                                                 (Var 15 self)
-                                                15 1_toml_array_list
+                                                2 1_toml_array_list
                                                 (Allocatable
                                                     (StructType
                                                         []
@@ -395,7 +391,7 @@
                                         (ExplicitDeallocate
                                             [(StructInstanceMember
                                                 (Var 15 self)
-                                                15 1_toml_array_list
+                                                2 1_toml_array_list
                                                 (Allocatable
                                                     (StructType
                                                         []
@@ -521,7 +517,6 @@
                                                     .false.
                                                     .false.
                                                     Public
-                                                    ()
                                                 ),
                                             list:
                                                 (Variable
@@ -583,10 +578,7 @@
                                     ()
                                     2 toml_value
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    tomlf_type_array::toml_array
                                 ),
                             toml_ordered:
                                 (ExternalSymbol
@@ -614,6 +606,7 @@
                     [tomlf_type_value
                     tomlf_structure
                     tomlf_structure_base]
+                    .false.
                     .false.
                     .false.
                     .false.
@@ -694,6 +687,7 @@
                                     .false.
                                     .false.
                                     ()
+                                    (.true.)
                                 ),
                             toml_value:
                                 (Struct
@@ -711,7 +705,6 @@
                                                     .true.
                                                     .false.
                                                     Public
-                                                    ()
                                                 ),
                                             key:
                                                 (Variable
@@ -727,7 +720,7 @@
                                                     )
                                                     ()
                                                     Source
-                                                    Public
+                                                    Private
                                                     Required
                                                     .false.
                                                     .false.
@@ -763,16 +756,14 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    tomlf_type_value::toml_value
                                 )
                         })
                     tomlf_type_value
                     ()
                     []
                     .true.
+                    .false.
                     .false.
                     .false.
                     ()

@@ -182,9 +182,6 @@
                                                     ()
                                                     ()
                                                     []
-                                                    .false.
-                                                    []
-                                                    ()
                                                     ()
                                                 ),
                                             i:
@@ -394,6 +391,7 @@
                                                         ()
                                                         ()
                                                         ()
+                                                        ()
                                                     )]
                                                     ()
                                                     Public
@@ -509,6 +507,7 @@
                     nested_namelist_01_mod
                     ()
                     []
+                    .false.
                     .false.
                     .false.
                     .false.

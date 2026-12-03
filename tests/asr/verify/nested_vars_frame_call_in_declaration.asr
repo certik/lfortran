@@ -108,7 +108,8 @@
                     []
                     nil
                     nil
-                    [] false [] nil nil)
+                    []
+                    nil false [] nil nil)
                   "g" (Function
                     (SymbolTable
                       4

@@ -24,6 +24,7 @@
                     .false.
                     .false.
                     .false.
+                    .false.
                     ()
                 ),
             fpm_dependency_modules_33:
@@ -558,10 +559,7 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    fpm_dependency_modules_33::dependency_config_t
                                 ),
                             dependency_node_t:
                                 (Struct
@@ -718,10 +716,7 @@
                                     ()
                                     7 dependency_config_t
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    fpm_dependency_modules_33::dependency_node_t
                                 ),
                             dependency_tree_t:
                                 (Struct
@@ -747,7 +742,6 @@
                                                     .false.
                                                     .false.
                                                     Private
-                                                    ()
                                                 ),
                                             add_project_dependencies:
                                                 (StructMethodDeclaration
@@ -760,7 +754,6 @@
                                                     .false.
                                                     .false.
                                                     Private
-                                                    ()
                                                 ),
                                             cache:
                                                 (Variable
@@ -934,7 +927,6 @@
                                                     .false.
                                                     .false.
                                                     Private
-                                                    ()
                                                 ),
                                             verbosity:
                                                 (Variable
@@ -1016,10 +1008,7 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    fpm_dependency_modules_33::dependency_tree_t
                                 ),
                             error_t:
                                 (Struct
@@ -1076,10 +1065,7 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    fpm_dependency_modules_33::error_t
                                 ),
                             package_config_t:
                                 (Struct
@@ -1136,10 +1122,7 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    fpm_dependency_modules_33::package_config_t
                                 ),
                             update_dependency:
                                 (Function
@@ -1345,6 +1328,7 @@
                     ()
                     []
                     .true.
+                    .false.
                     .false.
                     .false.
                     ()
@@ -1709,16 +1693,14 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    fpm_model_modules_33::fpm_model_t
                                 )
                         })
                     fpm_model_modules_33
                     ()
                     [fpm_dependency_modules_33]
                     .true.
+                    .false.
                     .false.
                     .false.
                     ()
@@ -1728,6 +1710,16 @@
                     (SymbolTable
                         4
                         {
+                            1_fpm_model_t_deps:
+                                (ExternalSymbol
+                                    4
+                                    1_fpm_model_t_deps
+                                    18 deps
+                                    fpm_model_modules_33
+                                    [fpm_model_t]
+                                    deps
+                                    Private
+                                ),
                             build_model:
                                 (Function
                                     (SymbolTable
@@ -1761,16 +1753,6 @@
                                                     fpm_dependency_modules_33
                                                     [dependency_tree_t]
                                                     add_project
-                                                    Public
-                                                ),
-                                            1_fpm_model_t_deps:
-                                                (ExternalSymbol
-                                                    5
-                                                    1_fpm_model_t_deps
-                                                    18 deps
-                                                    fpm_model_modules_33
-                                                    [fpm_model_t]
-                                                    deps
                                                     Public
                                                 ),
                                             error:
@@ -2027,7 +2009,7 @@
                                         5 1_add
                                         [((StructInstanceMember
                                             (Var 5 model)
-                                            5 1_fpm_model_t_deps
+                                            4 1_fpm_model_t_deps
                                             (StructType
                                                 [(Integer 4)
                                                 (Integer 4)
@@ -2069,7 +2051,7 @@
                                         ((Var 5 error))]
                                         (StructInstanceMember
                                             (Var 5 model)
-                                            5 1_fpm_model_t_deps
+                                            4 1_fpm_model_t_deps
                                             (StructType
                                                 [(Integer 4)
                                                 (Integer 4)
@@ -2151,6 +2133,7 @@
                     [fpm_dependency_modules_33
                     fpm_model_modules_33]
                     .true.
+                    .false.
                     .false.
                     .false.
                     ()

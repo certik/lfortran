@@ -116,7 +116,6 @@
                                                     .false.
                                                     .false.
                                                     Public
-                                                    ()
                                                 )
                                         })
                                     t1
@@ -138,16 +137,14 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    abc::t1
                                 )
                         })
                     abc
                     ()
                     []
                     .true.
+                    .false.
                     .false.
                     .false.
                     ()
@@ -178,6 +175,16 @@
                     (SymbolTable
                         4
                         {
+                            1_t2_val:
+                                (ExternalSymbol
+                                    4
+                                    1_t2_val
+                                    5 val
+                                    y
+                                    [t2]
+                                    val
+                                    Private
+                                ),
                             sub:
                                 (Function
                                     (SymbolTable
@@ -191,16 +198,6 @@
                                                     abc
                                                     [t1]
                                                     f
-                                                    Public
-                                                ),
-                                            1_t2_val:
-                                                (ExternalSymbol
-                                                    6
-                                                    1_t2_val
-                                                    5 val
-                                                    y
-                                                    [t2]
-                                                    val
                                                     Public
                                                 ),
                                             self:
@@ -279,7 +276,7 @@
                                             ()
                                             [((StructInstanceMember
                                                 (Var 6 self)
-                                                6 1_t2_val
+                                                4 1_t2_val
                                                 (Allocatable
                                                     (StructType
                                                         []
@@ -294,7 +291,7 @@
                                             ()
                                             (StructInstanceMember
                                                 (Var 6 self)
-                                                6 1_t2_val
+                                                4 1_t2_val
                                                 (Allocatable
                                                     (StructType
                                                         []
@@ -402,16 +399,14 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    y::t2
                                 )
                         })
                     y
                     ()
                     [abc]
                     .true.
+                    .false.
                     .false.
                     .false.
                     ()

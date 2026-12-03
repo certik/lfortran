@@ -15,7 +15,7 @@
                                     array_item_in_bounds_01_m
                                     [t]
                                     u
-                                    Public
+                                    Private
                                 ),
                             a:
                                 (ExternalSymbol
@@ -2089,8 +2089,8 @@
                             UnboundedPointerArray
                             (Array
                                 (Real 4)
-                                [((IntegerConstant 1 (Integer 4) Decimal)
-                                (IntegerConstant 2 (Integer 4) Decimal))]
+                                [(()
+                                ())]
                                 UnboundedPointerArray
                                 Global
                             )
@@ -2930,15 +2930,13 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    array_item_in_bounds_01_m::t
                                 )
                         })
                     array_item_in_bounds_01_m
                     ()
                     []
+                    .false.
                     .false.
                     .false.
                     .false.

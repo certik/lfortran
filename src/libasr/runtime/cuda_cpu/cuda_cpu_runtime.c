@@ -180,6 +180,9 @@ cudaError_t cudaDeviceGetAttribute(int *value, cudaDeviceAttr attr,
         // memory model is the copy model, as on a GPU with memory of its own.
         case cudaDevAttrIntegrated: *value = 0; break;
         case cudaDevAttrPageableMemoryAccess: *value = 1; break;
+        // So that the default stays the copy model, as for unified memory;
+        // LFORTRAN_GPU_MEMORY=managed selects the managed one.
+        case cudaDevAttrConcurrentManagedAccess: *value = 0; break;
         default: return fail(cudaErrorInvalidValue);
     }
     return cudaSuccess;
@@ -253,6 +256,102 @@ cudaError_t cudaFree(void *ptr) {
     stats.frees++;
     return cudaSuccess;
 }
+
+cudaError_t cudaMallocHost(void **ptr, size_t size) {
+    if (!ptr) return fail(cudaErrorInvalidValue);
+    *ptr = malloc(size ? size : 1);
+    return *ptr ? cudaSuccess : fail(cudaErrorMemoryAllocation);
+}
+
+cudaError_t cudaFreeHost(void *ptr) {
+    free(ptr);
+    return cudaSuccess;
+}
+
+cudaError_t cudaEventCreate(cudaEvent_t *event) {
+    if (!event) return fail(cudaErrorInvalidValue);
+    *event = NULL;
+    return cudaSuccess;
+}
+
+cudaError_t cudaEventRecord(cudaEvent_t event, cudaStream_t stream) {
+    (void)event;
+    return stream != 0 ? fail(cudaErrorInvalidResourceHandle) : cudaSuccess;
+}
+
+cudaError_t cudaEventSynchronize(cudaEvent_t event) {
+    (void)event;
+    return cudaSuccess;
+}
+
+cudaError_t cudaMallocManaged(void **ptr, size_t size, unsigned int flags) {
+    if (flags != cudaMemAttachGlobal) return fail(cudaErrorInvalidValue);
+    return cudaMalloc(ptr, size);
+}
+
+// Checks a prefetch of managed memory to `device` (cudaCpuDeviceId for the
+// host), which moves nothing.
+static cudaError_t prefetch(const void *ptr, size_t count, int device,
+    cudaStream_t stream)
+{
+    if (stream != 0) return fail(cudaErrorInvalidResourceHandle);
+    if (device != cudaCpuDeviceId && device != current_device) {
+        return fail(cudaErrorInvalidDevice);
+    }
+    if (count > 0 && !device_range(ptr, count)) {
+        return fail(cudaErrorInvalidValue);
+    }
+    if (device == cudaCpuDeviceId) stats.host_prefetches++;
+    else stats.device_prefetches++;
+    return cudaSuccess;
+}
+
+#if CUDART_VERSION >= 13000
+cudaError_t cudaMemPrefetchAsync(const void *ptr, size_t count,
+    struct cudaMemLocation location, unsigned int flags, cudaStream_t stream)
+{
+    if (flags != 0) return fail(cudaErrorInvalidValue);
+    switch (location.type) {
+        case cudaMemLocationTypeDevice:
+            return prefetch(ptr, count, location.id, stream);
+        case cudaMemLocationTypeHost:
+            return prefetch(ptr, count, cudaCpuDeviceId, stream);
+        default: return fail(cudaErrorInvalidValue);
+    }
+}
+#else
+cudaError_t cudaMemPrefetchAsync(const void *ptr, size_t count, int device,
+    cudaStream_t stream)
+{
+    return prefetch(ptr, count, device, stream);
+}
+#endif
+
+#if CUDART_VERSION >= 13000
+cudaError_t cudaMemAdvise(const void *ptr, size_t count,
+    enum cudaMemoryAdvise advice, struct cudaMemLocation location)
+{
+    (void)count; (void)location;
+    if (ptr == NULL || advice < cudaMemAdviseSetReadMostly
+            || advice > cudaMemAdviseUnsetAccessedBy) {
+        return fail(cudaErrorInvalidValue);
+    }
+    stats.memory_advice++;
+    return cudaSuccess;
+}
+#else
+cudaError_t cudaMemAdvise(const void *ptr, size_t count,
+    enum cudaMemoryAdvise advice, int device)
+{
+    (void)count; (void)device;
+    if (ptr == NULL || advice < cudaMemAdviseSetReadMostly
+            || advice > cudaMemAdviseUnsetAccessedBy) {
+        return fail(cudaErrorInvalidValue);
+    }
+    stats.memory_advice++;
+    return cudaSuccess;
+}
+#endif
 
 // Checks the two ranges of a copy against its direction, and copies.
 static cudaError_t copy(void *dst, const void *src, size_t count,

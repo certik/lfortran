@@ -41,7 +41,8 @@
               []
               nil
               nil
-              [] false [] nil nil
+              []
+              nil false [] nil nil
             )
             "base_meth" (Function
               (SymbolTable
@@ -144,7 +145,8 @@
               []
               nil
               (SymbolRef 1 "base")
-              [] false [] nil nil
+              []
+              nil false [] nil nil
             )
             "derived_meth" (Function
               (SymbolTable
@@ -261,6 +263,7 @@
         "m"
         nil
         []
+        false
         false
         false
         false

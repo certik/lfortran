@@ -15,7 +15,7 @@
                                     derived_types_41_mod
                                     [mytype]
                                     a
-                                    Public
+                                    Private
                                 ),
                             1_mytype_b:
                                 (ExternalSymbol
@@ -25,7 +25,7 @@
                                     derived_types_41_mod
                                     [mytype]
                                     b
-                                    Public
+                                    Private
                                 ),
                             1_mytype_c:
                                 (ExternalSymbol
@@ -35,7 +35,7 @@
                                     derived_types_41_mod
                                     [mytype]
                                     c
-                                    Public
+                                    Private
                                 ),
                             mytype:
                                 (ExternalSymbol
@@ -337,10 +337,7 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    derived_types_41_mod::mytype
                                 ),
                             mytype_instance:
                                 (Variable
@@ -485,6 +482,7 @@
                     derived_types_41_mod
                     ()
                     []
+                    .false.
                     .false.
                     .false.
                     .false.

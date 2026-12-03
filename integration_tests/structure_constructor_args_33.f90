@@ -1,53 +1,59 @@
-! A type name in an array constructor that is the value of an array component
-! refers to the generic interface that overloads the type's structure
-! constructor whenever the interface accepts the arguments (F2018 7.5.10,
-! NOTE 1), so the private components are set by the specific procedure.
-module structure_constructor_args_33_m
-    implicit none
-    private
-    public :: item_t, holder_t, get
-
-    type :: item_t
-        private
-        integer :: a
-    end type
-
-    interface item_t
-        procedure :: make_item
-    end interface
-
-    type :: holder_t
-        type(item_t) :: items(2)
-    end type
-
-contains
-
-    function make_item(a) result(r)
-        integer, intent(in) :: a
-        type(item_t) :: r
-        r%a = 2*a
-    end function
-
-    integer function get(x)
-        type(item_t), intent(in) :: x
-        get = x%a
-    end function
-
-end module
-
+! A structure constructor that gives an allocatable component a value is not
+! a constant (#13383), also when it is an element of an array constructor for
+! an array component, directly, through an inherited component, or nested.
 program structure_constructor_args_33
-    use structure_constructor_args_33_m
-    implicit none
-    type(holder_t) :: h
+implicit none
+type :: inner
+    integer, allocatable :: a
+end type
+type :: outer
+    type(inner) :: b(1)
+end type
+type :: base
+    integer, allocatable :: p(:)
+end type
+type, extends(base) :: child
+    integer :: n = 3
+end type
+type :: holder
+    type(child) :: c(2)
+end type
+type :: wrap
+    type(inner) :: w
+end type
+type :: top
+    type(wrap) :: d(2)
+end type
+type :: plain
+    integer, allocatable :: a
+    integer :: n = 0
+end type
+type :: plain_holder
+    type(plain) :: e(2)
+end type
+type(outer) :: x
+type(holder) :: h
+type(top) :: t
+type(plain_holder) :: ph
 
-    h = holder_t(items=[item_t(4), item_t(a=5)])
-    if (get(h%items(1)) /= 8 .or. get(h%items(2)) /= 10) error stop 1
+x = outer([inner(5)])
+if (.not. allocated(x%b(1)%a)) error stop
+if (x%b(1)%a /= 5) error stop
 
-    h = holder_t([item_t(1), item_t(2)])
-    if (get(h%items(1)) /= 2 .or. get(h%items(2)) /= 4) error stop 2
+h = holder([child([1, 2], 7), child([3], 8)])
+if (size(h%c(1)%p) /= 2) error stop
+if (any(h%c(1)%p /= [1, 2])) error stop
+if (size(h%c(2)%p) /= 1) error stop
+if (h%c(2)%p(1) /= 3) error stop
+if (h%c(1)%n /= 7 .or. h%c(2)%n /= 8) error stop
 
-    h = holder_t([item_t :: item_t(3), item_t(a=4)])
-    if (get(h%items(1)) /= 6 .or. get(h%items(2)) /= 8) error stop 3
+t = top([wrap(inner(5)), wrap(inner(6))])
+if (t%d(1)%w%a /= 5) error stop
+if (t%d(2)%w%a /= 6) error stop
 
-    print *, get(h%items(1)), get(h%items(2))
+! An omitted allocatable component keeps the constructor constant.
+ph = plain_holder([plain(n=7), plain(n=8)])
+if (allocated(ph%e(1)%a) .or. allocated(ph%e(2)%a)) error stop
+if (ph%e(1)%n /= 7 .or. ph%e(2)%n /= 8) error stop
+print *, "ok"
 end program

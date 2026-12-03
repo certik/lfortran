@@ -7,35 +7,35 @@
                     (SymbolTable
                         2
                         {
-                            1_base_t_x:
+                            1_structure_constructor_parent_01_base_t_x:
                                 (ExternalSymbol
                                     2
-                                    1_base_t_x
+                                    1_structure_constructor_parent_01_base_t_x
                                     3 x
                                     base_t
                                     []
                                     x
-                                    Public
+                                    Private
                                 ),
-                            1_e2_t_w:
+                            1_structure_constructor_parent_01_e2_t_w:
                                 (ExternalSymbol
                                     2
-                                    1_e2_t_w
+                                    1_structure_constructor_parent_01_e2_t_w
                                     5 w
                                     e2_t
                                     []
                                     w
-                                    Public
+                                    Private
                                 ),
-                            1_e_t_z:
+                            1_structure_constructor_parent_01_e_t_z:
                                 (ExternalSymbol
                                     2
-                                    1_e_t_z
+                                    1_structure_constructor_parent_01_e_t_z
                                     4 z
                                     e_t
                                     []
                                     z
-                                    Public
+                                    Private
                                 ),
                             base_t:
                                 (Struct
@@ -88,10 +88,7 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    structure_constructor_parent_01::base_t
                                 ),
                             e:
                                 (Variable
@@ -206,10 +203,7 @@
                                     ()
                                     2 e_t
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    structure_constructor_parent_01::e2_t
                                 ),
                             e_t:
                                 (Struct
@@ -262,10 +256,7 @@
                                     ()
                                     2 base_t
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    structure_constructor_parent_01::e_t
                                 )
                         })
                     structure_constructor_parent_01
@@ -295,13 +286,13 @@
                             ()
                             [(StructInstanceMember
                                 (Var 2 e)
-                                2 1_base_t_x
+                                2 1_structure_constructor_parent_01_base_t_x
                                 (Integer 4)
                                 ()
                             )
                             (StructInstanceMember
                                 (Var 2 e)
-                                2 1_e_t_z
+                                2 1_structure_constructor_parent_01_e_t_z
                                 (Integer 4)
                                 ()
                             )]
@@ -340,19 +331,19 @@
                             ()
                             [(StructInstanceMember
                                 (Var 2 e2)
-                                2 1_base_t_x
+                                2 1_structure_constructor_parent_01_base_t_x
                                 (Integer 4)
                                 ()
                             )
                             (StructInstanceMember
                                 (Var 2 e2)
-                                2 1_e_t_z
+                                2 1_structure_constructor_parent_01_e_t_z
                                 (Integer 4)
                                 ()
                             )
                             (StructInstanceMember
                                 (Var 2 e2)
-                                2 1_e2_t_w
+                                2 1_structure_constructor_parent_01_e2_t_w
                                 (Integer 4)
                                 ()
                             )]

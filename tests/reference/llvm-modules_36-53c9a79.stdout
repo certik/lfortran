@@ -3,21 +3,50 @@ source_filename = "LFortran"
 target datalayout = "..."
 
 %string_descriptor = type { i8*, i64 }
+%modules_36_fpm_main_01.fpm_build_settings.3_class = type <{ i32 (...)**, %modules_36_fpm_main_01.fpm_build_settings.3* }>
+%modules_36_fpm_main_01.fpm_build_settings.3 = type { i32 }
 %modules_36_fpm_main_01.fpm_run_settings.4_class = type <{ i32 (...)**, %modules_36_fpm_main_01.fpm_run_settings.4* }>
 %modules_36_fpm_main_01.fpm_run_settings.4 = type { %modules_36_fpm_main_01.fpm_build_settings.3, %string_descriptor, %string_descriptor, %string_descriptor, i32 }
-%modules_36_fpm_main_01.fpm_build_settings.3 = type { i32 }
-%modules_36_fpm_main_01.fpm_build_settings.3_class = type <{ i32 (...)**, %modules_36_fpm_main_01.fpm_build_settings.3* }>
 
 @string_const_data = private constant [0 x i8] zeroinitializer
 @string_const = private global %string_descriptor { i8* getelementptr inbounds ([0 x i8], [0 x i8]* @string_const_data, i32 0, i32 0), i64 0 }
 @_Name_fpm_build_settings = private unnamed_addr constant [19 x i8] c"fpm_build_settings\00", align 1
-@_Type_Info_22_modules_36_fpm_main_0118_fpm_build_settings = linkonce_odr constant { i8*, i8*, i8*, i8* } { i8* getelementptr inbounds ([19 x i8], [19 x i8]* @_Name_fpm_build_settings, i32 0, i32 0), i8* inttoptr (i64 4 to i8*), i8* null, i8* null }, align 8
-@_Value_Lifecycle_22_modules_36_fpm_main_0118_fpm_build_settings = linkonce_odr constant [2 x i8*] [i8* bitcast (void (i8*, i8*, i1, i1, i1)* @_value_copy_22_modules_36_fpm_main_0118_fpm_build_settings to i8*), i8* bitcast (void (i8*)* @release_StructType__fpm_build_settings_3_of_modules_36_fpm_main_01_for_UPoly to i8*)]
-@_VTable_22_modules_36_fpm_main_0118_fpm_build_settings = linkonce_odr unnamed_addr constant { [7 x i8*] } { [7 x i8*] [i8* bitcast ([2 x i8*]* @_Value_Lifecycle_22_modules_36_fpm_main_0118_fpm_build_settings to i8*), i8* bitcast ({ i8*, i8*, i8*, i8* }* @_Type_Info_22_modules_36_fpm_main_0118_fpm_build_settings to i8*), i8* bitcast (void (i8*, i8*, i1)* @_copy_22_modules_36_fpm_main_0118_fpm_build_settings to i8*), i8* bitcast (void (i8**)* @_allocate_struct_22_modules_36_fpm_main_0118_fpm_build_settings to i8*), i8* bitcast (void (i8*)* @finalize_StructType__fpm_build_settings_3_of_modules_36_fpm_main_01_for_UPoly to i8*), i8* bitcast (void (i8*)* @release_StructType__fpm_build_settings_3_of_modules_36_fpm_main_01_for_UPoly to i8*), i8* bitcast (void (%modules_36_fpm_main_01.fpm_build_settings.3*)* @__libasr_intent_out_reset_fpm_build_settings to i8*)] }, align 8
+@_Type_Info_modules_36_fpm_main_01.fpm_build_settings = linkonce_odr unnamed_addr constant { i8*, i8*, i8*, i8* } { i8* getelementptr inbounds ([19 x i8], [19 x i8]* @_Name_fpm_build_settings, i32 0, i32 0), i8* inttoptr (i64 4 to i8*), i8* null, i8* null }, align 8
+@_VTable_modules_36_fpm_main_01.fpm_build_settings = linkonce_odr unnamed_addr constant { [7 x i8*] } { [7 x i8*] [i8* null, i8* bitcast ({ i8*, i8*, i8*, i8* }* @_Type_Info_modules_36_fpm_main_01.fpm_build_settings to i8*), i8* bitcast (void (i8*, i8*, i1)* @_copy_modules_36_fpm_main_01_fpm_build_settings to i8*), i8* bitcast (void (i8**)* @_allocate_struct_modules_36_fpm_main_01_fpm_build_settings to i8*), i8* bitcast (void (i8*)* @finalize_StructType__fpm_build_settings_3_of_modules_36_fpm_main_01_for_UPoly to i8*), i8* bitcast (void (i8*)* @finalize_StructType__fpm_build_settings_3_of_modules_36_fpm_main_01_no_final_for_UPoly to i8*), i8* bitcast (void (%modules_36_fpm_main_01.fpm_build_settings.3_class*)* @__libasr_intent_out_reset_fpm_build_settings to i8*)] }, align 8
 @_Name_fpm_run_settings = private unnamed_addr constant [17 x i8] c"fpm_run_settings\00", align 1
-@_Type_Info_22_modules_36_fpm_main_0116_fpm_run_settings = linkonce_odr constant { i8*, i8*, i8*, i8* } { i8* getelementptr inbounds ([17 x i8], [17 x i8]* @_Name_fpm_run_settings, i32 0, i32 0), i8* inttoptr (i64 64 to i8*), i8* bitcast ({ i8*, i8*, i8*, i8* }* @_Type_Info_22_modules_36_fpm_main_0118_fpm_build_settings to i8*), i8* null }, align 8
-@_Value_Lifecycle_22_modules_36_fpm_main_0116_fpm_run_settings = linkonce_odr constant [2 x i8*] [i8* bitcast (void (i8*, i8*, i1, i1, i1)* @_value_copy_22_modules_36_fpm_main_0116_fpm_run_settings to i8*), i8* bitcast (void (i8*)* @release_StructType__fpm_run_settings_4_of_modules_36_fpm_main_01_for_UPoly to i8*)]
-@_VTable_22_modules_36_fpm_main_0116_fpm_run_settings = linkonce_odr unnamed_addr constant { [7 x i8*] } { [7 x i8*] [i8* bitcast ([2 x i8*]* @_Value_Lifecycle_22_modules_36_fpm_main_0116_fpm_run_settings to i8*), i8* bitcast ({ i8*, i8*, i8*, i8* }* @_Type_Info_22_modules_36_fpm_main_0116_fpm_run_settings to i8*), i8* bitcast (void (i8*, i8*, i1)* @_copy_22_modules_36_fpm_main_0116_fpm_run_settings to i8*), i8* bitcast (void (i8**)* @_allocate_struct_22_modules_36_fpm_main_0116_fpm_run_settings to i8*), i8* bitcast (void (i8*)* @finalize_StructType__fpm_run_settings_4_of_modules_36_fpm_main_01_for_UPoly to i8*), i8* bitcast (void (i8*)* @release_StructType__fpm_run_settings_4_of_modules_36_fpm_main_01_for_UPoly to i8*), i8* bitcast (void (%modules_36_fpm_main_01.fpm_run_settings.4*)* @__libasr_intent_out_reset_fpm_run_settings to i8*)] }, align 8
+@_Type_Info_modules_36_fpm_main_01.fpm_run_settings = linkonce_odr unnamed_addr constant { i8*, i8*, i8*, i8* } { i8* getelementptr inbounds ([17 x i8], [17 x i8]* @_Name_fpm_run_settings, i32 0, i32 0), i8* inttoptr (i64 64 to i8*), i8* bitcast ({ i8*, i8*, i8*, i8* }* @_Type_Info_modules_36_fpm_main_01.fpm_build_settings to i8*), i8* null }, align 8
+@_VTable_modules_36_fpm_main_01.fpm_run_settings = linkonce_odr unnamed_addr constant { [7 x i8*] } { [7 x i8*] [i8* null, i8* bitcast ({ i8*, i8*, i8*, i8* }* @_Type_Info_modules_36_fpm_main_01.fpm_run_settings to i8*), i8* bitcast (void (i8*, i8*, i1)* @_copy_modules_36_fpm_main_01_fpm_run_settings to i8*), i8* bitcast (void (i8**)* @_allocate_struct_modules_36_fpm_main_01_fpm_run_settings to i8*), i8* bitcast (void (i8*)* @finalize_StructType__fpm_run_settings_4_of_modules_36_fpm_main_01_for_UPoly to i8*), i8* bitcast (void (i8*)* @finalize_StructType__fpm_run_settings_4_of_modules_36_fpm_main_01_no_final_for_UPoly to i8*), i8* bitcast (void (%modules_36_fpm_main_01.fpm_run_settings.4_class*)* @__libasr_intent_out_reset_fpm_run_settings to i8*)] }, align 8
+
+define internal void @__libasr_intent_out_reset_fpm_build_settings(%modules_36_fpm_main_01.fpm_build_settings.3_class* %self) {
+.entry:
+  %0 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3_class, %modules_36_fpm_main_01.fpm_build_settings.3_class* %self, i32 0, i32 1
+  %1 = load %modules_36_fpm_main_01.fpm_build_settings.3*, %modules_36_fpm_main_01.fpm_build_settings.3** %0, align 1
+  %2 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %1, i32 0, i32 0
+  store i32 0, i32* %2, align 1
+  br label %return
+
+return:                                           ; preds = %.entry
+  br label %FINALIZE_SYMTABLE___libasr_intent_out_reset_fpm_build_settings
+
+FINALIZE_SYMTABLE___libasr_intent_out_reset_fpm_build_settings: ; preds = %return
+  ret void
+}
+
+define internal void @__libasr_intent_out_reset_fpm_run_settings(%modules_36_fpm_main_01.fpm_run_settings.4_class* %self) {
+.entry:
+  %0 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4_class, %modules_36_fpm_main_01.fpm_run_settings.4_class* %self, i32 0, i32 1
+  %1 = load %modules_36_fpm_main_01.fpm_run_settings.4*, %modules_36_fpm_main_01.fpm_run_settings.4** %0, align 1
+  %2 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %1, i32 0, i32 0
+  %3 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %2, i32 0, i32 0
+  store i32 0, i32* %3, align 1
+  br label %return
+
+return:                                           ; preds = %.entry
+  br label %FINALIZE_SYMTABLE___libasr_intent_out_reset_fpm_run_settings
+
+FINALIZE_SYMTABLE___libasr_intent_out_reset_fpm_run_settings: ; preds = %return
+  ret void
+}
 
 define void @__module_modules_36_fpm_main_01_cmd_run(%modules_36_fpm_main_01.fpm_run_settings.4_class* %settings, i32* %test) {
 .entry:
@@ -160,7 +189,7 @@ define i32 @main(i32 %0, i8** %1) {
   %20 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %19, i32 0, i32 0
   store i32 0, i32* %20, align 4
   %21 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4_class, %modules_36_fpm_main_01.fpm_run_settings.4_class* %2, i32 0, i32 0
-  store i32 (...)** bitcast (i8** getelementptr inbounds ({ [7 x i8*] }, { [7 x i8*] }* @_VTable_22_modules_36_fpm_main_0116_fpm_run_settings, i32 0, i32 0, i32 2) to i32 (...)**), i32 (...)*** %21, align 8
+  store i32 (...)** bitcast (i8** getelementptr inbounds ({ [7 x i8*] }, { [7 x i8*] }* @_VTable_modules_36_fpm_main_01.fpm_run_settings, i32 0, i32 0, i32 2) to i32 (...)**), i32 (...)*** %21, align 8
   %22 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4_class, %modules_36_fpm_main_01.fpm_run_settings.4_class* %2, i32 0, i32 1
   store %modules_36_fpm_main_01.fpm_run_settings.4* %settings, %modules_36_fpm_main_01.fpm_run_settings.4** %22, align 8
   store i32 1, i32* %call_arg_value, align 4
@@ -174,7 +203,7 @@ FINALIZE_SYMTABLE_modules_36:                     ; preds = %return
   br label %Finalize_Variable_settings
 
 Finalize_Variable_settings:                       ; preds = %FINALIZE_SYMTABLE_modules_36
-  call void @release_StructType__fpm_run_settings_4_of_modules_36_fpm_main_01(%modules_36_fpm_main_01.fpm_run_settings.4* %settings)
+  call void @finalize_StructType__fpm_run_settings_4_of_modules_36_fpm_main_01_no_final(%modules_36_fpm_main_01.fpm_run_settings.4* %settings)
   call void @_lfortran_internal_alloc_finalize()
   ret i32 0
 }
@@ -185,66 +214,7 @@ declare i8* @_lfortran_malloc_alloc(i8*, i64)
 
 declare i8* @_lfortran_get_default_allocator()
 
-define internal void @_value_copy_22_modules_36_fpm_main_0118_fpm_build_settings(i8* %0, i8* %1, i1 %2, i1 %3, i1 %4) #0 {
-entry:
-  %5 = bitcast i8* %0 to %modules_36_fpm_main_01.fpm_build_settings.3*
-  %6 = bitcast i8* %1 to %modules_36_fpm_main_01.fpm_build_settings.3*
-  br i1 %2, label %then, label %else
-
-then:                                             ; preds = %entry
-  %7 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %6, i32 0, i32 0
-  store i32 0, i32* %7, align 1
-  br label %ifcont
-
-else:                                             ; preds = %entry
-  br label %ifcont
-
-ifcont:                                           ; preds = %else, %then
-  br i1 %3, label %then1, label %else5
-
-then1:                                            ; preds = %ifcont
-  %8 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %5, i32 0, i32 0
-  %9 = load i32, i32* %8, align 1
-  %10 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %6, i32 0, i32 0
-  br i1 true, label %then2, label %else3
-
-then2:                                            ; preds = %then1
-  store i32 %9, i32* %10, align 1
-  br label %ifcont4
-
-else3:                                            ; preds = %then1
-  br label %ifcont4
-
-ifcont4:                                          ; preds = %else3, %then2
-  br label %ifcont9
-
-else5:                                            ; preds = %ifcont
-  %11 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %5, i32 0, i32 0
-  %12 = load i32, i32* %11, align 1
-  %13 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %6, i32 0, i32 0
-  br i1 true, label %then6, label %else7
-
-then6:                                            ; preds = %else5
-  store i32 %12, i32* %13, align 1
-  br label %ifcont8
-
-else7:                                            ; preds = %else5
-  br label %ifcont8
-
-ifcont8:                                          ; preds = %else7, %then6
-  br label %ifcont9
-
-ifcont9:                                          ; preds = %ifcont8, %ifcont4
-  ret void
-}
-
-define internal void @release_StructType__fpm_build_settings_3_of_modules_36_fpm_main_01_for_UPoly(i8* %0) {
-entry:
-  %1 = bitcast i8* %0 to %modules_36_fpm_main_01.fpm_build_settings.3*
-  ret void
-}
-
-define internal void @_copy_22_modules_36_fpm_main_0118_fpm_build_settings(i8* %0, i8* %1, i1 %2) {
+define internal void @_copy_modules_36_fpm_main_01_fpm_build_settings(i8* %0, i8* %1, i1 %2) {
 entry:
   %3 = bitcast i8* %0 to %modules_36_fpm_main_01.fpm_build_settings.3*
   %4 = bitcast i8* %1 to %modules_36_fpm_main_01.fpm_build_settings.3*
@@ -264,30 +234,24 @@ ifcont:                                           ; preds = %else, %then
   ret void
 }
 
-define internal void @_allocate_struct_22_modules_36_fpm_main_0118_fpm_build_settings(i8** %0) #0 {
+define internal void @_allocate_struct_modules_36_fpm_main_01_fpm_build_settings(i8** %0) {
 entry:
-  %checked_allocator1 = alloca { i8*, i8*, i8*, i8* }, align 8
-  %checked_allocator = alloca { i8*, i8*, i8*, i8* }, align 8
   %1 = call i8* @_lfortran_get_default_allocator()
-  %2 = bitcast { i8*, i8*, i8*, i8* }* %checked_allocator to i8*
-  call void @_lcompilers_init_checked_allocator(i8* %2, i8* %1)
-  %3 = call i8* @_lfortran_malloc_alloc(i8* %2, i64 16)
-  call void @llvm.memset.p0i8.i32(i8* %3, i8 0, i32 16, i1 false)
-  store i8* %3, i8** %0, align 8
-  %4 = load i8*, i8** %0, align 1
-  %5 = bitcast i8* %4 to %modules_36_fpm_main_01.fpm_build_settings.3_class*
-  %6 = bitcast %modules_36_fpm_main_01.fpm_build_settings.3_class* %5 to i32 (...)***
-  store i32 (...)** bitcast (i8** getelementptr inbounds ({ [7 x i8*] }, { [7 x i8*] }* @_VTable_22_modules_36_fpm_main_0118_fpm_build_settings, i32 0, i32 0, i32 2) to i32 (...)**), i32 (...)*** %6, align 8
-  %7 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3_class, %modules_36_fpm_main_01.fpm_build_settings.3_class* %5, i32 0, i32 1
-  %8 = call i8* @_lfortran_get_default_allocator()
-  %9 = bitcast { i8*, i8*, i8*, i8* }* %checked_allocator1 to i8*
-  call void @_lcompilers_init_checked_allocator(i8* %9, i8* %8)
-  %10 = call i8* @_lfortran_malloc_alloc(i8* %9, i64 4)
-  call void @llvm.memset.p0i8.i32(i8* %10, i8 0, i32 4, i1 false)
-  %11 = bitcast i8* %10 to %modules_36_fpm_main_01.fpm_build_settings.3*
-  store %modules_36_fpm_main_01.fpm_build_settings.3* %11, %modules_36_fpm_main_01.fpm_build_settings.3** %7, align 8
-  %12 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %11, i32 0, i32 0
-  store i32 0, i32* %12, align 1
+  %2 = call i8* @_lfortran_malloc_alloc(i8* %1, i64 16)
+  call void @llvm.memset.p0i8.i32(i8* %2, i8 0, i32 16, i1 false)
+  store i8* %2, i8** %0, align 8
+  %3 = load i8*, i8** %0, align 1
+  %4 = bitcast i8* %3 to %modules_36_fpm_main_01.fpm_build_settings.3_class*
+  %5 = bitcast %modules_36_fpm_main_01.fpm_build_settings.3_class* %4 to i32 (...)***
+  store i32 (...)** bitcast (i8** getelementptr inbounds ({ [7 x i8*] }, { [7 x i8*] }* @_VTable_modules_36_fpm_main_01.fpm_build_settings, i32 0, i32 0, i32 2) to i32 (...)**), i32 (...)*** %5, align 8
+  %6 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3_class, %modules_36_fpm_main_01.fpm_build_settings.3_class* %4, i32 0, i32 1
+  %7 = call i8* @_lfortran_get_default_allocator()
+  %8 = call i8* @_lfortran_malloc_alloc(i8* %7, i64 4)
+  call void @llvm.memset.p0i8.i32(i8* %8, i8 0, i32 4, i1 false)
+  %9 = bitcast i8* %8 to %modules_36_fpm_main_01.fpm_build_settings.3*
+  store %modules_36_fpm_main_01.fpm_build_settings.3* %9, %modules_36_fpm_main_01.fpm_build_settings.3** %6, align 8
+  %10 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %9, i32 0, i32 0
+  store i32 0, i32* %10, align 1
   ret void
 }
 
@@ -297,332 +261,16 @@ entry:
   ret void
 }
 
-define internal void @__libasr_intent_out_reset_fpm_build_settings(%modules_36_fpm_main_01.fpm_build_settings.3* %object) {
-.entry:
-  %0 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %object, i32 0, i32 0
-  store i32 0, i32* %0, align 1
-  br label %return
-
-return:                                           ; preds = %.entry
-  br label %FINALIZE_SYMTABLE___libasr_intent_out_reset_fpm_build_settings
-
-FINALIZE_SYMTABLE___libasr_intent_out_reset_fpm_build_settings: ; preds = %return
+define internal void @finalize_StructType__fpm_build_settings_3_of_modules_36_fpm_main_01_no_final_for_UPoly(i8* %0) {
+entry:
+  %1 = bitcast i8* %0 to %modules_36_fpm_main_01.fpm_build_settings.3*
   ret void
 }
-
-declare void @_lcompilers_init_checked_allocator(i8*, i8*)
 
 ; Function Attrs: argmemonly nounwind willreturn writeonly
-declare void @llvm.memset.p0i8.i32(i8* nocapture writeonly, i8, i32, i1 immarg) #1
+declare void @llvm.memset.p0i8.i32(i8* nocapture writeonly, i8, i32, i1 immarg) #0
 
-define internal void @_value_copy_22_modules_36_fpm_main_0116_fpm_run_settings(i8* %0, i8* %1, i1 %2, i1 %3, i1 %4) #0 {
-entry:
-  %checked_allocator27 = alloca { i8*, i8*, i8*, i8* }, align 8
-  %checked_allocator12 = alloca { i8*, i8*, i8*, i8* }, align 8
-  %5 = call i8* @_lfortran_get_default_allocator()
-  %6 = bitcast { i8*, i8*, i8*, i8* }* %checked_allocator12 to i8*
-  call void @_lcompilers_init_checked_allocator(i8* %6, i8* %5)
-  %checked_allocator6 = alloca { i8*, i8*, i8*, i8* }, align 8
-  %checked_allocator2 = alloca { i8*, i8*, i8*, i8* }, align 8
-  %checked_allocator1 = alloca { i8*, i8*, i8*, i8* }, align 8
-  %checked_allocator = alloca { i8*, i8*, i8*, i8* }, align 8
-  %7 = bitcast i8* %0 to %modules_36_fpm_main_01.fpm_run_settings.4*
-  %8 = bitcast i8* %1 to %modules_36_fpm_main_01.fpm_run_settings.4*
-  br i1 %2, label %then, label %else
-
-then:                                             ; preds = %entry
-  %9 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 2
-  store %string_descriptor zeroinitializer, %string_descriptor* %9, align 8
-  %10 = getelementptr %string_descriptor, %string_descriptor* %9, i32 0, i32 1
-  store i64 4, i64* %10, align 8
-  %11 = getelementptr %string_descriptor, %string_descriptor* %9, i32 0, i32 0
-  %12 = call i8* @_lfortran_get_default_allocator()
-  %13 = bitcast { i8*, i8*, i8*, i8* }* %checked_allocator to i8*
-  call void @_lcompilers_init_checked_allocator(i8* %13, i8* %12)
-  %14 = call i8* @_lfortran_malloc_alloc(i8* %13, i64 4)
-  store i8* %14, i8** %11, align 8
-  %15 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 4
-  %16 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 1
-  store %string_descriptor zeroinitializer, %string_descriptor* %16, align 8
-  %17 = getelementptr %string_descriptor, %string_descriptor* %16, i32 0, i32 1
-  store i64 5, i64* %17, align 8
-  %18 = call i8* @_lfortran_get_default_allocator()
-  %19 = bitcast { i8*, i8*, i8*, i8* }* %checked_allocator1 to i8*
-  call void @_lcompilers_init_checked_allocator(i8* %19, i8* %18)
-  %20 = call i8* @_lfortran_malloc_alloc(i8* %19, i64 10)
-  %21 = getelementptr %string_descriptor, %string_descriptor* %16, i32 0, i32 0
-  store i8* %20, i8** %21, align 8
-  %22 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 3
-  store %string_descriptor zeroinitializer, %string_descriptor* %22, align 8
-  %23 = getelementptr %string_descriptor, %string_descriptor* %22, i32 0, i32 1
-  store i64 6, i64* %23, align 8
-  %24 = getelementptr %string_descriptor, %string_descriptor* %22, i32 0, i32 0
-  %25 = call i8* @_lfortran_get_default_allocator()
-  %26 = bitcast { i8*, i8*, i8*, i8* }* %checked_allocator2 to i8*
-  call void @_lcompilers_init_checked_allocator(i8* %26, i8* %25)
-  %27 = call i8* @_lfortran_malloc_alloc(i8* %26, i64 6)
-  store i8* %27, i8** %24, align 8
-  %28 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 0
-  %29 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %28, i32 0, i32 0
-  store i32 0, i32* %29, align 1
-  br label %ifcont
-
-else:                                             ; preds = %entry
-  br label %ifcont
-
-ifcont:                                           ; preds = %else, %then
-  br i1 %3, label %then3, label %else24
-
-then3:                                            ; preds = %ifcont
-  %30 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %7, i32 0, i32 1
-  %31 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 1
-  br i1 true, label %then4, label %else9
-
-then4:                                            ; preds = %then3
-  %32 = getelementptr %string_descriptor, %string_descriptor* %30, i32 0, i32 0
-  %33 = load i8*, i8** %32, align 8
-  %34 = getelementptr %string_descriptor, %string_descriptor* %31, i32 0, i32 0
-  %35 = load i8*, i8** %34, align 1
-  %36 = icmp eq i8* %35, null
-  br i1 %36, label %then5, label %else7
-
-then5:                                            ; preds = %then4
-  %37 = call i8* @_lfortran_get_default_allocator()
-  %38 = bitcast { i8*, i8*, i8*, i8* }* %checked_allocator6 to i8*
-  call void @_lcompilers_init_checked_allocator(i8* %38, i8* %37)
-  %39 = call i8* @_lfortran_malloc_alloc(i8* %38, i64 10)
-  store i8* %39, i8** %34, align 8
-  br label %ifcont8
-
-else7:                                            ; preds = %then4
-  br label %ifcont8
-
-ifcont8:                                          ; preds = %else7, %then5
-  %40 = load i8*, i8** %34, align 1
-  call void @llvm.memmove.p0i8.p0i8.i64(i8* %40, i8* %33, i64 10, i1 false)
-  %41 = getelementptr %string_descriptor, %string_descriptor* %31, i32 0, i32 1
-  store i64 5, i64* %41, align 8
-  br label %ifcont10
-
-else9:                                            ; preds = %then3
-  br label %ifcont10
-
-ifcont10:                                         ; preds = %else9, %ifcont8
-  %42 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %7, i32 0, i32 2
-  %43 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 2
-  br i1 true, label %then11, label %else13
-
-then11:                                           ; preds = %ifcont10
-  %44 = getelementptr %string_descriptor, %string_descriptor* %43, i32 0, i32 0
-  %45 = getelementptr %string_descriptor, %string_descriptor* %43, i32 0, i32 1
-  %46 = getelementptr %string_descriptor, %string_descriptor* %42, i32 0, i32 0
-  %47 = load i8*, i8** %46, align 8
-  store i64 4, i64* %45, align 8
-  call void @_lfortran_strcpy_alloc(i8* %6, i8** %44, i64* %45, i8 1, i8 0, i8* %47, i64 4, i32 1)
-  br label %ifcont14
-
-else13:                                           ; preds = %ifcont10
-  br label %ifcont14
-
-ifcont14:                                         ; preds = %else13, %then11
-  %48 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %7, i32 0, i32 3
-  %49 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 3
-  br i1 true, label %then15, label %else16
-
-then15:                                           ; preds = %ifcont14
-  %50 = getelementptr %string_descriptor, %string_descriptor* %49, i32 0, i32 0
-  %51 = getelementptr %string_descriptor, %string_descriptor* %49, i32 0, i32 1
-  %52 = getelementptr %string_descriptor, %string_descriptor* %48, i32 0, i32 0
-  %53 = load i8*, i8** %52, align 8
-  store i64 6, i64* %51, align 8
-  call void @_lfortran_strcpy_alloc(i8* %6, i8** %50, i64* %51, i8 1, i8 0, i8* %53, i64 6, i32 1)
-  br label %ifcont17
-
-else16:                                           ; preds = %ifcont14
-  br label %ifcont17
-
-ifcont17:                                         ; preds = %else16, %then15
-  %54 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %7, i32 0, i32 4
-  %55 = load i32, i32* %54, align 1
-  %56 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 4
-  br i1 true, label %then18, label %else19
-
-then18:                                           ; preds = %ifcont17
-  store i32 %55, i32* %56, align 1
-  br label %ifcont20
-
-else19:                                           ; preds = %ifcont17
-  br label %ifcont20
-
-ifcont20:                                         ; preds = %else19, %then18
-  %57 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %7, i32 0, i32 0
-  %58 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 0
-  %59 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %57, i32 0, i32 0
-  %60 = load i32, i32* %59, align 1
-  %61 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %58, i32 0, i32 0
-  br i1 true, label %then21, label %else22
-
-then21:                                           ; preds = %ifcont20
-  store i32 %60, i32* %61, align 1
-  br label %ifcont23
-
-else22:                                           ; preds = %ifcont20
-  br label %ifcont23
-
-ifcont23:                                         ; preds = %else22, %then21
-  br label %ifcont44
-
-else24:                                           ; preds = %ifcont
-  %62 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %7, i32 0, i32 1
-  %63 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 1
-  br i1 true, label %then25, label %else30
-
-then25:                                           ; preds = %else24
-  %64 = getelementptr %string_descriptor, %string_descriptor* %62, i32 0, i32 0
-  %65 = load i8*, i8** %64, align 8
-  %66 = getelementptr %string_descriptor, %string_descriptor* %63, i32 0, i32 0
-  %67 = load i8*, i8** %66, align 1
-  %68 = icmp eq i8* %67, null
-  br i1 %68, label %then26, label %else28
-
-then26:                                           ; preds = %then25
-  %69 = call i8* @_lfortran_get_default_allocator()
-  %70 = bitcast { i8*, i8*, i8*, i8* }* %checked_allocator27 to i8*
-  call void @_lcompilers_init_checked_allocator(i8* %70, i8* %69)
-  %71 = call i8* @_lfortran_malloc_alloc(i8* %70, i64 10)
-  store i8* %71, i8** %66, align 8
-  br label %ifcont29
-
-else28:                                           ; preds = %then25
-  br label %ifcont29
-
-ifcont29:                                         ; preds = %else28, %then26
-  %72 = load i8*, i8** %66, align 1
-  call void @llvm.memmove.p0i8.p0i8.i64(i8* %72, i8* %65, i64 10, i1 false)
-  %73 = getelementptr %string_descriptor, %string_descriptor* %63, i32 0, i32 1
-  store i64 5, i64* %73, align 8
-  br label %ifcont31
-
-else30:                                           ; preds = %else24
-  br label %ifcont31
-
-ifcont31:                                         ; preds = %else30, %ifcont29
-  %74 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %7, i32 0, i32 2
-  %75 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 2
-  br i1 true, label %then32, label %else33
-
-then32:                                           ; preds = %ifcont31
-  %76 = getelementptr %string_descriptor, %string_descriptor* %75, i32 0, i32 0
-  %77 = getelementptr %string_descriptor, %string_descriptor* %75, i32 0, i32 1
-  %78 = getelementptr %string_descriptor, %string_descriptor* %74, i32 0, i32 0
-  %79 = load i8*, i8** %78, align 8
-  store i64 4, i64* %77, align 8
-  call void @_lfortran_strcpy_alloc(i8* %6, i8** %76, i64* %77, i8 1, i8 0, i8* %79, i64 4, i32 1)
-  br label %ifcont34
-
-else33:                                           ; preds = %ifcont31
-  br label %ifcont34
-
-ifcont34:                                         ; preds = %else33, %then32
-  %80 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %7, i32 0, i32 3
-  %81 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 3
-  br i1 true, label %then35, label %else36
-
-then35:                                           ; preds = %ifcont34
-  %82 = getelementptr %string_descriptor, %string_descriptor* %81, i32 0, i32 0
-  %83 = getelementptr %string_descriptor, %string_descriptor* %81, i32 0, i32 1
-  %84 = getelementptr %string_descriptor, %string_descriptor* %80, i32 0, i32 0
-  %85 = load i8*, i8** %84, align 8
-  store i64 6, i64* %83, align 8
-  call void @_lfortran_strcpy_alloc(i8* %6, i8** %82, i64* %83, i8 1, i8 0, i8* %85, i64 6, i32 1)
-  br label %ifcont37
-
-else36:                                           ; preds = %ifcont34
-  br label %ifcont37
-
-ifcont37:                                         ; preds = %else36, %then35
-  %86 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %7, i32 0, i32 4
-  %87 = load i32, i32* %86, align 1
-  %88 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 4
-  br i1 true, label %then38, label %else39
-
-then38:                                           ; preds = %ifcont37
-  store i32 %87, i32* %88, align 1
-  br label %ifcont40
-
-else39:                                           ; preds = %ifcont37
-  br label %ifcont40
-
-ifcont40:                                         ; preds = %else39, %then38
-  %89 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %7, i32 0, i32 0
-  %90 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %8, i32 0, i32 0
-  %91 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %89, i32 0, i32 0
-  %92 = load i32, i32* %91, align 1
-  %93 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %90, i32 0, i32 0
-  br i1 true, label %then41, label %else42
-
-then41:                                           ; preds = %ifcont40
-  store i32 %92, i32* %93, align 1
-  br label %ifcont43
-
-else42:                                           ; preds = %ifcont40
-  br label %ifcont43
-
-ifcont43:                                         ; preds = %else42, %then41
-  br label %ifcont44
-
-ifcont44:                                         ; preds = %ifcont43, %ifcont23
-  ret void
-}
-
-define internal void @release_StructType__fpm_run_settings_4_of_modules_36_fpm_main_01_for_UPoly(i8* %0) {
-entry:
-  %1 = bitcast i8* %0 to %modules_36_fpm_main_01.fpm_run_settings.4*
-  call void @release_StructType__fpm_run_settings_4_of_modules_36_fpm_main_01(%modules_36_fpm_main_01.fpm_run_settings.4* %1)
-  ret void
-}
-
-define internal void @release_StructType__fpm_run_settings_4_of_modules_36_fpm_main_01(%modules_36_fpm_main_01.fpm_run_settings.4* %0) {
-entry:
-  %1 = call i8* @_lfortran_get_default_allocator()
-  br label %"Finalize_struct_fpm_run_settings's_name_member"
-
-"Finalize_struct_fpm_run_settings's_name_member": ; preds = %entry
-  %2 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %0, i32 0, i32 1
-  %3 = getelementptr %string_descriptor, %string_descriptor* %2, i32 0, i32 0
-  %4 = load i8*, i8** %3, align 1
-  call void @_lfortran_free_alloc(i8* %1, i8* %4)
-  %5 = ptrtoint %string_descriptor* %2 to i64
-  %6 = icmp ne i64 %5, 0
-  br i1 %6, label %then, label %else
-
-then:                                             ; preds = %"Finalize_struct_fpm_run_settings's_name_member"
-  br label %ifcont
-
-else:                                             ; preds = %"Finalize_struct_fpm_run_settings's_name_member"
-  br label %ifcont
-
-ifcont:                                           ; preds = %else, %then
-  br label %"Finalize_struct_fpm_run_settings's_args_member"
-
-"Finalize_struct_fpm_run_settings's_args_member": ; preds = %ifcont
-  %7 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %0, i32 0, i32 2
-  %8 = getelementptr %string_descriptor, %string_descriptor* %7, i32 0, i32 0
-  %9 = load i8*, i8** %8, align 1
-  call void @_lfortran_free_alloc(i8* %1, i8* %9)
-  br label %"Finalize_struct_fpm_run_settings's_runner_member"
-
-"Finalize_struct_fpm_run_settings's_runner_member": ; preds = %"Finalize_struct_fpm_run_settings's_args_member"
-  %10 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %0, i32 0, i32 3
-  %11 = getelementptr %string_descriptor, %string_descriptor* %10, i32 0, i32 0
-  %12 = load i8*, i8** %11, align 1
-  call void @_lfortran_free_alloc(i8* %1, i8* %12)
-  ret void
-}
-
-declare void @_lfortran_free_alloc(i8*, i8*)
-
-define internal void @_copy_22_modules_36_fpm_main_0116_fpm_run_settings(i8* %0, i8* %1, i1 %2) {
+define internal void @_copy_modules_36_fpm_main_01_fpm_run_settings(i8* %0, i8* %1, i1 %2) {
 entry:
   %3 = call i8* @_lfortran_get_default_allocator()
   %4 = bitcast i8* %0 to %modules_36_fpm_main_01.fpm_run_settings.4*
@@ -724,65 +372,50 @@ ifcont15:                                         ; preds = %else14, %then13
   ret void
 }
 
-define internal void @_allocate_struct_22_modules_36_fpm_main_0116_fpm_run_settings(i8** %0) #0 {
+define internal void @_allocate_struct_modules_36_fpm_main_01_fpm_run_settings(i8** %0) {
 entry:
-  %checked_allocator4 = alloca { i8*, i8*, i8*, i8* }, align 8
-  %checked_allocator3 = alloca { i8*, i8*, i8*, i8* }, align 8
-  %checked_allocator2 = alloca { i8*, i8*, i8*, i8* }, align 8
-  %checked_allocator1 = alloca { i8*, i8*, i8*, i8* }, align 8
-  %checked_allocator = alloca { i8*, i8*, i8*, i8* }, align 8
   %1 = call i8* @_lfortran_get_default_allocator()
-  %2 = bitcast { i8*, i8*, i8*, i8* }* %checked_allocator to i8*
-  call void @_lcompilers_init_checked_allocator(i8* %2, i8* %1)
-  %3 = call i8* @_lfortran_malloc_alloc(i8* %2, i64 16)
-  call void @llvm.memset.p0i8.i32(i8* %3, i8 0, i32 16, i1 false)
-  store i8* %3, i8** %0, align 8
-  %4 = load i8*, i8** %0, align 1
-  %5 = bitcast i8* %4 to %modules_36_fpm_main_01.fpm_run_settings.4_class*
-  %6 = bitcast %modules_36_fpm_main_01.fpm_run_settings.4_class* %5 to i32 (...)***
-  store i32 (...)** bitcast (i8** getelementptr inbounds ({ [7 x i8*] }, { [7 x i8*] }* @_VTable_22_modules_36_fpm_main_0116_fpm_run_settings, i32 0, i32 0, i32 2) to i32 (...)**), i32 (...)*** %6, align 8
-  %7 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4_class, %modules_36_fpm_main_01.fpm_run_settings.4_class* %5, i32 0, i32 1
-  %8 = call i8* @_lfortran_get_default_allocator()
-  %9 = bitcast { i8*, i8*, i8*, i8* }* %checked_allocator1 to i8*
-  call void @_lcompilers_init_checked_allocator(i8* %9, i8* %8)
-  %10 = call i8* @_lfortran_malloc_alloc(i8* %9, i64 64)
-  call void @llvm.memset.p0i8.i32(i8* %10, i8 0, i32 64, i1 false)
-  %11 = bitcast i8* %10 to %modules_36_fpm_main_01.fpm_run_settings.4*
-  store %modules_36_fpm_main_01.fpm_run_settings.4* %11, %modules_36_fpm_main_01.fpm_run_settings.4** %7, align 8
-  %12 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %11, i32 0, i32 2
-  store %string_descriptor zeroinitializer, %string_descriptor* %12, align 8
-  %13 = getelementptr %string_descriptor, %string_descriptor* %12, i32 0, i32 1
-  store i64 4, i64* %13, align 8
-  %14 = getelementptr %string_descriptor, %string_descriptor* %12, i32 0, i32 0
-  %15 = call i8* @_lfortran_get_default_allocator()
-  %16 = bitcast { i8*, i8*, i8*, i8* }* %checked_allocator2 to i8*
-  call void @_lcompilers_init_checked_allocator(i8* %16, i8* %15)
-  %17 = call i8* @_lfortran_malloc_alloc(i8* %16, i64 4)
-  store i8* %17, i8** %14, align 8
-  %18 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %11, i32 0, i32 4
-  %19 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %11, i32 0, i32 1
-  store %string_descriptor zeroinitializer, %string_descriptor* %19, align 8
-  %20 = getelementptr %string_descriptor, %string_descriptor* %19, i32 0, i32 1
-  store i64 5, i64* %20, align 8
-  %21 = call i8* @_lfortran_get_default_allocator()
-  %22 = bitcast { i8*, i8*, i8*, i8* }* %checked_allocator3 to i8*
-  call void @_lcompilers_init_checked_allocator(i8* %22, i8* %21)
-  %23 = call i8* @_lfortran_malloc_alloc(i8* %22, i64 10)
-  %24 = getelementptr %string_descriptor, %string_descriptor* %19, i32 0, i32 0
-  store i8* %23, i8** %24, align 8
-  %25 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %11, i32 0, i32 3
-  store %string_descriptor zeroinitializer, %string_descriptor* %25, align 8
-  %26 = getelementptr %string_descriptor, %string_descriptor* %25, i32 0, i32 1
-  store i64 6, i64* %26, align 8
-  %27 = getelementptr %string_descriptor, %string_descriptor* %25, i32 0, i32 0
-  %28 = call i8* @_lfortran_get_default_allocator()
-  %29 = bitcast { i8*, i8*, i8*, i8* }* %checked_allocator4 to i8*
-  call void @_lcompilers_init_checked_allocator(i8* %29, i8* %28)
-  %30 = call i8* @_lfortran_malloc_alloc(i8* %29, i64 6)
-  store i8* %30, i8** %27, align 8
-  %31 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %11, i32 0, i32 0
-  %32 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %31, i32 0, i32 0
-  store i32 0, i32* %32, align 1
+  %2 = call i8* @_lfortran_malloc_alloc(i8* %1, i64 16)
+  call void @llvm.memset.p0i8.i32(i8* %2, i8 0, i32 16, i1 false)
+  store i8* %2, i8** %0, align 8
+  %3 = load i8*, i8** %0, align 1
+  %4 = bitcast i8* %3 to %modules_36_fpm_main_01.fpm_run_settings.4_class*
+  %5 = bitcast %modules_36_fpm_main_01.fpm_run_settings.4_class* %4 to i32 (...)***
+  store i32 (...)** bitcast (i8** getelementptr inbounds ({ [7 x i8*] }, { [7 x i8*] }* @_VTable_modules_36_fpm_main_01.fpm_run_settings, i32 0, i32 0, i32 2) to i32 (...)**), i32 (...)*** %5, align 8
+  %6 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4_class, %modules_36_fpm_main_01.fpm_run_settings.4_class* %4, i32 0, i32 1
+  %7 = call i8* @_lfortran_get_default_allocator()
+  %8 = call i8* @_lfortran_malloc_alloc(i8* %7, i64 64)
+  call void @llvm.memset.p0i8.i32(i8* %8, i8 0, i32 64, i1 false)
+  %9 = bitcast i8* %8 to %modules_36_fpm_main_01.fpm_run_settings.4*
+  store %modules_36_fpm_main_01.fpm_run_settings.4* %9, %modules_36_fpm_main_01.fpm_run_settings.4** %6, align 8
+  %10 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %9, i32 0, i32 2
+  store %string_descriptor zeroinitializer, %string_descriptor* %10, align 8
+  %11 = getelementptr %string_descriptor, %string_descriptor* %10, i32 0, i32 1
+  store i64 4, i64* %11, align 8
+  %12 = getelementptr %string_descriptor, %string_descriptor* %10, i32 0, i32 0
+  %13 = call i8* @_lfortran_get_default_allocator()
+  %14 = call i8* @_lfortran_malloc_alloc(i8* %13, i64 4)
+  store i8* %14, i8** %12, align 8
+  %15 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %9, i32 0, i32 4
+  %16 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %9, i32 0, i32 1
+  store %string_descriptor zeroinitializer, %string_descriptor* %16, align 8
+  %17 = getelementptr %string_descriptor, %string_descriptor* %16, i32 0, i32 1
+  store i64 5, i64* %17, align 8
+  %18 = call i8* @_lfortran_get_default_allocator()
+  %19 = call i8* @_lfortran_malloc_alloc(i8* %18, i64 10)
+  %20 = getelementptr %string_descriptor, %string_descriptor* %16, i32 0, i32 0
+  store i8* %19, i8** %20, align 8
+  %21 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %9, i32 0, i32 3
+  store %string_descriptor zeroinitializer, %string_descriptor* %21, align 8
+  %22 = getelementptr %string_descriptor, %string_descriptor* %21, i32 0, i32 1
+  store i64 6, i64* %22, align 8
+  %23 = getelementptr %string_descriptor, %string_descriptor* %21, i32 0, i32 0
+  %24 = call i8* @_lfortran_get_default_allocator()
+  %25 = call i8* @_lfortran_malloc_alloc(i8* %24, i64 6)
+  store i8* %25, i8** %23, align 8
+  %26 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %9, i32 0, i32 0
+  %27 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %26, i32 0, i32 0
+  store i32 0, i32* %27, align 1
   ret void
 }
 
@@ -831,31 +464,59 @@ ifcont:                                           ; preds = %else, %then
   ret void
 }
 
-define internal void @__libasr_intent_out_reset_fpm_run_settings(%modules_36_fpm_main_01.fpm_run_settings.4* %object) {
-.entry:
-  %0 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %object, i32 0, i32 2
-  %1 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %object, i32 0, i32 4
-  %2 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %object, i32 0, i32 1
-  %3 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %object, i32 0, i32 3
-  %4 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %object, i32 0, i32 0
-  %5 = getelementptr %modules_36_fpm_main_01.fpm_build_settings.3, %modules_36_fpm_main_01.fpm_build_settings.3* %4, i32 0, i32 0
-  store i32 0, i32* %5, align 1
-  br label %return
+declare void @_lfortran_free_alloc(i8*, i8*)
 
-return:                                           ; preds = %.entry
-  br label %FINALIZE_SYMTABLE___libasr_intent_out_reset_fpm_run_settings
+define internal void @finalize_StructType__fpm_run_settings_4_of_modules_36_fpm_main_01_no_final_for_UPoly(i8* %0) {
+entry:
+  %1 = bitcast i8* %0 to %modules_36_fpm_main_01.fpm_run_settings.4*
+  call void @finalize_StructType__fpm_run_settings_4_of_modules_36_fpm_main_01_no_final(%modules_36_fpm_main_01.fpm_run_settings.4* %1)
+  ret void
+}
 
-FINALIZE_SYMTABLE___libasr_intent_out_reset_fpm_run_settings: ; preds = %return
+define internal void @finalize_StructType__fpm_run_settings_4_of_modules_36_fpm_main_01_no_final(%modules_36_fpm_main_01.fpm_run_settings.4* %0) {
+entry:
+  %1 = call i8* @_lfortran_get_default_allocator()
+  br label %"Finalize_struct_fpm_run_settings's_name_member"
+
+"Finalize_struct_fpm_run_settings's_name_member": ; preds = %entry
+  %2 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %0, i32 0, i32 1
+  %3 = getelementptr %string_descriptor, %string_descriptor* %2, i32 0, i32 0
+  %4 = load i8*, i8** %3, align 1
+  call void @_lfortran_free_alloc(i8* %1, i8* %4)
+  %5 = ptrtoint %string_descriptor* %2 to i64
+  %6 = icmp ne i64 %5, 0
+  br i1 %6, label %then, label %else
+
+then:                                             ; preds = %"Finalize_struct_fpm_run_settings's_name_member"
+  br label %ifcont
+
+else:                                             ; preds = %"Finalize_struct_fpm_run_settings's_name_member"
+  br label %ifcont
+
+ifcont:                                           ; preds = %else, %then
+  br label %"Finalize_struct_fpm_run_settings's_args_member"
+
+"Finalize_struct_fpm_run_settings's_args_member": ; preds = %ifcont
+  %7 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %0, i32 0, i32 2
+  %8 = getelementptr %string_descriptor, %string_descriptor* %7, i32 0, i32 0
+  %9 = load i8*, i8** %8, align 1
+  call void @_lfortran_free_alloc(i8* %1, i8* %9)
+  br label %"Finalize_struct_fpm_run_settings's_runner_member"
+
+"Finalize_struct_fpm_run_settings's_runner_member": ; preds = %"Finalize_struct_fpm_run_settings's_args_member"
+  %10 = getelementptr %modules_36_fpm_main_01.fpm_run_settings.4, %modules_36_fpm_main_01.fpm_run_settings.4* %0, i32 0, i32 3
+  %11 = getelementptr %string_descriptor, %string_descriptor* %10, i32 0, i32 0
+  %12 = load i8*, i8** %11, align 1
+  call void @_lfortran_free_alloc(i8* %1, i8* %12)
   ret void
 }
 
 ; Function Attrs: argmemonly nounwind willreturn
-declare void @llvm.memmove.p0i8.p0i8.i64(i8* nocapture, i8* nocapture readonly, i64, i1 immarg) #2
+declare void @llvm.memmove.p0i8.p0i8.i64(i8* nocapture, i8* nocapture readonly, i64, i1 immarg) #1
 
 declare void @_lfortran_strcpy_alloc(i8*, i8**, i64*, i8, i8, i8*, i64, i32)
 
 declare void @_lfortran_internal_alloc_finalize()
 
-attributes #0 = { "lcompilers.checked-allocation" }
-attributes #1 = { argmemonly nounwind willreturn writeonly }
-attributes #2 = { argmemonly nounwind willreturn }
+attributes #0 = { argmemonly nounwind willreturn writeonly }
+attributes #1 = { argmemonly nounwind willreturn }

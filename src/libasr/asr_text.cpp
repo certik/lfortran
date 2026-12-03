@@ -294,6 +294,17 @@ public:
         }
     }
 
+    void write_complex_constant_part(const ASR::ComplexConstant_t &value,
+            double part) {
+        if (ASRUtils::complex_constant_is_r16(&value)) {
+            output += "#asr/real128 \"";
+            output += byte_hex(ASRUtils::real_constant_unpack_r16(part), 16);
+            output.push_back('"');
+        } else {
+            write_float(part);
+        }
+    }
+
     void write_symbol_table_ref(const SymbolTable &symtab) {
         output += std::to_string(symbol_table_id(symtab));
     }
@@ -554,13 +565,22 @@ public:
             form->elements[1]->kind == ASRText::ValueKind::Keyword &&
             std::find(names.begin(), names.end(),
                 form->elements[1]->text) != names.end();
-        if (!named && (form->elements.size() == expected_count + 1 ||
-                form->elements.size() == required_count + 1)) {
-            bool omit_optional = form->elements.size() == required_count + 1;
+        // A positional form may omit a trailing run of the optional fields:
+        // the writer omits an absent optional field only when every later
+        // optional field is absent too.
+        if (!named && form->elements.size() >= required_count + 1 &&
+                form->elements.size() <= expected_count + 1) {
+            size_t present_optional =
+                form->elements.size() - 1 - required_count;
+            size_t optional_index = 0;
             size_t position = 1;
             for (size_t i = 0; i < expected_count; i++) {
-                fields[i] = omit_optional && optional(names[i])
-                    ? &absent : form->elements[position++];
+                if (optional(names[i]) &&
+                        optional_index++ >= present_optional) {
+                    fields[i] = &absent;
+                } else {
+                    fields[i] = form->elements[position++];
+                }
             }
             return true;
         }

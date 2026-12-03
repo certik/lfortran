@@ -154,7 +154,8 @@
               :initializers []
               :alignment nil
               :parent nil
-              :kind_params [] :is_sealed false :trait_obligations [] :generic nil
+              :kind_params []
+              :kind_template nil :is_sealed false :trait_obligations [] :generic nil
               :qualified_name nil
             )
           }

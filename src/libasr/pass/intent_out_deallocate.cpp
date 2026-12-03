@@ -1,3 +1,4 @@
+#include <map>
 #include <set>
 
 #include <libasr/asr.h>
@@ -11,6 +12,91 @@
 
 
 namespace LCompilers {
+namespace {
+
+// The symbols that a default value of a component references, imported into
+// `scope` (with `do_import`) or only recorded as needing it, the way
+// ASRUtils::ProcedureTypeImporter does for a procedure type. A default can
+// name what only the type's own scope sees (`c_null_ptr`, or the `c_funptr`
+// that `c_null_funptr` refers to), while an intent(out) reset procedure can be
+// outside that scope. Unlike a procedure type, a default can also be an
+// array constant whose elements are expressions.
+class DefaultValueImporter
+        : public ASR::BaseExprReplacer<DefaultValueImporter> {
+    Allocator &al;
+    SymbolTable* scope;
+    bool do_import;
+
+    ASR::symbol_t* named(ASR::symbol_t* sym) {
+        if (ASRUtils::is_named_from(sym, scope)) return sym;
+        needed = true;
+        return do_import ? ASRUtils::import_symbol(al, sym, scope,
+            ASR::accessType::Private, "1_") : sym;
+    }
+
+public:
+    bool needed = false;
+
+    DefaultValueImporter(Allocator &al_, SymbolTable* scope_,
+            bool do_import_)
+        : al(al_), scope(scope_), do_import(do_import_) {}
+
+    void replace_FunctionCall(ASR::FunctionCall_t* x) {
+        ASR::BaseExprReplacer<DefaultValueImporter>::replace_FunctionCall(x);
+        x->m_name = named(x->m_name);
+        if (x->m_original_name) x->m_original_name = named(x->m_original_name);
+    }
+
+    void replace_Var(ASR::Var_t* x) {
+        x->m_v = named(x->m_v);
+    }
+
+    // The member types of a derived type belong to its Struct.
+    void replace_StructType(ASR::StructType_t* /*x*/) {}
+
+    void replace_ArrayConstant(ASR::ArrayConstant_t* x) {
+        ASR::BaseExprReplacer<DefaultValueImporter>::replace_ArrayConstant(x);
+        ASR::ttype_t* elem_type = ASRUtils::type_get_past_array(x->m_type);
+        if (!ASR::is_a<ASR::StructType_t>(*elem_type) &&
+                !ASR::is_a<ASR::CPtr_t>(*elem_type)) {
+            return;
+        }
+        size_t n = x->m_n_data / sizeof(ASR::expr_t*);
+        ASR::expr_t** data = (ASR::expr_t**)x->m_data;
+        if (!do_import) {
+            for (size_t i = 0; i < n; i++) {
+                if (data[i] != nullptr) replace_expr(data[i]);
+            }
+            return;
+        }
+        // A copied array constant shares its elements with the original.
+        ASR::expr_t** new_data = al.allocate<ASR::expr_t*>(n);
+        for (size_t i = 0; i < n; i++) {
+            new_data[i] = data[i];
+            if (data[i] == nullptr) continue;
+            new_data[i] = ASRUtils::ExprStmtDuplicator(al)
+                .duplicate_expr(data[i]);
+            replace_expr(new_data[i]);
+        }
+        x->m_data = new_data;
+    }
+};
+
+// Returns `value` if it references only symbols named from `scope`,
+// otherwise a copy that references them through imports.
+ASR::expr_t* import_expr_references(Allocator &al, ASR::expr_t* value,
+        SymbolTable* scope) {
+    DefaultValueImporter checker(al, scope, false);
+    checker.replace_expr(value);
+    if (!checker.needed) return value;
+    ASR::expr_t* new_value = ASRUtils::ExprStmtDuplicator(al)
+        .duplicate_expr(value);
+    DefaultValueImporter(al, scope, true).replace_expr(new_value);
+    return new_value;
+}
+
+}
+
 ASR::Function_t *select_final_procedure(ASR::Struct_t *st, int rank) {
     if (st == nullptr) return nullptr;
     ASR::Function_t *elemental = nullptr;
@@ -23,6 +109,12 @@ ASR::Function_t *select_final_procedure(ASR::Struct_t *st, int rank) {
         sym = ASRUtils::symbol_get_past_external(sym);
         if (!ASR::is_a<ASR::Function_t>(*sym)) continue;
         ASR::Function_t *fn = ASR::down_cast<ASR::Function_t>(sym);
+        if (fn->n_args == 0) continue;
+        // The dummy of a final subroutine is of the type itself (C789): a
+        // specialization of a parameterized type has the final subroutines
+        // of every kind of its template, each for its own kind values.
+        ASR::symbol_t *arg_struct = ASRUtils::get_struct_sym_from_struct_expr(fn->m_args[0]);
+        if (arg_struct && ASRUtils::symbol_get_past_external(arg_struct) != &st->base) continue;
         if (ASRUtils::extract_n_dims_from_ttype(
                 ASRUtils::expr_type(fn->m_args[0])) == rank) return fn;
         if (ASRUtils::is_elemental(sym)) elemental = fn;
@@ -114,8 +206,8 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
         if (ASRUtils::is_pointer(ASRUtils::expr_type(target))) {
             // A pointer component is associated, not assigned.  Only a null
             // default is handled, as elsewhere in this pass; the
-            // PointerNullConstant is rebuilt around the component so that
-            // codegen can resolve what it points at.
+            // PointerNullConstant is rebuilt around the component, and of
+            // its type, so that codegen can resolve what it points at.
             if (!ASR::is_a<ASR::PointerNullConstant_t>(*value)) {
                 return false;
             }
@@ -126,14 +218,16 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
             }
             ASR::expr_t* null_value = ASRUtils::EXPR(
                 ASR::make_PointerNullConstant_t(al, loc,
-                    ASRUtils::expr_type(value), target));
+                    ASRUtils::expr_type(target), target));
             out_stmts.push_back(al, ASRUtils::STMT(
                 ASRUtils::make_Associate_t_util(al, loc, target, null_value)));
             return true;
         }
         if (!ASR::is_a<ASR::StructConstant_t>(*value)) {
             out_stmts.push_back(al, ASRUtils::STMT(ASR::make_Assignment_t(
-                al, loc, target, value, nullptr, false, false, false, false)));
+                al, loc, target,
+                import_expr_references(al, value, current_scope), nullptr,
+                false, false, false, false)));
             return true;
         }
         ASR::StructConstant_t* sc = ASR::down_cast<ASR::StructConstant_t>(
@@ -411,22 +505,36 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
 
                 ASR::stmt_t* init_stmt = nullptr;
                 if (ASRUtils::is_pointer(m_var->m_type)) {
-                    // Only handle pointer-null defaults. We rebuild the
-                    // PointerNullConstant using `member_expr` as its
-                    // `var_expr` so codegen can resolve the underlying
-                    // procedure interface (when the pointer targets a
-                    // procedure) without relying on a symbol from the
-                    // declaring module's scope.
                     if (!ASR::is_a<ASR::PointerNullConstant_t>(
-                            *m_var->m_symbolic_value)) continue;
+                            *m_var->m_symbolic_value)) {
+                        if (ASRUtils::is_trait_pointer(
+                                ASRUtils::expr_type(member_expr))) continue;
+                        // A pointer with a default target is associated with
+                        // that target again. The target can name what only
+                        // the type's own scope sees, so it is imported.
+                        init_stmt = ASRUtils::STMT(
+                            ASRUtils::make_Associate_t_util(al, loc,
+                                member_expr, import_expr_references(al,
+                                    m_var->m_symbolic_value,
+                                    current_scope)));
+                        out_stmts.push_back(al, init_stmt);
+                        continue;
+                    }
                     if (ASRUtils::is_trait_pointer(ASRUtils::expr_type(member_expr))) {
                         init_stmt = ASRUtils::STMT(
                             ASR::make_TraitAssociate_t(al, loc, member_expr, nullptr));
                     } else {
+                        // A null default is rebuilt as a PointerNullConstant
+                        // using `member_expr` as its `var_expr`, and its
+                        // type, so codegen can resolve the underlying
+                        // procedure interface (when the pointer targets a
+                        // procedure) without relying on a symbol from the
+                        // declaring module's scope. The type of the default
+                        // itself can be the interface as a template declares
+                        // it.
                         ASR::expr_t* null_value = ASRUtils::EXPR(
                             ASR::make_PointerNullConstant_t(al, loc,
-                                ASRUtils::expr_type(m_var->m_symbolic_value),
-                                member_expr));
+                                ASRUtils::expr_type(member_expr), member_expr));
                         init_stmt = ASRUtils::STMT(
                             ASRUtils::make_Associate_t_util(al, loc,
                                 member_expr, null_value));

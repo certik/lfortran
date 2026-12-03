@@ -1,0 +1,13 @@
+{
+    "basename": "gpu_cuda_kernel-gpu_metal_732-81c5211",
+    "cmd": "lfortran --no-color --gpu=cuda --show-gpu-kernel-source {infile}",
+    "infile": "tests/../integration_tests/gpu_metal_732.f90",
+    "infile_hash": "823fadaf62db91f34a758e3b075901aa901aabc14770c4dabe2cba2f",
+    "outfile": null,
+    "outfile_hash": null,
+    "stdout": "gpu_cuda_kernel-gpu_metal_732-81c5211.stdout",
+    "stdout_hash": "9be933d8dee796fe001f3c006199c80f26b6109c54bf57c662311f55",
+    "stderr": null,
+    "stderr_hash": null,
+    "returncode": 0
+}

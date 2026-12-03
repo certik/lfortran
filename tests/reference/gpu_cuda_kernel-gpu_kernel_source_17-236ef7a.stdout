@@ -1,14 +1,14 @@
 #include <stdint.h>
 
-struct __ScalarArgs___lfortran_gpu_kernel_0 {
+struct __ScalarArgs___lfortran_gpu_kernel_0_20gpu_kernel_source_17 {
     int __loop_start_0;
     int __loop_end_0;
 };
 
-extern "C" __global__ void __lfortran_gpu_kernel_0(
+extern "C" __global__ void __launch_bounds__(256) __lfortran_gpu_kernel_0_20gpu_kernel_source_17(
     float* __restrict__ a,
     float* __restrict__ d,
-    __ScalarArgs___lfortran_gpu_kernel_0 __scalar_args)
+    __ScalarArgs___lfortran_gpu_kernel_0_20gpu_kernel_source_17 __scalar_args)
 {
     int __loop_start_0 = __scalar_args.__loop_start_0;
     int __loop_end_0 = __scalar_args.__loop_end_0;
@@ -21,15 +21,15 @@ extern "C" __global__ void __lfortran_gpu_kernel_0(
     __flat_idx = ((blockIdx.x * blockDim.x) + threadIdx.x);
     i__dc = (__flat_idx + __loop_start_0);
     {
-        int __gpu_frame;
+        long __gpu_frame;
         int __gpu_frame_i__dc;
-        if ((i__dc < (1 + 1))) {
-            __gpu_frame = ((i__dc - ((1 + 1) - ((2 + (1 - 1)) / 1))) * 1);
-            if ((__gpu_frame < 2)) {
-                if ((__gpu_frame < 1)) {
-                    __gpu_frame_i__dc = (1 + __gpu_frame);
+        if ((((long)i__dc) < (((long)1) + ((long)1)))) {
+            __gpu_frame = ((((long)i__dc) - ((((long)1) + ((long)1)) - ((((long)2) + (((long)1) - ((long)1))) / ((long)1)))) * ((long)1));
+            if ((__gpu_frame < ((long)2))) {
+                if ((__gpu_frame < ((long)1))) {
+                    __gpu_frame_i__dc = ((int)(((long)1) + __gpu_frame));
                 } else {
-                    __gpu_frame_i__dc = (((n + 1) - 1) + (__gpu_frame - 1));
+                    __gpu_frame_i__dc = ((int)(((((long)n) + ((long)1)) - ((long)1)) + (__gpu_frame - ((long)1))));
                 }
                 if ((__gpu_frame_i__dc == 1)) {
                     d[((int)(__gpu_frame_i__dc) - (1))] = (a[((int)(2) - (1))] - a[((int)(1) - (1))]);
@@ -47,7 +47,7 @@ extern "C" __global__ void __lfortran_gpu_kernel_0(
     }
 }
 
-extern "C" __global__ void __lfortran_gpu_kernel_1(
+extern "C" __global__ void __launch_bounds__(256) __lfortran_gpu_kernel_1_20gpu_kernel_source_17(
     float* __restrict__ a,
     float* __restrict__ d)
 {

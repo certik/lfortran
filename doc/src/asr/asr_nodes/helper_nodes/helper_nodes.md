@@ -22,6 +22,7 @@ dimension
 do_loop_head
 generic_type_argument
 dtio_binding
+interface_body
 rank_stmt
 reduction_expr
 require_instantiation

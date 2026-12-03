@@ -12,6 +12,7 @@
 
 #include <hip/hip_runtime_api.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 // Set when the CUDA runtime API is this adapter.
 #define LFORTRAN_GPU_HIP 1
@@ -34,11 +35,14 @@ static const cudaDeviceAttr cudaDevAttrL2CacheSize =
     hipDeviceAttributeL2CacheSize;
 // Whether the GPU shares the host's physical memory (an APU such as the
 // MI300A), and whether it can access memory the host allocated with malloc
-// through the host's page tables (on AMD, only with HSA_XNACK=1).
+// through the host's page tables (on AMD, only with XNACK on).
 static const cudaDeviceAttr cudaDevAttrIntegrated =
     hipDeviceAttributeIntegrated;
 static const cudaDeviceAttr cudaDevAttrPageableMemoryAccess =
     hipDeviceAttributePageableMemoryAccess;
+static const cudaDeviceAttr cudaDevAttrConcurrentManagedAccess =
+    hipDeviceAttributeConcurrentManagedAccess;
+#define cudaMemAttachGlobal hipMemAttachGlobal
 
 static inline cudaError_t cudaSetDevice(int device) {
     return hipSetDevice(device);
@@ -52,6 +56,13 @@ static inline void lfortran_gpu_hip_block_while_waiting(void) {
     if (hipSetDeviceFlags(hipDeviceScheduleBlockingSync) != hipSuccess) {
         (void)hipGetLastError();
     }
+}
+// Lets the GPU access memory the host allocated (XNACK), unless the user
+// set HSA_XNACK. ROCm reads it once, when the HIP runtime starts, so this
+// must come before any HIP call. A GPU or kernel that cannot serve the GPU's
+// page faults ignores it.
+static inline void lfortran_gpu_hip_enable_xnack(void) {
+    setenv("HSA_XNACK", "1", 0);
 }
 static inline cudaError_t cudaGetDevice(int *device) {
     return hipGetDevice(device);
@@ -71,6 +82,32 @@ static inline cudaError_t cudaMalloc(void **ptr, size_t size) {
 }
 static inline cudaError_t cudaFree(void *ptr) {
     return hipFree(ptr);
+}
+static inline cudaError_t cudaMallocManaged(void **ptr, size_t size,
+        unsigned int flags) {
+    return hipMallocManaged(ptr, size, flags);
+}
+#define cudaCpuDeviceId hipCpuDeviceId
+static inline cudaError_t cudaMemPrefetchAsync(const void *ptr, size_t count,
+        int device, cudaStream_t stream) {
+    return hipMemPrefetchAsync(ptr, count, device, stream);
+}
+static inline cudaError_t cudaMallocHost(void **ptr, size_t size) {
+    return hipHostMalloc(ptr, size, 0);
+}
+static inline cudaError_t cudaFreeHost(void *ptr) {
+    return hipHostFree(ptr);
+}
+typedef hipEvent_t cudaEvent_t;
+static inline cudaError_t cudaEventCreate(cudaEvent_t *event) {
+    return hipEventCreate(event);
+}
+static inline cudaError_t cudaEventRecord(cudaEvent_t event,
+        cudaStream_t stream) {
+    return hipEventRecord(event, stream);
+}
+static inline cudaError_t cudaEventSynchronize(cudaEvent_t event) {
+    return hipEventSynchronize(event);
 }
 static inline cudaError_t cudaMemcpy(void *dst, const void *src,
         size_t count, cudaMemcpyKind kind) {

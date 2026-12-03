@@ -20,7 +20,10 @@ jobs:
   test_llvm:
     name: Test LLVM ${{ matrix.llvm-version }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 100
+    # The macOS LLVM 22 job runs the full integration suite on top of the
+    # third-party and Caffeine checks. Three-way parallelism on that runner
+    # needs a longer budget than the Linux compatibility jobs.
+    timeout-minutes: ${{ contains(matrix.os, 'macos') && 180 || 100 }}
     strategy:
       fail-fast: false
       matrix:
@@ -29,33 +32,34 @@ jobs:
         # identical on main and manual runs.
         # An unknown scope has no matrix, rather than silently selecting one.
         llvm-version: ${{ fromJSON('{"quick":["7","11","23"],"exhaustive":["7","8","10","11","15","17","18","19","21","22","23"]}')[inputs.scope] }}
-        python-version: ["3.10"]
-        include: ${{ inputs.scope == 'quick' && fromJSON('[]') || fromJSON('[{"os":"macos-latest","llvm-version":"22","python-version":"3.10"}]') }}
+        include: ${{ inputs.scope == 'quick' && fromJSON('[]') || fromJSON('[{"os":"macos-latest","llvm-version":"22"}]') }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      # Quick's LLVM 11 compiler is a Debug build with extra checks, while
-      # Exhaustive builds LLVM 11 in Release; separate keys keep them from
-      # overwriting each other's cache.
-      - uses: hendrikmuhs/ccache-action@main
-        with:
-          variant: sccache
-          key: ${{ github.job }}-${{ matrix.os }}-${{ matrix.llvm-version }}${{ (inputs.scope == 'quick' && matrix.llvm-version == '11') && '-debug' || '' }}
-          max-size: 1500M
-          save: ${{ github.ref == 'refs/heads/main' }}
-
       # The llvm<N> environment of pixi.toml builds and tests the compiler,
       # as `pixi run -e llvm<N> ...` does locally. Activating it puts its
-      # tools (Clang, fpm, CMake) on PATH for the test scripts. It comes after
-      # ccache-action, which prepends /usr/local/bin (the runner's CMake).
+      # tools (Clang, fpm, CMake, sccache) on PATH for ccache-action and the
+      # test scripts.
       - uses: prefix-dev/setup-pixi@v0.11.3
         with:
           pixi-version: v0.83.0
           environments: llvm${{ matrix.llvm-version }}
           activate-environment: llvm${{ matrix.llvm-version }}
           cache: false
+
+      # Quick's LLVM 11 compiler is a Debug build with extra checks, while
+      # Exhaustive builds LLVM 11 in Release; separate keys keep them from
+      # overwriting each other's cache. `install: "no"`: use the
+      # environment's sccache rather than downloading one with a plain curl.
+      - uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+        with:
+          install: "no"
+          variant: sccache
+          key: ${{ github.job }}-${{ matrix.os }}-${{ matrix.llvm-version }}${{ (inputs.scope == 'quick' && matrix.llvm-version == '11') && '-debug' || '' }}
+          max-size: 1500M
+          save: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Verify macOS environment tools
         if: contains(matrix.os, 'macos')
@@ -137,7 +141,6 @@ jobs:
         shell: bash -e {0}
         if: ${{ inputs.scope == 'exhaustive' && !startsWith(github.ref, 'refs/tags/') && (matrix.llvm-version == '11' || matrix.llvm-version == '19' || contains(matrix.os, 'macos')) }}
         run: |
-            export PATH="$(pwd)/src/bin:$PATH"
             LAPACK_MODE="smoke"
             # The full Reference-LAPACK suite costs ~10 min more than smoke.
             # It exercises LFortran, not LLVM, so run it on the default
@@ -169,10 +172,17 @@ jobs:
 
       - name: Test LLVM integration tests
         shell: bash -e {0}
-        if: ${{ (inputs.scope == 'quick' && matrix.llvm-version == '11') || (matrix.llvm-version != '11' && matrix.llvm-version != '19' && !contains(matrix.os, 'macos')) }}
+        # Quick runs the core suite on LLVM 11. Exhaustive runs the full
+        # suite for the other Linux versions except LLVM 19, and for the
+        # macOS LLVM 22 compiler, which is the one that links with LLD.
+        if: ${{ (inputs.scope == 'quick' && matrix.llvm-version == '11') || (inputs.scope == 'exhaustive' && contains(matrix.os, 'macos')) || (matrix.llvm-version != '11' && matrix.llvm-version != '19' && !contains(matrix.os, 'macos')) }}
         run: |
             export PATH="$(pwd)/src/bin:$PATH"
             export LFORTRAN_LLVM_VERSION="${{ matrix.llvm-version }}"
+            if [[ "${{ matrix.os }}" == *macos* ]]; then
+                # macOS ARM runners have 3 cores; higher parallelism overwhelms them.
+                export MACOS=1 NPROC=3
+            fi
             if [[ "$LFORTRAN_CI_SCOPE" == "quick" && "$LFORTRAN_LLVM_VERSION" == "11" ]]; then
                 bash ci/test_llvm_integration.sh --core
             else

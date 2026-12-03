@@ -335,10 +335,7 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    modules_45_fpm_manifest_profile::file_scope_flag
                                 ),
                             get_flags:
                                 (Function
@@ -653,7 +650,7 @@
                                                     Required
                                                     .false.
                                                     .false.
-                                                    .false.
+                                                    .true.
                                                     ()
                                                     .false.
                                                     .false.
@@ -2527,15 +2524,13 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    modules_45_fpm_manifest_profile::profile_config_t
                                 )
                         })
                     modules_45_fpm_manifest_profile
                     ()
                     [modules_45_fpm_manifest_profile]
+                    .false.
                     .false.
                     .false.
                     .false.

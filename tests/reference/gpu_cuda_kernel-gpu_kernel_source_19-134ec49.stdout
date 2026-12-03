@@ -1,23 +1,23 @@
 #include <stdint.h>
 
-struct __ScalarArgs___lfortran_gpu_kernel_0 {
+struct __ScalarArgs___lfortran_gpu_kernel_0_20gpu_kernel_source_19 {
     int __gpu_skew_hi;
     int __gpu_skew_lo;
-    int __gpu_window_end;
-    int __gpu_window_start;
+    long __gpu_window_end;
+    long __gpu_window_start;
     int __loop_start_0;
     int __loop_end_0;
 };
 
-extern "C" __global__ void __lfortran_gpu_kernel_0(
+extern "C" __global__ void __launch_bounds__(256) __lfortran_gpu_kernel_0_20gpu_kernel_source_19(
     float* __restrict__ d,
     float* __restrict__ u,
-    __ScalarArgs___lfortran_gpu_kernel_0 __scalar_args)
+    __ScalarArgs___lfortran_gpu_kernel_0_20gpu_kernel_source_19 __scalar_args)
 {
     int __gpu_skew_hi = __scalar_args.__gpu_skew_hi;
     int __gpu_skew_lo = __scalar_args.__gpu_skew_lo;
-    int __gpu_window_end = __scalar_args.__gpu_window_end;
-    int __gpu_window_start = __scalar_args.__gpu_window_start;
+    long __gpu_window_end = __scalar_args.__gpu_window_end;
+    long __gpu_window_start = __scalar_args.__gpu_window_start;
     int __loop_start_0 = __scalar_args.__loop_start_0;
     int __loop_end_0 = __scalar_args.__loop_end_0;
     int __flat_idx;
@@ -29,15 +29,15 @@ extern "C" __global__ void __lfortran_gpu_kernel_0(
     __flat_idx = ((blockIdx.x * blockDim.x) + threadIdx.x);
     k__dc = (__flat_idx + __loop_start_0);
     {
-        int __gpu_frame;
+        long __gpu_frame;
         int __gpu_frame_k__dc;
-        if ((k__dc < __gpu_window_start)) {
-            __gpu_frame = ((k__dc - (__gpu_window_start - ((((__gpu_window_start - __gpu_skew_lo) + (__gpu_skew_hi - __gpu_window_end)) + (1 - 1)) / 1))) * 1);
-            if ((__gpu_frame < ((__gpu_window_start - __gpu_skew_lo) + (__gpu_skew_hi - __gpu_window_end)))) {
-                if ((__gpu_frame < (__gpu_window_start - __gpu_skew_lo))) {
-                    __gpu_frame_k__dc = (__gpu_skew_lo + __gpu_frame);
+        if ((((long)k__dc) < __gpu_window_start)) {
+            __gpu_frame = ((((long)k__dc) - (__gpu_window_start - ((((__gpu_window_start - ((long)__gpu_skew_lo)) + (((long)__gpu_skew_hi) - __gpu_window_end)) + (((long)1) - ((long)1))) / ((long)1)))) * ((long)1));
+            if ((__gpu_frame < ((__gpu_window_start - ((long)__gpu_skew_lo)) + (((long)__gpu_skew_hi) - __gpu_window_end)))) {
+                if ((__gpu_frame < (__gpu_window_start - ((long)__gpu_skew_lo)))) {
+                    __gpu_frame_k__dc = ((int)(((long)__gpu_skew_lo) + __gpu_frame));
                 } else {
-                    __gpu_frame_k__dc = ((__gpu_window_end + 1) + (__gpu_frame - (__gpu_window_start - __gpu_skew_lo)));
+                    __gpu_frame_k__dc = ((int)((__gpu_window_end + ((long)1)) + (__gpu_frame - (__gpu_window_start - ((long)__gpu_skew_lo)))));
                 }
                 if ((__gpu_frame_k__dc == 1)) {
                     d[((int)(__gpu_frame_k__dc) - (1))] = (u[((int)(2) - (1))] - u[((int)(1) - (1))]);
@@ -55,17 +55,17 @@ extern "C" __global__ void __lfortran_gpu_kernel_0(
     }
 }
 
-struct __ScalarArgs___lfortran_gpu_kernel_1 {
+struct __ScalarArgs___lfortran_gpu_kernel_1_20gpu_kernel_source_19 {
     int __gpu_skew_hi;
     int __gpu_skew_lo;
     int __loop_start_0;
     int __loop_end_0;
 };
 
-extern "C" __global__ void __lfortran_gpu_kernel_1(
+extern "C" __global__ void __launch_bounds__(256) __lfortran_gpu_kernel_1_20gpu_kernel_source_19(
     float* __restrict__ d,
     float* __restrict__ u,
-    __ScalarArgs___lfortran_gpu_kernel_1 __scalar_args)
+    __ScalarArgs___lfortran_gpu_kernel_1_20gpu_kernel_source_19 __scalar_args)
 {
     int __loop_start_0 = __scalar_args.__loop_start_0;
     int __loop_end_0 = __scalar_args.__loop_end_0;
@@ -88,17 +88,17 @@ extern "C" __global__ void __lfortran_gpu_kernel_1(
     }
 }
 
-struct __ScalarArgs___lfortran_gpu_kernel_2 {
+struct __ScalarArgs___lfortran_gpu_kernel_2_20gpu_kernel_source_19 {
     int __gpu_skew_hi1;
     int __gpu_skew_lo1;
     int __loop_start_0;
     int __loop_end_0;
 };
 
-extern "C" __global__ void __lfortran_gpu_kernel_2(
+extern "C" __global__ void __launch_bounds__(256) __lfortran_gpu_kernel_2_20gpu_kernel_source_19(
     float* __restrict__ d,
     float* __restrict__ u,
-    __ScalarArgs___lfortran_gpu_kernel_2 __scalar_args)
+    __ScalarArgs___lfortran_gpu_kernel_2_20gpu_kernel_source_19 __scalar_args)
 {
     int __loop_start_0 = __scalar_args.__loop_start_0;
     int __loop_end_0 = __scalar_args.__loop_end_0;
@@ -112,15 +112,15 @@ extern "C" __global__ void __lfortran_gpu_kernel_2(
     u[((int)(k__dc1) - (1))] = (u[((int)(k__dc1) - (1))] + (  2.00000002980232239e-01f * d[((int)(k__dc1) - (1))]));
 }
 
-struct __ScalarArgs___lfortran_gpu_kernel_3 {
+struct __ScalarArgs___lfortran_gpu_kernel_3_20gpu_kernel_source_19 {
     int __loop_start_0;
     int __loop_end_0;
 };
 
-extern "C" __global__ void __lfortran_gpu_kernel_3(
+extern "C" __global__ void __launch_bounds__(256) __lfortran_gpu_kernel_3_20gpu_kernel_source_19(
     float* __restrict__ d,
     float* __restrict__ u,
-    __ScalarArgs___lfortran_gpu_kernel_3 __scalar_args)
+    __ScalarArgs___lfortran_gpu_kernel_3_20gpu_kernel_source_19 __scalar_args)
 {
     int __loop_start_0 = __scalar_args.__loop_start_0;
     int __loop_end_0 = __scalar_args.__loop_end_0;
@@ -133,15 +133,15 @@ extern "C" __global__ void __lfortran_gpu_kernel_3(
     __flat_idx = ((blockIdx.x * blockDim.x) + threadIdx.x);
     k__dc = (__flat_idx + __loop_start_0);
     {
-        int __gpu_frame1;
+        long __gpu_frame1;
         int __gpu_frame_k__dc1;
-        if ((k__dc < (1 + 1))) {
-            __gpu_frame1 = ((k__dc - ((1 + 1) - ((2 + (1 - 1)) / 1))) * 1);
-            if ((__gpu_frame1 < 2)) {
-                if ((__gpu_frame1 < 1)) {
-                    __gpu_frame_k__dc1 = (1 + __gpu_frame1);
+        if ((((long)k__dc) < (((long)1) + ((long)1)))) {
+            __gpu_frame1 = ((((long)k__dc) - ((((long)1) + ((long)1)) - ((((long)2) + (((long)1) - ((long)1))) / ((long)1)))) * ((long)1));
+            if ((__gpu_frame1 < ((long)2))) {
+                if ((__gpu_frame1 < ((long)1))) {
+                    __gpu_frame_k__dc1 = ((int)(((long)1) + __gpu_frame1));
                 } else {
-                    __gpu_frame_k__dc1 = (((n + 1) - 1) + (__gpu_frame1 - 1));
+                    __gpu_frame_k__dc1 = ((int)(((((long)n) + ((long)1)) - ((long)1)) + (__gpu_frame1 - ((long)1))));
                 }
                 if ((__gpu_frame_k__dc1 == 1)) {
                     d[((int)(__gpu_frame_k__dc1) - (1))] = (u[((int)(2) - (1))] - u[((int)(1) - (1))]);
@@ -159,7 +159,7 @@ extern "C" __global__ void __lfortran_gpu_kernel_3(
     }
 }
 
-extern "C" __global__ void __lfortran_gpu_kernel_4(
+extern "C" __global__ void __launch_bounds__(256) __lfortran_gpu_kernel_4_20gpu_kernel_source_19(
     float* __restrict__ d,
     float* __restrict__ u)
 {
@@ -182,7 +182,7 @@ extern "C" __global__ void __lfortran_gpu_kernel_4(
     }
 }
 
-extern "C" __global__ void __lfortran_gpu_kernel_5(
+extern "C" __global__ void __launch_bounds__(256) __lfortran_gpu_kernel_5_20gpu_kernel_source_19(
     float* __restrict__ d,
     float* __restrict__ u)
 {

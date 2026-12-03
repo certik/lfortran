@@ -15,7 +15,7 @@
                                     allocate_on_assignment_02_m
                                     [t]
                                     v
-                                    Public
+                                    Private
                                 ),
                             a:
                                 (Variable
@@ -129,9 +129,6 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
-                                    ()
                                     ()
                                 )
                         })
@@ -275,10 +272,7 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    allocate_on_assignment_02_m::t
                                 ),
                             t2:
                                 (Struct
@@ -331,15 +325,13 @@
                                     ()
                                     2 t
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    allocate_on_assignment_02_m::t2
                                 )
                         })
                     allocate_on_assignment_02_m
                     ()
                     []
+                    .false.
                     .false.
                     .false.
                     .false.

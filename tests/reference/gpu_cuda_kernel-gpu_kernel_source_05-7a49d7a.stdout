@@ -1,6 +1,6 @@
 #include <stdint.h>
 
-extern "C" __global__ void __lfortran_gpu_kernel_0(
+extern "C" __global__ void __launch_bounds__(256) __lfortran_gpu_kernel_0_20gpu_kernel_source_05(
     float* __restrict__ x,
     float* __restrict__ y)
 {
@@ -11,6 +11,6 @@ extern "C" __global__ void __lfortran_gpu_kernel_0(
     }
     __flat_idx = ((blockIdx.x * blockDim.x) + threadIdx.x);
     i__dc = (__flat_idx + 1);
-    y[((int)(i__dc) - (1))] = (pow(x[((int)(i__dc) - (1))], 2) + pow(x[((int)(i__dc) - (1))],   5.00000000000000000e-01f));
+    y[((int)(i__dc) - (1))] = ((x[((int)(i__dc) - (1))] * x[((int)(i__dc) - (1))]) + pow(x[((int)(i__dc) - (1))],   5.00000000000000000e-01f));
 }
 

@@ -1340,7 +1340,7 @@ struct FixedFormRecursiveDescent {
             return true;
         }
 
-        if (next_is(cur, "interface")) {
+        if (next_is(cur, "interface") || is_abstract_interface(cur)) {
             lex_interface(cur);
             return true;
         }
@@ -1365,6 +1365,15 @@ struct FixedFormRecursiveDescent {
 
         if (next_is(cur, "deallocate")) {
             push_token_advance(cur, "deallocate");
+            tokenize_line(cur);
+            return true;
+        }
+
+        // `nullify(p)` and `nullify (p)` (prescanned to `nullify(p)`, any
+        // case). Assignments such as `nullify = 1` or `nullify(i) = 1`
+        // were already handled above.
+        if (next_is(cur, "nullify")) {
+            push_token_advance(cur, "nullify");
             tokenize_line(cur);
             return true;
         }
@@ -1422,6 +1431,24 @@ struct FixedFormRecursiveDescent {
 
         if (next_is(cur, "use")) {
             lex_use(cur);
+            return true;
+        }
+
+        // `import`, `import k`, `import :: a, b`, `import, only: a`,
+        // `import, none`, `import, all`; assignments such as `import = 2`
+        // or `importx = 1` were already handled above
+        if (next_is(cur, "import")) {
+            push_token_advance(cur, "import");
+            tokenize_line(cur);
+            return true;
+        }
+
+        // procedure declaration statement, e.g. `procedure(a) :: p`,
+        // `procedure(a) p`, `procedure(), pointer :: q => null()`;
+        // assignments such as `procedure(i) = 1` were already handled above
+        if (next_is(cur, "procedure(")) {
+            push_token_advance(cur, "procedure");
+            tokenize_line(cur);
             return true;
         }
 
@@ -2165,6 +2192,12 @@ struct FixedFormRecursiveDescent {
             push_token_no_advance(cur, "continue");
             push_token_no_advance(cur, "\n");
         }
+        if (next_is(cur, "contains")) {
+            push_token_advance(cur, "contains");
+            push_token_no_advance(cur, "\n");
+            next_line(cur);
+            while(lex_procedure(cur));
+        }
         if (next_is(cur, "endfunction")) {
             push_token_advance(cur, "endfunction");
             tokenize_line(cur);
@@ -2176,7 +2209,17 @@ struct FixedFormRecursiveDescent {
         }
     }
 
+    // `ABSTRACT INTERFACE` has no generic specification, so the statement
+    // must end right after the keywords
+    bool is_abstract_interface(unsigned char *cur) {
+        const std::string header = "abstractinterface";
+        return next_is(cur, header) && next_is_eos(cur + header.size());
+    }
+
     void lex_interface(unsigned char *&cur) {
+        if (is_abstract_interface(cur)) {
+            push_token_advance(cur, "abstract");
+        }
         push_token_advance(cur, "interface");
         tokenize_line(cur);
 

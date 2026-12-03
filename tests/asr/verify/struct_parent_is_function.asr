@@ -122,13 +122,15 @@
               []
               nil
               (SymbolRef 1 "helper")
-              [] false [] nil nil
+              []
+              nil false [] nil nil
             )
           }
         )
         "m"
         nil
         []
+        false
         false
         false
         false

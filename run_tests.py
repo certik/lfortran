@@ -88,6 +88,7 @@ def single_test(test: Dict, verbose: bool, no_llvm: bool, skip_run_with_dbg: boo
     c = is_included("c")
     is_cumulative_pass = is_included("cumulative")
     julia = is_included("julia")
+    lean = is_included("lean")
     gpu_cuda_kernel = is_included("gpu_cuda_kernel")
     gpu_metal_kernel = is_included("gpu_metal_kernel")
     gpu_offload_cuda = is_included("gpu_offload_cuda")
@@ -123,7 +124,7 @@ def single_test(test: Dict, verbose: bool, no_llvm: bool, skip_run_with_dbg: boo
                 run_cmd("lfortran -c {}".format(extrafile_))
         return True
 
-    optimization_passes = ["flip_sign", "div_to_mul", "fma", "sign_from_value",
+    optimization_passes = ["flip_sign", "div_to_mul", "sign_from_value",
                            "inline_function_calls",
                            "dead_code_removal", "loop_fusion"]
 
@@ -679,7 +680,7 @@ def single_test(test: Dict, verbose: bool, no_llvm: bool, skip_run_with_dbg: boo
     if llvm:
         if no_llvm:
             log.info(f"{filename} * llvm   SKIPPED as requested")
-        else:
+        elif compile_extrafiles("llvm"):
             run_test(
                 filename,
                 "llvm",
@@ -718,6 +719,13 @@ def single_test(test: Dict, verbose: bool, no_llvm: bool, skip_run_with_dbg: boo
 
     if julia:
         run_test(filename, "julia", "lfortran --no-color --show-julia {infile}",
+                filename,
+                update_reference,
+                verify_hash,
+                extra_args)
+
+    if lean:
+        run_test(filename, "lean", "lfortran --no-color --show-lean {infile}",
                 filename,
                 update_reference,
                 verify_hash,
@@ -820,7 +828,7 @@ def single_test(test: Dict, verbose: bool, no_llvm: bool, skip_run_with_dbg: boo
     if run_with_dbg:
         if skip_run_with_dbg:
             log.info(f"{filename} * run_with_dbg   SKIPPED as requested")
-        else:
+        elif compile_extrafiles("run_with_dbg"):
             run_test(
                 filename, "run_dbg",
                 "lfortran {infile} -g --no-color",

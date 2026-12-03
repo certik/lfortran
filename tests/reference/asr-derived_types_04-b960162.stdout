@@ -111,6 +111,7 @@
                                     .false.
                                     .true.
                                     ()
+                                    (.true.)
                                 ),
                             bitset_type:
                                 (Struct
@@ -128,7 +129,6 @@
                                                     .true.
                                                     .false.
                                                     Public
-                                                    ()
                                                 ),
                                             num_bits:
                                                 (Variable
@@ -176,15 +176,13 @@
                                     ()
                                     ()
                                     []
-                                    .false.
-                                    []
                                     ()
-                                    derived_types_04_bitset::bitset_type
                                 )
                         })
                     derived_types_04_bitset
                     ()
                     []
+                    .false.
                     .false.
                     .false.
                     .false.

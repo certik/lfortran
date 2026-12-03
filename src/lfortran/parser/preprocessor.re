@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <iostream>
 #include <map>
 
@@ -10,6 +12,27 @@
 namespace LCompilers::LFortran {
 
 namespace {
+
+void append_string_tokens(CPPStringTokens *output,
+        const CPPStringTokens &input, size_t offset) {
+    if (output) {
+        for (const auto &token : input) {
+            output->emplace(offset + token.first, token.second);
+        }
+    }
+}
+
+bool consume_expanded_string(std::string &text, unsigned char *string_start,
+        unsigned char *&cur, const CPPStringTokens *input,
+        CPPStringTokens *output) {
+    if (!input) return false;
+    auto token = input->find(cur - string_start);
+    if (token == input->end()) return false;
+    if (output) output->emplace(text.size(), token->second);
+    text.append(reinterpret_cast<char *>(cur), token->second);
+    cur += token->second;
+    return true;
+}
 
 std::tm get_local_tm(std::time_t when) {
     std::tm tm;
@@ -35,6 +58,102 @@ std::string format_time(const std::tm &tm) {
     std::snprintf(buffer, sizeof(buffer), "%02d:%02d:%02d",
         tm.tm_hour, tm.tm_min, tm.tm_sec);
     return std::string(buffer);
+}
+
+bool parse_line_filename(const char *&cur, const char *end, std::string &filename) {
+    cur++;
+    filename.clear();
+    while (cur != end && *cur != '"') {
+        char ch = *cur++;
+        if (ch == '\\') {
+            if (cur == end) return false;
+            ch = *cur++;
+            if (ch >= '0' && ch <= '7') {
+                unsigned int value = ch - '0';
+                for (int i = 1; i < 3 && cur != end && *cur >= '0' && *cur <= '7'; i++) {
+                    value = 8 * value + (*cur++ - '0');
+                }
+                ch = static_cast<char>(value);
+            } else if (ch == 'x' || ch == 'u' || ch == 'U') {
+                const char *escape_end = end;
+                if (ch != 'x') {
+                    int digits = ch == 'u' ? 4 : 8;
+                    if (end - cur < digits) return false;
+                    escape_end = cur + digits;
+                }
+                uint32_t value;
+                auto number = std::from_chars(cur, escape_end, value, 16);
+                if (number.ec != std::errc()
+                    || (ch != 'x' && number.ptr != escape_end)) return false;
+                cur = number.ptr;
+                if (ch == 'x') {
+                    ch = static_cast<char>(value);
+                } else {
+                    if (value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff)) return false;
+                    utf8_encode_codepoint(filename, value);
+                    continue;
+                }
+            } else {
+                switch (ch) {
+                    case 'a': ch = '\a'; break;
+                    case 'b': ch = '\b'; break;
+                    case 'f': ch = '\f'; break;
+                    case 'n': ch = '\n'; break;
+                    case 'r': ch = '\r'; break;
+                    case 't': ch = '\t'; break;
+                    case 'v': ch = '\v'; break;
+                }
+            }
+        }
+        filename += ch;
+    }
+    if (cur == end) return false;
+    cur++;
+    // Like GNU CPP, logical filenames end at the first decoded NUL.
+    filename.erase(std::find(filename.begin(), filename.end(), '\0'), filename.end());
+    return true;
+}
+
+std::string quote_line_filename(const std::string &filename) {
+    std::string quoted = "\"";
+    for (char ch : filename) {
+        if (ch == '\n') {
+            quoted += "\\n";
+        } else {
+            if (ch == '\\' || ch == '"') quoted += '\\';
+            quoted += ch;
+        }
+    }
+    return quoted + "\"";
+}
+
+bool parse_line_control(const std::string &text, bool marker,
+        uint32_t &line, std::string &filename) {
+    const char *cur = text.data(), *end = cur + text.size();
+    auto skip_space = [&]() {
+        while (cur != end && std::isspace(static_cast<unsigned char>(*cur))) cur++;
+    };
+    skip_space();
+    auto number = std::from_chars(cur, end, line);
+    if (number.ec != std::errc()) return false;
+    cur = number.ptr;
+    if (cur != end && *cur != '"' && !std::isspace(static_cast<unsigned char>(*cur))) return false;
+    skip_space();
+    std::string new_filename = filename;
+    bool has_filename = cur != end && *cur == '"';
+    if (has_filename) {
+        if (!parse_line_filename(cur, end, new_filename)) return false;
+        skip_space();
+    }
+    if (cur != end && (!marker || !has_filename)) return false;
+    while (cur != end) {
+        if (!std::isdigit(static_cast<unsigned char>(*cur))) return false;
+        while (cur != end && std::isdigit(static_cast<unsigned char>(*cur))) cur++;
+        if (cur != end && !std::isspace(static_cast<unsigned char>(*cur))) return false;
+        skip_space();
+    }
+    filename = new_filename;
+    return true;
 }
 
 } // namespace
@@ -69,6 +188,8 @@ CPreprocessor::CPreprocessor(CompilerOptions &compiler_options)
     macro_definitions["__LFORTRAN_MINOR__"] = md;
     md.expansion = std::to_string(LFORTRAN_PATCHLEVEL);
     macro_definitions["__LFORTRAN_PATCHLEVEL__"] = md;
+    md.expansion = "8";  // PRIF revision 0.8: https://doi.org/10.25344/S4Z88F
+    macro_definitions["__LFORTRAN_PRIF_REV__"] = md;
     if (compiler_options.platform == Platform::Windows) {
         md.expansion = "1";
         macro_definitions["_WIN32"] = md;
@@ -146,26 +267,6 @@ std::string CPreprocessor::token(unsigned char *tok, unsigned char* cur) const
     return std::string((char *)tok, cur - tok);
 }
 
-void handle_continuation_lines(std::string &s, unsigned char *&cur);
-
-std::string parse_continuation_lines(unsigned char *&cur) {
-    std::string output;
-    while (*cur != '\n') {
-        output += *cur;
-        cur++;
-    }
-    cur++;
-    handle_continuation_lines(output, cur);
-    return output;
-}
-
-void handle_continuation_lines(std::string &s, unsigned char *&cur) {
-    if (s.size() > 0 && s[s.size()-1] == '\\') {
-        s = s.substr(0, s.size()-1);
-        s += parse_continuation_lines(cur);
-    }
-}
-
 // Parse a macro declaration argument, e.g. in:
 // f(a,b, c,  d  )
 std::string parse_argument(unsigned char *string_start, unsigned char *old_cur, unsigned char *&cur) {
@@ -191,14 +292,16 @@ std::string parse_argument(unsigned char *string_start, unsigned char *old_cur, 
     return arg;
 }
 
-void consume_string_literal(std::string &arg, unsigned char *&cur) {
+void consume_string_literal(std::string &arg, unsigned char *&cur,
+        unsigned char *string_start, const CPPStringTokens *string_tokens) {
     unsigned char quote = *cur;
     arg += *cur;
     cur++;
     while (*cur != '\0') {
         arg += *cur;
         if (*cur == quote) {
-            if (*(cur + 1) == quote) {
+            if (*(cur + 1) == quote && !(string_tokens
+                    && string_tokens->count(cur + 1 - string_start))) {
                 // escaped quote (doubled): consume the second one too
                 cur++;
                 arg += *cur;
@@ -211,7 +314,46 @@ void consume_string_literal(std::string &arg, unsigned char *&cur) {
     }
 }
 
-std::string match_parentheses(unsigned char *string_start, unsigned char *&cur) {
+// Line-control operands use C quoting and comment separators, including
+// while expanding macros. Ordinary Fortran text keeps its own quoting rules.
+bool consume_line_control_token(std::string &text,
+        unsigned char *string_start, unsigned char *&cur) {
+    unsigned char *start = cur;
+    if (*cur == '"' || *cur == '\'') {
+        unsigned char quote = *cur++;
+        while (*cur != quote) {
+            if (*cur == '\0' || *cur == '\n') {
+                Location loc;
+                loc.first = source_offset(start - string_start);
+                loc.last = loc.first;
+                throw PreprocessorError("unterminated string literal in line control", loc);
+            }
+            if (*cur == '\\' && cur[1] != '\0' && cur[1] != '\n') cur++;
+            cur++;
+        }
+        cur++;
+        text.append(reinterpret_cast<char *>(start), cur - start);
+        return true;
+    }
+    if (*cur == '/' && cur[1] == '*') {
+        cur += 2;
+        while (*cur != '\0' && !(*cur == '*' && cur[1] == '/')) cur++;
+        if (*cur == '\0') {
+            Location loc;
+            loc.first = source_offset(start - string_start);
+            loc.last = loc.first;
+            throw PreprocessorError("unterminated comment in line control", loc);
+        }
+        cur += 2;
+        text += ' ';
+        return true;
+    }
+    return false;
+}
+
+std::string match_parentheses(unsigned char *string_start, unsigned char *&cur,
+        CPPTokenMode token_mode, const CPPStringTokens *input_tokens,
+        CPPStringTokens *argument_tokens) {
     LCOMPILERS_ASSERT(*cur == '(')
     unsigned char *old_cur = cur;
     std::string arg;
@@ -224,11 +366,19 @@ std::string match_parentheses(unsigned char *string_start, unsigned char *&cur) 
             loc.last = loc.first;
             throw PreprocessorError("unmatched parentheses", loc);
         }
+        if (consume_expanded_string(arg, string_start, cur,
+                input_tokens, argument_tokens)) continue;
+        if (token_mode == CPPTokenMode::LineControl
+                && consume_line_control_token(arg, string_start, cur)) continue;
         if (*cur == '(') {
-            arg += match_parentheses(string_start, cur);
+            CPPStringTokens nested_tokens;
+            std::string nested = match_parentheses(string_start, cur, token_mode,
+                input_tokens, &nested_tokens);
+            append_string_tokens(argument_tokens, nested_tokens, arg.size());
+            arg += nested;
             LCOMPILERS_ASSERT(*cur == ')')
         } else if (*cur == '"' || *cur == '\'') {
-            consume_string_literal(arg, cur);
+            consume_string_literal(arg, cur, string_start, input_tokens);
         } else {
             arg += *cur;
         }
@@ -240,7 +390,9 @@ std::string match_parentheses(unsigned char *string_start, unsigned char *&cur) 
 
 // Parse a macro call argument, e.g. in:
 // ASSERT(fn(3, 5))
-std::string parse_argument2(unsigned char *string_start, unsigned char *old_cur, unsigned char *&cur) {
+std::string parse_argument2(unsigned char *string_start, unsigned char *old_cur,
+        unsigned char *&cur, CPPTokenMode token_mode,
+        const CPPStringTokens *input_tokens, CPPStringTokens *argument_tokens) {
     std::string arg;
     while (*cur != ')' && *cur != ',') {
         if (*cur == '\0') {
@@ -249,11 +401,19 @@ std::string parse_argument2(unsigned char *string_start, unsigned char *old_cur,
             loc.last = loc.first;
             throw PreprocessorError("Argument list is not closed with ')'", loc);
         }
+        if (consume_expanded_string(arg, string_start, cur,
+                input_tokens, argument_tokens)) continue;
+        if (token_mode == CPPTokenMode::LineControl
+                && consume_line_control_token(arg, string_start, cur)) continue;
         if (*cur == '(') {
-            arg += match_parentheses(string_start, cur);
+            CPPStringTokens nested_tokens;
+            std::string nested = match_parentheses(string_start, cur, token_mode,
+                input_tokens, &nested_tokens);
+            append_string_tokens(argument_tokens, nested_tokens, arg.size());
+            arg += nested;
             LCOMPILERS_ASSERT(*cur == ')')
         } else if (*cur == '"' || *cur == '\'') {
-            consume_string_literal(arg, cur);
+            consume_string_literal(arg, cur, string_start, input_tokens);
         } else {
             arg += *cur;
         }
@@ -262,20 +422,51 @@ std::string parse_argument2(unsigned char *string_start, unsigned char *old_cur,
     return arg;
 }
 
-std::vector<std::string> parse_arguments(unsigned char *string_start, unsigned char *&cur, bool skip_spaces) {
+std::vector<std::string> parse_arguments(unsigned char *string_start,
+        unsigned char *&cur, bool skip_spaces,
+        CPPTokenMode token_mode=CPPTokenMode::Fortran,
+        const CPPStringTokens *input_tokens=nullptr,
+        std::vector<CPPStringTokens> *argument_tokens=nullptr) {
     std::vector<std::string> args;
     LCOMPILERS_ASSERT(*cur == '(');
     unsigned char *old_cur = cur;
     cur++;
-    while (*cur != ')') {
+    // Every comma separates two arguments, each of which may be empty, so
+    // `M()` has one (empty) argument and `M(a,)` has two.
+    for (;;) {
+        CPPStringTokens tokens;
         if (skip_spaces) {
             args.push_back(parse_argument(string_start, old_cur, cur));
         } else {
-            args.push_back(parse_argument2(string_start, old_cur, cur));
+            args.push_back(parse_argument2(string_start, old_cur, cur, token_mode,
+                input_tokens, &tokens));
         }
-        if (*cur == ',') cur++;
+        if (argument_tokens) argument_tokens->push_back(std::move(tokens));
+        if (*cur != ',') break;
+        cur++;
     }
     return args;
+}
+
+// Match the arguments of a function-like macro call to the macro parameters.
+// The single empty argument of `M()` means no arguments if `M` has no
+// parameters.
+void check_macro_arguments(const std::string &macro_name,
+        const std::vector<std::string> &params, std::vector<std::string> &args,
+        std::vector<CPPStringTokens> *argument_tokens, const Location &loc) {
+    if (params.empty() && args.size() == 1
+            && args[0].find_first_not_of(" \t\r\n") == std::string::npos) {
+        args.clear();
+        if (argument_tokens) argument_tokens->clear();
+    }
+    if (args.size() != params.size()) {
+        auto arguments = [](size_t n) {
+            return std::to_string(n) + (n == 1 ? " argument" : " arguments");
+        };
+        throw PreprocessorError("macro '" + macro_name + "' requires "
+            + arguments(params.size()) + ", but " + std::to_string(args.size())
+            + " given", loc);
+    }
 }
 
 void interval_end(LocationManager &lm, size_t output_len,
@@ -332,26 +523,300 @@ int parse_bexpr(unsigned char *string_start, unsigned char *&cur, const cpp_symt
 
 }
 
+namespace {
+
+// Piecewise linear map from offsets in the spliced text to offsets in the
+// original text: offset `p >= spliced[k]` (the last such `k`) maps to
+// `orig[k] + (p - spliced[k])`.
+struct SpliceMap {
+    std::vector<uint32_t> spliced{0};
+    std::vector<uint32_t> orig{0};
+    // Positions in the spliced text that end the original (physical) lines,
+    // used to compute the original line numbers (e.g. for `__LINE__`). A
+    // spliced newline is represented by the character preceding the splice.
+    std::vector<uint32_t> newlines;
+
+    void add(size_t spliced_pos, size_t orig_pos) {
+        if (spliced.back() == spliced_pos) {
+            orig.back() = source_offset(orig_pos);
+        } else {
+            spliced.push_back(source_offset(spliced_pos));
+            orig.push_back(source_offset(orig_pos));
+        }
+    }
+
+    // Index of the linear piece containing `pos`
+    size_t piece(uint32_t pos) const {
+        return std::upper_bound(spliced.begin(), spliced.end(), pos)
+            - spliced.begin() - 1;
+    }
+
+    uint32_t map(uint32_t pos) const {
+        size_t k = piece(pos);
+        return orig[k] + (pos - spliced[k]);
+    }
+};
+
+// Splice lines like the (traditional) C preprocessor does before anything
+// else: every backslash followed by optional horizontal whitespace and a
+// newline is removed, everywhere in the source. The removed newlines are
+// emitted after the end of the logical line, so that the following lines keep
+// their line numbers. Returns false if there is nothing to splice.
+bool splice_lines(const std::string &input, std::string &out,
+        SpliceMap &splices) {
+    size_t n = input.size();
+    size_t pending = 0;
+    bool spliced = false;
+    size_t i = 0;
+    out.reserve(n);
+    while (i < n) {
+        char c = input[i];
+        if (c == '\\') {
+            size_t j = i + 1;
+            while (j < n && (input[j] == ' ' || input[j] == '\t'
+                    || input[j] == '\v' || input[j] == '\f'
+                    || input[j] == '\r')) j++;
+            if (j < n && input[j] == '\n') {
+                spliced = true;
+                splices.newlines.push_back(
+                    source_offset(out.empty() ? 0 : out.size() - 1));
+                pending++;
+                i = j + 1;
+                splices.add(out.size(), i);
+                continue;
+            }
+        }
+        if (c == '\n') splices.newlines.push_back(source_offset(out.size()));
+        out.push_back(c);
+        i++;
+        if (c == '\n' && pending > 0) {
+            splices.add(out.size(), i);
+            out.append(pending, '\n');
+            splices.add(out.size(), i);
+            pending = 0;
+        }
+    }
+    if (pending > 0) {
+        splices.add(out.size(), i);
+        out.append(pending, '\n');
+        splices.add(out.size(), i);
+    }
+    return spliced;
+}
+
+// Map the location `loc` in the spliced text to the original text
+void unsplice_location(Location &loc, const SpliceMap &splices) {
+    uint32_t first = loc.first, last = loc.last;
+    loc.first = splices.map(first);
+    loc.last = last < first ? loc.first : splices.map(last);
+}
+
+// Locate the diagnostics from index `first` on, raised while preprocessing
+// the text `text` of the file `filename` read by `#include`, in that file.
+// The location manager only knows the file that includes it, so the
+// positions in `text` cannot be left for it to resolve.
+void locate_in_include(diag::Diagnostics &diagnostics, size_t first,
+        const std::string &text, const std::string &filename) {
+    std::vector<uint32_t> newlines;
+    for (uint32_t pos = 0; pos < text.size(); pos++) {
+        if (text[pos] == '\n') newlines.push_back(pos);
+    }
+    for (size_t i = first; i < diagnostics.diagnostics.size(); i++) {
+        for (auto &label : diagnostics.diagnostics[i].labels) {
+            for (auto &span : label.spans) {
+                // Already located in a file included by this one
+                if (span.located) continue;
+                LocationManager::file_pos_to_linecol(newlines, span.loc.first,
+                    span.first_line, span.first_column);
+                LocationManager::file_pos_to_linecol(newlines, span.loc.last,
+                    span.last_line, span.last_column);
+                if (span.last_line < span.first_line
+                        || (span.last_line == span.first_line
+                            && span.last_column < span.first_column)) {
+                    span.last_line = span.first_line;
+                    span.last_column = span.first_column;
+                }
+                span.filename = filename;
+                span.located = true;
+            }
+        }
+    }
+}
+
+}
+
 Result<std::string> CPreprocessor::run(const std::string &input, LocationManager &lm,
         cpp_symtab &macro_definitions, diag::Diagnostics &diagnostics,
-        bool macro_expansion) const {
+        bool macro_expansion, const std::string *logical_filename,
+        CPPTokenMode token_mode) const {
+    const std::string &filename = logical_filename
+        ? *logical_filename : lm.files.back().in_filename;
+    std::string spliced;
+    SpliceMap splices;
+    if (macro_expansion || !splice_lines(input, spliced, splices)) {
+        return run_spliced(input, lm, macro_definitions, diagnostics,
+            macro_expansion, nullptr, filename, token_mode);
+    }
+    size_t n_newlines0 = lm.files.back().in_newlines0.size();
+    size_t n_newlines = lm.files.back().in_newlines.size();
+    size_t n_starts = lm.files.back().out_start0.size();
+    size_t n_intervals = lm.files.back().in_size0.size();
+    size_t n_diagnostics = diagnostics.diagnostics.size();
+    Result<std::string> res = run_spliced(spliced, lm, macro_definitions,
+        diagnostics, macro_expansion, &splices.newlines, filename, token_mode);
+    for (size_t i = n_diagnostics; i < diagnostics.diagnostics.size(); i++) {
+        for (auto &label : diagnostics.diagnostics[i].labels) {
+            for (auto &span : label.spans) {
+                unsplice_location(span.loc, splices);
+            }
+        }
+    }
+    LocationManager::FileLocations &fl = lm.files.back();
+    if (!res.ok) {
+        if (!fl.preprocessor) {
+            // The location manager was reset to the (spliced) input
+            fl.in_newlines.resize(n_newlines);
+            lm.init_simple(input);
+        }
+        return res;
+    }
+    // Line numbers refer to the original text
+    fl.in_newlines0.resize(n_newlines0);
+    lm.get_newlines(input, fl.in_newlines0);
+    // Map the intervals created for the spliced text to the original text,
+    // splitting the 1:1 intervals where a line was spliced
+    std::vector<uint32_t> out_start0(fl.out_start0.begin(),
+        fl.out_start0.begin() + n_starts);
+    std::vector<uint32_t> in_start0(fl.in_start0.begin(),
+        fl.in_start0.begin() + n_starts);
+    std::vector<uint32_t> in_size0(fl.in_size0.begin(),
+        fl.in_size0.begin() + n_intervals);
+    std::vector<uint32_t> interval_type0(fl.interval_type0.begin(),
+        fl.interval_type0.begin() + n_intervals);
+    size_t n_new = fl.in_size0.size() - n_intervals;
+    for (size_t k = 0; k < n_new; k++) {
+        uint32_t out = fl.out_start0[n_starts + k];
+        uint32_t in = fl.in_start0[n_starts + k];
+        uint32_t size = fl.in_size0[n_intervals + k];
+        uint32_t type = fl.interval_type0[n_intervals + k];
+        if (type == 0) {
+            uint32_t in_end = in + (fl.out_start0[n_starts + k + 1] - out);
+            for (;;) {
+                size_t next = splices.piece(in) + 1;
+                uint32_t piece_end = in_end;
+                if (next < splices.spliced.size()
+                        && splices.spliced[next] < in_end) {
+                    piece_end = splices.spliced[next];
+                }
+                out_start0.push_back(out);
+                in_start0.push_back(splices.map(in));
+                in_size0.push_back(piece_end - in);
+                interval_type0.push_back(0);
+                if (piece_end == in_end) break;
+                out += piece_end - in;
+                in = piece_end;
+            }
+        } else {
+            uint32_t orig_in = splices.map(in);
+            out_start0.push_back(out);
+            in_start0.push_back(orig_in);
+            in_size0.push_back(size == 0 ? 0
+                : splices.map(in + size - 1) + 1 - orig_in);
+            interval_type0.push_back(type);
+        }
+    }
+    out_start0.push_back(fl.out_start0.back());
+    in_start0.push_back(source_offset(input.size()));
+    fl.out_start0 = out_start0;
+    fl.in_start0 = in_start0;
+    fl.in_size0 = in_size0;
+    fl.interval_type0 = interval_type0;
+    return res;
+}
+
+Result<std::string> CPreprocessor::run_spliced(const std::string &input,
+        LocationManager &lm, cpp_symtab &macro_definitions,
+        diag::Diagnostics &diagnostics, bool macro_expansion,
+        const std::vector<uint32_t> *newlines,
+        const std::string &filename, CPPTokenMode token_mode,
+        CPPStringTokens *string_tokens) const {
     LCOMPILERS_ASSERT(input[input.size()] == '\0');
     bool fixed_form_comments = compiler_options.fixed_form && !macro_expansion;
     unsigned char *string_start=(unsigned char*)(&input[0]);
     unsigned char *cur = string_start;
     std::string output;
+    CPPStringTokens input_string_tokens;
+    if (string_tokens) input_string_tokens.swap(*string_tokens);
     lm.files.back().preprocessor = true;
-    lm.get_newlines(input, lm.files.back().in_newlines0);
+    bool source_fragment = macro_expansion && newlines != nullptr;
+    std::vector<uint32_t> input_newlines;
+    if (!newlines) {
+        lm.get_newlines(input, input_newlines);
+        newlines = &input_newlines;
+    }
+    lm.files.back().in_newlines0.insert(lm.files.back().in_newlines0.end(),
+        newlines->begin(), newlines->end());
     lm.files.back().out_start0.push_back(0);
     lm.files.back().in_start0.push_back(0);
     std::vector<ConditionalDirective> ConditionalDirective_stack;
     bool branch_enabled = true;
-    macro_definitions["__FILE__"].expansion = "\"" + lm.files.back().in_filename + "\"";
+    // Logical locations affect builtins, not physical diagnostic mappings or
+    // the directory used to look up include files.
+    std::string logical_filename = filename;
+    // Like cpp, a quoted #include is searched first in the directory of the
+    // file that contains the directive.
+    std::string current_dir = parent_path(filename);
+    int64_t line_offset = source_fragment
+        ? static_cast<int64_t>(lm.files.back().current_line) - 1 : 0;
+    auto physical_line_at = [&](unsigned char *pos) {
+        // Consecutive splices can put several newline markers at one offset.
+        return static_cast<uint32_t>(std::lower_bound(newlines->begin(),
+            newlines->end(), source_offset(pos - string_start)) - newlines->begin() + 1);
+    };
+    auto logical_line_at = [&](unsigned char *pos) {
+        return macro_expansion && !source_fragment ? lm.files.back().current_line
+            : static_cast<uint32_t>(physical_line_at(pos) + line_offset);
+    };
+    // The files read by `#include`, see `FileLocations::cpp_includes`
+    std::vector<uint32_t> include_starts;
+    std::vector<LocationManager::FileLocations> includes;
+    // Leaves `lm` mapping `input` 1:1, as after an error raised in this run
+    auto fail = [&]() -> Result<std::string> {
+        lm.init_simple(input);
+        lm.files.back().preprocessor = false;
+        return Error();
+    };
     try {
     for (;;) {
         unsigned char *tok = cur;
         unsigned char *mar;
         unsigned char *t1, *t2, *t3, *t4;
+        std::string literal;
+        if (consume_expanded_string(literal, string_start, cur,
+                &input_string_tokens, nullptr)) {
+            if (!branch_enabled) continue;
+            if (string_tokens) string_tokens->emplace(output.size(), literal.size());
+            output.append(literal);
+            continue;
+        }
+        if (token_mode == CPPTokenMode::LineControl) {
+            std::string text;
+            if (consume_line_control_token(text, string_start, cur)) {
+                interval_end_type_0(lm, output.size(), tok - string_start);
+                output.append(text);
+                interval_end(lm, output.size(), cur - string_start, cur - tok, 1);
+                continue;
+            }
+        }
+        if (!input_string_tokens.empty() && (*cur == '"' || *cur == '\'')) {
+            // A generated C token next to a Fortran literal is not a doubled
+            // Fortran quote; retain the boundary during argument rescanning.
+            consume_string_literal(literal, cur, string_start, &input_string_tokens);
+            if (*cur != '\0') cur++;
+            if (!branch_enabled) continue;
+            output.append(literal);
+            continue;
+        }
         if (fixed_form_comments && (cur == string_start || cur[-1] == '\n')
                 && (*cur == 'c' || *cur == 'C' || *cur == '*')) {
             // Fixed-form comment line: copy it verbatim, so that quotes in
@@ -373,7 +838,7 @@ Result<std::string> CPreprocessor::run(const std::string &input, LocationManager
             end = "\x00";
             newline = "\n";
             single_line_comment = "//" [^\n\x00]*;
-            multi_line_comment = "/*" ([^*\x00] | "*"[^/\x00])* "*/";
+            multi_line_comment = "/*" ([^*\x00] | "*"+[^*/\x00])* "*"+"/";
             unterminated_multi_line_comment = "/*" ([^*\x00] | "*"[^/\x00])* "\x00";
             comment = (single_line_comment | multi_line_comment);
             whitespace = [ \t\v\r]+;
@@ -420,13 +885,66 @@ Result<std::string> CPreprocessor::run(const std::string &input, LocationManager
                 output.append("\n");
                 continue;
             }
+            line_control_space = [ \t\v\f\r] | multi_line_comment;
+            "#" line_control_space* @t1 ("line" line_control_space | digits) {
+                if (!branch_enabled) {
+                    while (*cur != '\0' && *cur != '\n') cur++;
+                    continue;
+                }
+                bool marker = std::isdigit(*t1);
+                cur = marker ? t1 : t1 + 4;
+                unsigned char *control_start = cur;
+                std::string control;
+                while (*cur != '\n' && *cur != '\0') {
+                    if (!consume_line_control_token(control, string_start, cur)) {
+                        control += *cur++;
+                    }
+                }
+                unsigned char *control_end = cur;
+                if (*cur == '\n') cur++;
+                std::string expanded = control;
+                if (!marker) {
+                    // Keep original operand offsets until expansion; removing
+                    // comments here would lose builtin locations after them.
+                    std::vector<uint32_t> control_newlines;
+                    uint32_t start = source_offset(control_start - string_start);
+                    uint32_t end = source_offset(control_end - string_start);
+                    for (auto it = std::lower_bound(newlines->begin(), newlines->end(), start);
+                            it != newlines->end() && *it < end; ++it) {
+                        control_newlines.push_back(*it - start);
+                    }
+                    LocationManager lm_tmp = lm;
+                    lm_tmp.files.back().current_line = logical_line_at(control_start);
+                    Result<std::string> res = run_spliced(token(control_start, control_end),
+                        lm_tmp, macro_definitions, diagnostics, true,
+                        &control_newlines, logical_filename,
+                        CPPTokenMode::LineControl);
+                    if (!res.ok) return fail();
+                    expanded = res.result;
+                }
+                uint32_t line;
+                std::string next_filename = logical_filename;
+                if (parse_line_control(expanded, marker, line, next_filename)) {
+                    line_offset = static_cast<int64_t>(line) - physical_line_at(cur);
+                    logical_filename = next_filename;
+                }
+                std::string directive = (marker ? "# " : "#line") + expanded + "\n";
+                if (directive == token(tok, cur)) {
+                    output.append(directive);
+                } else {
+                    interval_end_type_0(lm, output.size(), tok - string_start);
+                    output.append(directive);
+                    interval_end(lm, output.size(), cur - string_start,
+                        cur - tok, 1);
+                }
+                continue;
+            }
             "#" whitespace? "define" whitespace @t1 name @t2 (whitespace? | whitespace @t3 [^\n\x00]* @t4 ) newline  {
                 if (!branch_enabled) continue;
                 std::string macro_name = token(t1, t2), macro_subs;
                 if (t3 != nullptr) {
                     LCOMPILERS_ASSERT(t4 != nullptr);
                     macro_subs = token(t3, t4);
-                    handle_continuation_lines(macro_subs, cur);
                 }
                 CPPMacro fn;
                 fn.expansion = macro_subs;
@@ -439,7 +957,6 @@ Result<std::string> CPreprocessor::run(const std::string &input, LocationManager
                 if (!branch_enabled) continue;
                 std::string macro_name = token(t1, t2),
                         macro_subs = token(t3, t4);
-                handle_continuation_lines(macro_subs, cur);
                 CPPMacro fn;
                 fn.expansion = macro_subs;
                 macro_definitions[macro_name] = fn;
@@ -451,7 +968,6 @@ Result<std::string> CPreprocessor::run(const std::string &input, LocationManager
                 if (!branch_enabled) continue;
                 std::string macro_name = token(t1, t2),
                         macro_subs = token(t3, t4);
-                handle_continuation_lines(macro_subs, cur);
                 CPPMacro fn;
                 fn.function_like = true;
                 fn.args = {};
@@ -464,7 +980,6 @@ Result<std::string> CPreprocessor::run(const std::string &input, LocationManager
                 if (!branch_enabled) continue;
                 std::string macro_name = token(t1, t2),
                         macro_subs = token(t3, t4);
-                handle_continuation_lines(macro_subs, cur);
                 std::vector<std::string> args = parse_arguments(string_start, t2, true);
                 CPPMacro fn;
                 fn.function_like = true;
@@ -665,7 +1180,11 @@ Result<std::string> CPreprocessor::run(const std::string &input, LocationManager
                 if (!branch_enabled) continue;
                 std::string filename = token(t1, t2);
                 std::vector<std::filesystem::path> include_dirs;
-                include_dirs.push_back(parent_path(lm.files.back().in_filename));
+                std::string main_dir = parent_path(lm.files.back().in_filename);
+                if (t1[-1] == '"' && current_dir != main_dir) {
+                    include_dirs.push_back(current_dir);
+                }
+                include_dirs.push_back(main_dir);
                 include_dirs.insert(include_dirs.end(),
                                     compiler_options.po.include_dirs.begin(),
                                     compiler_options.po.include_dirs.end());
@@ -691,15 +1210,28 @@ Result<std::string> CPreprocessor::run(const std::string &input, LocationManager
                     throw PreprocessorError("Include file '" + filename + "' not found. If an include path is available, please use the `-I` option to specify it.", loc);
                 }
 
-                LocationManager lm_tmp = lm; // Make a copy
+                // The included file gets locations of its own. While it is
+                // preprocessed it keeps the name of the file being compiled,
+                // in whose directory the files it includes are searched too.
+                LocationManager lm_tmp;
+                lm_tmp.files.emplace_back();
+                lm_tmp.files.back().in_filename = lm.files.back().in_filename;
                 if (include.size() == 0 || include[include.size()-1] != '\n') {
                     include.append("\n");
                 }
-                Result<std::string> res = run(include, lm_tmp, macro_definitions, diagnostics);
+                size_t n_diagnostics = diagnostics.diagnostics.size();
+                Result<std::string> res = run(include, lm_tmp, macro_definitions,
+                    diagnostics, false, &filename);
+                locate_in_include(diagnostics, n_diagnostics, include, filename);
                 if (res.ok) {
                     include = res.result;
                 } else {
-                    return res.error;
+                    return fail();
+                }
+                if (!include.empty()) {
+                    lm_tmp.files.back().in_filename = filename;
+                    include_starts.push_back(source_offset(output.size()));
+                    includes.push_back(std::move(lm_tmp.files.back()));
                 }
 
                 // Prepare the start of the interval
@@ -721,7 +1253,15 @@ Result<std::string> CPreprocessor::run(const std::string &input, LocationManager
                     // not followed by ( is not treated as a macro invocation
                     if (macro_definitions[t].function_like) {
                         unsigned char *saved_cur = cur;
-                        while (*cur == ' ' || *cur == '\t') cur++;
+                        for (;;) {
+                            while (*cur == ' ' || *cur == '\t'
+                                    || (token_mode == CPPTokenMode::LineControl
+                                        && std::isspace(*cur))) cur++;
+                            if (token_mode != CPPTokenMode::LineControl
+                                    || *cur != '/' || cur[1] != '*') break;
+                            std::string comment;
+                            consume_line_control_token(comment, string_start, cur);
+                        }
                         if (*cur != '(') {
                             cur = saved_cur;
                             output.append(t);
@@ -734,49 +1274,52 @@ Result<std::string> CPreprocessor::run(const std::string &input, LocationManager
 
                     // Expand the macro once
                     std::string expansion;
+                    CPPStringTokens expansion_tokens;
+                    uint32_t macro_line = logical_line_at(tok);
                     if (macro_definitions[t].function_like) {
                         while (*cur == ' ' || *cur == '\t') cur++;
                         std::vector<std::string> args;
-                        args = parse_arguments(string_start, cur, false);
+                        std::vector<CPPStringTokens> argument_tokens;
+                        args = parse_arguments(string_start, cur, false, token_mode,
+                            &input_string_tokens, &argument_tokens);
                         if (*cur != ')') {
                             Location loc;
                             loc.first = source_offset(cur - string_start);
                             loc.last = loc.first;
                             throw PreprocessorError("expected ')'", loc);
                         }
+                        Location name_loc;
+                        name_loc.first = source_offset(tok - string_start);
+                        name_loc.last = source_offset(tok - string_start + t.size() - 1);
+                        check_macro_arguments(t, macro_definitions[t].args, args,
+                            &argument_tokens, name_loc);
+                        macro_line = logical_line_at(cur);
                         cur++;
                         std::vector<std::string> expanded_args = args;
                         for (size_t i = 0; i < args.size(); i++) {
                             LocationManager lm_tmp = lm;
-                            uint32_t pos = source_offset(cur - string_start);
-                            uint32_t line, col;
-                            std::string filename;
-                            lm.pos_to_linecol(pos, line, col, filename);
-                            lm_tmp.files.back().current_line = line;
-                            Result<std::string> res = run(expanded_args[i], lm_tmp, macro_definitions, diagnostics, true);
+                            lm_tmp.files.back().current_line = macro_line;
+                            Result<std::string> res = run_spliced(expanded_args[i], lm_tmp,
+                                macro_definitions, diagnostics, true, nullptr, logical_filename,
+                                token_mode, &argument_tokens[i]);
                             if (res.ok) {
                                 expanded_args[i] = res.result;
                             } else {
-                                return res.error;
+                                return fail();
                             }
                         }
                         expansion = function_like_macro_expansion(
                             macro_definitions[t].args,
                             macro_definitions[t].expansion,
                             args,
-                            expanded_args);
+                            expanded_args, token_mode, &argument_tokens,
+                            &expansion_tokens);
                     } else {
                         if (t == "__LINE__") {
-                            uint32_t line;
-                            if (lm.files.back().current_line == 0) {
-                                uint32_t pos = source_offset(cur-string_start);
-                                uint32_t col;
-                                std::string filename;
-                                lm.pos_to_linecol(pos, line, col, filename);
-                            } else {
-                                line = lm.files.back().current_line;
-                            }
-                            expansion = std::to_string(line);
+                            expansion = std::to_string(macro_line);
+                        } else if (t == "__FILE__") {
+                            expansion = quote_line_filename(logical_filename);
+                            expansion_tokens.emplace(0, expansion.size());
                         } else {
                             expansion = macro_definitions[t].expansion;
                         }
@@ -789,17 +1332,14 @@ Result<std::string> CPreprocessor::run(const std::string &input, LocationManager
                         expansion2 = expansion;
                         LocationManager lm_tmp = lm; // Make a copy
 
-                        uint32_t pos = source_offset(cur-string_start);
-                        uint32_t line, col;
-                        std::string filename;
-                        lm.pos_to_linecol(pos, line, col, filename);
-                        lm_tmp.files.back().current_line = line;
-
-                        Result<std::string> res = run(expansion2, lm_tmp, macro_definitions, diagnostics, true);
+                        lm_tmp.files.back().current_line = macro_line;
+                        Result<std::string> res = run_spliced(expansion2, lm_tmp,
+                            macro_definitions, diagnostics, true, nullptr, logical_filename,
+                            token_mode, &expansion_tokens);
                         if (res.ok) {
                             expansion = res.result;
                         } else {
-                            return res.error;
+                            return fail();
                         }
                         i++;
                         if (i == 40) {
@@ -811,6 +1351,7 @@ Result<std::string> CPreprocessor::run(const std::string &input, LocationManager
                     }
 
                     // Output the final recursively expanded macro
+                    append_string_tokens(string_tokens, expansion_tokens, output.size());
                     output.append(expansion);
 
                     // Prepare the end of the interval
@@ -845,9 +1386,7 @@ Result<std::string> CPreprocessor::run(const std::string &input, LocationManager
     }
     } catch (const LFortran::PreprocessorError &e) {
         diagnostics.add(e.d);
-        lm.init_simple(input);
-        lm.files.back().preprocessor = false;
-        return Error();
+        return fail();
     }
     lm.files.back().out_start0.push_back(source_offset(output.size()));
     lm.files.back().in_start0.push_back(source_offset(input.size()));
@@ -856,6 +1395,8 @@ Result<std::string> CPreprocessor::run(const std::string &input, LocationManager
     lm.files.back().in_size0.push_back(
         lm.files.back().out_start0[N+1] - lm.files.back().out_start0[N]);
     lm.files.back().interval_type0.push_back(0);
+    lm.files.back().cpp_include_starts = std::move(include_starts);
+    lm.files.back().cpp_includes = std::move(includes);
 
     // Uncomment for debugging
     /*
@@ -920,7 +1461,9 @@ std::string function_like_macro_expansion(
             std::vector<std::string> &def_args,
             std::string &expansion,
             std::vector<std::string> &call_args,
-            std::vector<std::string> &expanded_args) {
+            std::vector<std::string> &expanded_args, CPPTokenMode token_mode,
+            const std::vector<CPPStringTokens> *argument_tokens,
+            CPPStringTokens *string_tokens) {
     LCOMPILERS_ASSERT(expansion[expansion.size()] == '\0');
     unsigned char *string_start=(unsigned char*)(&expansion[0]);
     unsigned char *cur = string_start;
@@ -928,6 +1471,8 @@ std::string function_like_macro_expansion(
     for (;;) {
         unsigned char *tok = cur;
         unsigned char *mar;
+        if (token_mode == CPPTokenMode::LineControl
+                && consume_line_control_token(output, string_start, cur)) continue;
         /*!re2c
             re2c:define:YYCURSOR = cur;
             re2c:define:YYMARKER = mar;
@@ -967,6 +1512,10 @@ std::string function_like_macro_expansion(
                 auto search = std::find(def_args.begin(), def_args.end(), t);
                 if (search != def_args.end()) {
                     size_t i = std::distance(def_args.begin(), search);
+                    if (argument_tokens) {
+                        append_string_tokens(string_tokens, (*argument_tokens)[i],
+                            output.size());
+                    }
                     output.append(expanded_args[i]);
                 } else {
                     output.append(t);
@@ -1035,6 +1584,9 @@ void get_next_token(unsigned char *string_start, unsigned char *&cur, CPPTokenTy
             re2c:yyfill:enable = 0;
             re2c:define:YYCTYPE = "unsigned char";
 
+            long_suffix = [lL] | "ll" | "LL";
+            int_suffix = [uU] long_suffix? | long_suffix [uU]?;
+
             * {
                 std::string t = token(tok, cur);
                 Location loc;
@@ -1047,7 +1599,6 @@ void get_next_token(unsigned char *string_start, unsigned char *&cur, CPPTokenTy
             whitespace { continue; }
             "//" [^\n\x00]* { continue; }
             "/*" ([^*\x00] | "*"[^/\x00])* "*/" { continue; }
-            "\\" whitespace? newline { continue; }
             "+" { type = CPPTokenType::TK_PLUS; return; }
             "-" { type = CPPTokenType::TK_MINUS; return; }
             "*" { type = CPPTokenType::TK_MUL; return; }
@@ -1070,9 +1621,14 @@ void get_next_token(unsigned char *string_start, unsigned char *&cur, CPPTokenTy
             "/=" { type = CPPTokenType::TK_NE; return; }
             "!=" { type = CPPTokenType::TK_NE; return; }
             "==" { type = CPPTokenType::TK_EQ; return; }
-            int {
+            int int_suffix? {
                 str = token(tok, cur);
                 type = CPPTokenType::TK_INTEGER;
+                // Discard a C integer suffix (`1L`, `1u`, `1ULL`, ...)
+                while (str.back() == 'u' || str.back() == 'U'
+                        || str.back() == 'l' || str.back() == 'L') {
+                    str.pop_back();
+                }
                 if (str.size() > 2 && isalpha(str[1])) {
                     char ch = str[1];
                     str = str.substr(2);
@@ -1129,30 +1685,23 @@ std::string accept_name(unsigned char *string_start, unsigned char *&cur) {
 
 int parse_term(unsigned char *string_star, unsigned char *&cur, const cpp_symtab &macro_definitions);
 int parse_factor(unsigned char *string_start, unsigned char *&cur, const cpp_symtab &macro_definitions);
-int parse_bfactor(unsigned char *string_start, unsigned char *&cur, const cpp_symtab &macro_definitions);
+int parse_relation(unsigned char *string_start, unsigned char *&cur, const cpp_symtab &macro_definitions);
 
 /*
 b-expr
-    = b-factor (("&&"|"||") b-factor)*
+    = relation (("&&"|"||") relation)*
 */
 int parse_bexpr(unsigned char *string_start, unsigned char *&cur, const cpp_symtab &macro_definitions) {
-    int tmp = parse_bfactor(string_start, cur, macro_definitions);
+    int tmp = parse_relation(string_start, cur, macro_definitions);
 
     CPPTokenType type;
     std::string str;
     unsigned char *old_cur = cur;
     get_next_token(string_start, cur, type, str);
-    while (type == CPPTokenType::TK_AND || type == CPPTokenType::TK_OR || type == CPPTokenType::TK_BITOR
-        || type == CPPTokenType::TK_BITAND || type == CPPTokenType::TK_BITXOR) {
-        bool factor = parse_bfactor(string_start, cur, macro_definitions) > 0;
+    while (type == CPPTokenType::TK_AND || type == CPPTokenType::TK_OR) {
+        bool factor = parse_relation(string_start, cur, macro_definitions) > 0;
         if (type == CPPTokenType::TK_AND) {
             tmp = (int)( (tmp > 0) && factor );
-        } else if (type == CPPTokenType::TK_BITOR) {
-            tmp = (int)( (tmp > 0) | factor );
-        } else if (type == CPPTokenType::TK_BITAND) {
-            tmp = (int)( (tmp > 0) & factor );
-        } else if (type == CPPTokenType::TK_BITXOR) {
-            tmp = (int)( (tmp > 0) ^ factor );
         } else {
             tmp = (int)( (tmp > 0) || factor );
         }
@@ -1242,8 +1791,10 @@ int parse_term(unsigned char *string_start, unsigned char *&cur, const cpp_symta
 /*
 factor
     = TK_INTEGER
+    | "defined(" TK_NAME ")"
+    | "defined" TK_NAME
     | TK_NAME
-    | (-,+) factor
+    | (-,+,!) factor
     | "(" b-expr ")"
 */
 int parse_factor(unsigned char *string_start, unsigned char *&cur, const cpp_symtab &macro_definitions) {
@@ -1251,8 +1802,29 @@ int parse_factor(unsigned char *string_start, unsigned char *&cur, const cpp_sym
     std::string str;
     unsigned char *old_cur = cur;
     get_next_token(string_start, cur, type, str);
-    if (type == CPPTokenType::TK_NAME) {
+    if (type == CPPTokenType::TK_NAME && str == "defined") {
+        std::string macro_name;
+        get_next_token(string_start, cur, type, str);
+        if (type == CPPTokenType::TK_LPAREN) {
+            macro_name = accept_name(string_start, cur);
+            accept(string_start, cur, CPPTokenType::TK_RPAREN);
+        } else if (type == CPPTokenType::TK_NAME) {
+            macro_name = str;
+        } else {
+            Location loc;
+            loc.first = source_offset(old_cur - string_start);
+            loc.last = loc.first;
+            throw PreprocessorError("Unexpected token "
+                + token_type_to_string(type)
+                + ", expected '(' or 'name'", loc);
+        }
+        return macro_definitions.find(macro_name) != macro_definitions.end();
+    } else if (type == CPPTokenType::TK_NAME) {
         if (macro_definitions.find(str) != macro_definitions.end()) {
+            const std::string macro_name = str;
+            Location name_loc;
+            name_loc.first = source_offset(cur - macro_name.size() - string_start);
+            name_loc.last = source_offset(cur - 1 - string_start);
             std::string v;
             if (macro_definitions.at(str).function_like) {
                 unsigned char *saved_cur = cur;
@@ -1270,6 +1842,8 @@ int parse_factor(unsigned char *string_start, unsigned char *&cur, const cpp_sym
                     throw PreprocessorError("expected ')'", loc);
                 }
                 cur++;
+                check_macro_arguments(macro_name, macro_definitions.at(str).args,
+                    args, nullptr, name_loc);
                 std::vector<std::string> margs = macro_definitions.at(str).args;
                 std::string mexpansion = macro_definitions.at(str).expansion;
                 v = function_like_macro_expansion(
@@ -1280,8 +1854,24 @@ int parse_factor(unsigned char *string_start, unsigned char *&cur, const cpp_sym
             } else {
                 v = macro_definitions.at(str).expansion;
             }
-            unsigned char *cur2 = (unsigned char*)(&v[0]);
-            int i = parse_expr(string_start, cur2, macro_definitions);
+            // The body is evaluated as a whole expression. It is a separate
+            // buffer, so locations inside it are relative to `body`; errors
+            // in it are reported at the macro name.
+            unsigned char *body = (unsigned char*)(&v[0]);
+            unsigned char *cur2 = body;
+            int i;
+            try {
+                i = parse_bexpr(body, cur2, macro_definitions);
+                get_next_token(body, cur2, type, str);
+                if (type != CPPTokenType::TK_EOF) {
+                    throw PreprocessorError("Unexpected token '"
+                        + token_type_to_string(type)
+                        + "' in the expansion of macro '" + macro_name
+                        + "'", name_loc);
+                }
+            } catch (const PreprocessorError &e) {
+                throw PreprocessorError(e.d.message, name_loc);
+            }
             return i;
         } else {
             // If the variable/macro is not defined, we evaluate it as 0
@@ -1296,6 +1886,9 @@ int parse_factor(unsigned char *string_start, unsigned char *&cur, const cpp_sym
     } else if (type == CPPTokenType::TK_PLUS) {
         int result = parse_factor(string_start, cur, macro_definitions);
         return +result;
+    } else if (type == CPPTokenType::TK_NEG) {
+        int result = parse_factor(string_start, cur, macro_definitions);
+        return !result;
     } else if (type == CPPTokenType::TK_LPAREN) {
         int result = parse_bexpr(string_start, cur, macro_definitions);
         accept(string_start, cur, CPPTokenType::TK_RPAREN);
@@ -1353,51 +1946,6 @@ int parse_relation(unsigned char *string_start, unsigned char *&cur, const cpp_s
     } else {
         cur = old_cur; // Revert the last token, as we will not consume it
         return lhs;
-    }
-}
-
-/*
-b-factor
-    = "defined(" TK_NAME ")"
-    | "defined" TK_NAME
-    | "!" b-factor
-    | relation
-*/
-int parse_bfactor(unsigned char *string_start, unsigned char *&cur, const cpp_symtab &macro_definitions) {
-    CPPTokenType type;
-    std::string str;
-    unsigned char *old_cur = cur;
-    get_next_token(string_start, cur, type, str);
-    if (type == CPPTokenType::TK_NAME && str == "defined") {
-        std::string macro_name;
-        get_next_token(string_start, cur, type, str);
-        if (type == CPPTokenType::TK_LPAREN) {
-            macro_name = accept_name(string_start, cur);
-            accept(string_start, cur, CPPTokenType::TK_RPAREN);
-        } else if (type == CPPTokenType::TK_NAME) {
-            macro_name = str;
-        } else {
-            Location loc;
-            loc.first = source_offset(old_cur - string_start);
-            loc.last = loc.first;
-            throw PreprocessorError("Unexpected token "
-                + token_type_to_string(type)
-                + ", expected '(' or 'name'", loc);
-        }
-        if (macro_definitions.find(macro_name) != macro_definitions.end()) {
-            return true;
-        } else {
-            return false;
-        }
-    } else if (type == CPPTokenType::TK_NEG) {
-        bool bresult = parse_bfactor(string_start, cur, macro_definitions) > 0;
-        bresult = !bresult; // Apply "!"
-        return (int) bresult;
-    } else {
-        // For everything else we commit to relation and handle any potential errors there:
-        cur = old_cur; // Restore the token
-        int result = parse_relation(string_start, cur, macro_definitions);
-        return result;
     }
 }
 

@@ -1,6 +1,8 @@
 #include <tests/doctest.h>
 
+#include <algorithm>
 #include <fstream>
+#include <functional>
 #include <sstream>
 
 #include <libasr/asr_text.h>
@@ -379,6 +381,7 @@ subroutine invoke(x)
 end subroutine
 )";
     CompilerOptions options;
+    options.po.gpu_offload_cuda = true;
     FortranEvaluator evaluator(options);
     LocationManager lm;
     LocationManager::FileLocations file;
@@ -716,10 +719,11 @@ namespace {
 template <class Visit>
 void visit_cuda_program(const std::string &source,
         const std::string &filename, const std::string &name, Visit visit,
-        int64_t chunk_limit = 2147483647) {
+        int64_t chunk_limit = 2147483647, bool warps = false) {
     CompilerOptions options;
     options.gpu_backend = "cuda";
     options.po.gpu_offload_cuda = true;
+    options.po.gpu_cuda_warps = warps;
     options.po.gpu_chunk_limit = chunk_limit;
     options.po.runtime_library_dir = LFORTRAN_BUILD_RUNTIME_DIR;
     FortranEvaluator evaluator(options);
@@ -974,6 +978,62 @@ end program
     }
 }
 
+TEST_CASE("GPU launches with lanes are not tiled") {
+    // The lanes of an iteration share a thread index, which a tiled kernel
+    // reads as the place in its tile: only a fraction of each tile would
+    // run. Where a launch gets lanes, the host passes __tiled = 0.
+    const std::string source = R"(
+program p
+    implicit none
+    integer, parameter :: hv = 48, dv = 128
+    real :: state(dv, dv, hv), v(dv, hv), tot(dv, hv)
+    integer :: h, row
+    do concurrent (integer :: h = 1:hv, row = 1:dv)
+        block
+            state(:, row, h) = state(:, row, h)*2
+            tot(row, h) = sum(state(:, row, h)*v(:, h))
+        end block
+    end do
+    print *, tot(1, 1)
+end program
+)";
+    struct Launches : public ASR::BaseWalkVisitor<Launches> {
+        size_t tiled_with_lanes = 0, resets = 0, seen_resets = 0;
+        void visit_If(const ASR::If_t &x) {
+            // `if (__gpu_lanes > 1) __gpu_tiled = 0`
+            if (x.n_body == 1 && x.n_orelse == 0
+                    && ASR::is_a<ASR::Assignment_t>(*x.m_body[0])) {
+                ASR::expr_t *target =
+                    ASR::down_cast<ASR::Assignment_t>(x.m_body[0])->m_target;
+                if (ASR::is_a<ASR::Var_t>(*target) && std::string(
+                        ASRUtils::symbol_name(ASR::down_cast<ASR::Var_t>(
+                            target)->m_v)).rfind("__gpu_tiled", 0) == 0) {
+                    seen_resets++;
+                }
+            }
+            ASR::BaseWalkVisitor<Launches>::visit_If(x);
+        }
+        void visit_GpuKernelLaunch(const ASR::GpuKernelLaunch_t &x) {
+            auto *kernel = ASR::down_cast<ASR::Function_t>(x.m_kernel);
+            bool tiled = false;
+            for (size_t i = 0; i < kernel->n_args; i++) {
+                tiled = tiled || std::string(ASRUtils::symbol_name(
+                    ASR::down_cast<ASR::Var_t>(kernel->m_args[i])->m_v))
+                    .rfind("__tiled", 0) == 0;
+            }
+            if (tiled && kernel->m_gpu->m_lanes != nullptr) {
+                tiled_with_lanes++;
+                // The reset comes before the launch that uses it.
+                if (seen_resets > resets) resets++;
+            }
+        }
+    } launches;
+    visit_cuda_program(source, "gpu_lanes_tiled.f90", "p",
+        [&](ASR::stmt_t &s) { launches.visit_stmt(s); }, 2147483647, true);
+    CHECK(launches.tiled_with_lanes == 1);
+    CHECK(launches.resets == launches.tiled_with_lanes);
+}
+
 TEST_CASE("GPU tiled launches pad a nest by at most a quarter") {
     // CI has no GPU to time a launch, so pin the geometry the host picks:
     // whether a nest runs in tiles of 32 by 8, and how many threads.
@@ -1183,8 +1243,10 @@ TEST_CASE("A private map feeds an ordered reduction without a workspace") {
 }
 
 TEST_CASE("Private reduction fusion retains escaping mutated and reused maps") {
+    // A map that the forwarding pass recomputes at its reads keeps no
+    // workspace, which is what the escaping copy and the section fold are.
     auto check = [](const std::string &extent, const std::string &consumer,
-            const std::string &attributes = "") {
+            const std::string &attributes = "", size_t workspaces = 1) {
         INFO(extent << " / " << consumer << " / " << attributes);
         std::string source = R"(
 subroutine map(input,x,y,saved)
@@ -1227,15 +1289,15 @@ end subroutine
             if (!ASRUtils::is_device_kernel(entry.second)) continue;
             auto* kernel = ASR::down_cast<ASR::Function_t>(entry.second);
             REQUIRE(kernel->m_gpu != nullptr);
-            CHECK(kernel->m_gpu->n_workspaces == 1);
+            CHECK(kernel->m_gpu->n_workspaces == workspaces);
             kernels++;
         }
         CHECK(kernels == 1);
     };
-    check("size(x)", "saved(:,n)=codes\ny(1,n)=sum(codes*x)");
+    check("size(x)", "saved(:,n)=codes\ny(1,n)=sum(codes*x)", "", 0);
     check("size(x)", "codes(1)=codes(1)+1\ny(1,n)=sum(codes*x)");
     check("size(x)", "do concurrent(integer :: m=1:2)\ny(m,n)=sum(codes*x)\nend do");
-    check("size(x)+4", "y(1,n)=sum(codes(:size(x))*x)");
+    check("size(x)+4", "y(1,n)=sum(codes(:size(x))*x)", "", 0);
     check("size(x)", "y(1,n)=sum(codes*x)", ", target");
     check("size(x)", "y(1,n)=sum(codes*x)", ", volatile");
     check("size(x)", "y(1,n)=sum(codes*x)+sum(codes*x)");
@@ -1278,8 +1340,9 @@ TEST_CASE("Scalar call actual reductions do not reserve a product heap") {
         if (!ASRUtils::is_device_kernel(entry.second)) continue;
         auto* kernel = ASR::down_cast<ASR::Function_t>(entry.second);
         REQUIRE(kernel->m_gpu != nullptr);
-        // Codes, weights, terms and partial_values remain distinct workspaces.
-        CHECK(kernel->m_gpu->n_workspaces == 4);
+        // Codes and weights remain distinct workspaces; terms and
+        // partial_values, which only a sum reads, need none.
+        CHECK(kernel->m_gpu->n_workspaces == 2);
         kernels++;
     }
     CHECK(kernels == 1);
@@ -1561,6 +1624,40 @@ end program
     }
 }
 
+TEST_CASE("GPU reduction accumulators are overwritten, not copied in") {
+    // Every kernel of a reduction sets each of its accumulators before it
+    // reads it, so every launch hands them over write-discard: the first
+    // loop's one, then the second loop's two, and nothing else.
+    struct Accumulators : public ASR::BaseWalkVisitor<Accumulators> {
+        std::vector<std::vector<std::string>> launches;
+        void visit_GpuKernelLaunch(const ASR::GpuKernelLaunch_t &x) {
+            std::vector<std::string> names;
+            for (size_t i = 0; i < x.n_overwritten; i++) {
+                REQUIRE(ASR::is_a<ASR::Var_t>(*x.m_overwritten[i]));
+                names.push_back(ASRUtils::symbol_name(ASR::down_cast<
+                    ASR::Var_t>(x.m_overwritten[i])->m_v));
+                CHECK(ASR::is_a<ASR::LogicalConstant_t>(
+                    *x.m_overwritten_if[i]));
+            }
+            launches.push_back(names);
+        }
+    } accumulators;
+    visit_cuda_program(
+        read_project_file("integration_tests/gpu_reduction_overwrite_01.f90"),
+        "gpu_reduction_overwrite_01.f90", "gpu_reduction_overwrite_01",
+        [&](ASR::stmt_t &s) { accumulators.visit_stmt(s); });
+    REQUIRE(accumulators.launches.size() == 2);
+    std::vector<size_t> expected = {1, 2};
+    for (size_t i = 0; i < expected.size(); i++) {
+        INFO("launch " << i);
+        REQUIRE(accumulators.launches[i].size() == expected[i]);
+        for (const std::string &name : accumulators.launches[i]) {
+            INFO(name);
+            CHECK(startswith(name, "__gpu_red_"));
+        }
+    }
+}
+
 TEST_CASE("GPU split nests keep the write-discard of the loops they split") {
     // gpu_metal_527 splits a 1-D stencil (the split nest, then the original
     // nest for a domain without an interior) and a 2-D one (the jammed
@@ -1609,8 +1706,10 @@ TEST_CASE("GPU optional views preserve known contiguity without host copies") {
             parsed.result->m_symtab->get_symbol("gpu_optional_launch_04_m"));
         for (auto name : {"explicit_input", "contiguous_input", "strided_update"}) {
             INFO(name);
+            // The body is in the deferring twin gpu_launch_sync makes.
             auto *function = ASR::down_cast<ASR::Function_t>(
-                module->m_symtab->get_symbol(name));
+                module->m_symtab->get_symbol(std::string(name)
+                    + "__gpu_deferred"));
             struct Allocations : public ASR::BaseWalkVisitor<Allocations> {
                 size_t count = 0;
                 void visit_Allocate(const ASR::Allocate_t &x) {
@@ -1623,5 +1722,1736 @@ TEST_CASE("GPU optional views preserve known contiguity without host copies") {
             CHECK(allocations.count == (std::string(name) == "strided_update" ? 1 : 0));
         }
     }
+}
+namespace {
+
+// The GpuSync statements in the body of the `do` loop over `var`.
+class LoopSyncs : public ASR::BaseWalkVisitor<LoopSyncs> {
+public:
+    std::string var;
+    int depth = 0;
+    size_t syncs = 0;
+    size_t launches = 0;
+    void visit_DoLoop(const ASR::DoLoop_t &x) {
+        bool inner = ASR::is_a<ASR::Var_t>(*x.m_head.m_v)
+            && ASRUtils::symbol_name(ASR::down_cast<ASR::Var_t>(
+                x.m_head.m_v)->m_v) == var;
+        if (inner) depth++;
+        BaseWalkVisitor::visit_DoLoop(x);
+        if (inner) depth--;
+    }
+    void visit_GpuSync(const ASR::GpuSync_t &/*x*/) {
+        if (depth > 0) syncs++;
+    }
+    void visit_GpuKernelLaunch(const ASR::GpuKernelLaunch_t &/*x*/) {
+        if (depth > 0) launches++;
+    }
+};
+
+}
+
+TEST_CASE("GPU launches are not synced for a call handed their arrays") {
+    // `sum(a)` is a call to a procedure whose dummy is neither a pointer nor
+    // a target, which cannot keep a pointer to `a` once it returns. The
+    // later calls of the time loop (the one `mod` is) therefore cannot
+    // reach `a` through a pointer, and the launches of the loop, which
+    // write it, run without a sync between them.
+    const std::string source = R"(
+program sync_call_args
+implicit none
+integer :: n, it, k
+real(8), allocatable :: a(:), b(:)
+real(8) :: chk
+integer :: i
+n = 100000
+allocate(a(n), b(n))
+a = 0
+b = 1
+do k = 1, 2
+    do it = 1, 8
+        if (mod(it, 2) == 1) then
+            do concurrent (i = 1:n)
+                a(i) = b(i) + 1
+            end do
+        else
+            do concurrent (i = 1:n)
+                b(i) = a(n + 1 - i) + 1
+            end do
+        end if
+    end do
+    if (k == 1) chk = sum(a)
+end do
+print *, chk, a(1)
+end program
+)";
+    CompilerOptions options;
+    options.gpu_backend = "cuda";
+    options.po.gpu_offload_cuda = true;
+    options.po.runtime_library_dir = LFORTRAN_BUILD_RUNTIME_DIR;
+    FortranEvaluator evaluator(options);
+    LocationManager lm;
+    LocationManager::FileLocations file;
+    file.in_filename = "sync_call_args.f90";
+    lm.files.push_back(file);
+    lm.file_ends.push_back(LFortran::source_offset(source.size()));
+    diag::Diagnostics diagnostics;
+    auto parsed = evaluator.get_asr2(source, lm, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE(parsed.ok);
+    ASR::TranslationUnit_t &unit = *parsed.result;
+    Allocator allocator(32 * 1024 * 1024);
+    PassManager passes;
+    std::string pass = "gpu_vector_lanes", skip;
+    passes.parse_pass_arg(pass, skip);
+    options.po.pass_cumulative = true;
+    passes.apply_passes(allocator, &unit, options.po, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE_FALSE(diagnostics.has_error());
+    pass_gpu_launch_sync(allocator, unit, options.po);
+    REQUIRE(asr_verify(unit, true, diagnostics));
+    auto *program = ASR::down_cast<ASR::Program_t>(
+        unit.m_symtab->get_symbol("sync_call_args"));
+    LoopSyncs loop;
+    loop.var = "it";
+    for (size_t i = 0; i < program->n_body; i++) {
+        loop.visit_stmt(*program->m_body[i]);
+    }
+    CHECK(loop.launches == 2);
+    CHECK(loop.syncs == 0);
+}
+
+namespace {
+
+// The arrays each GpuKeep names, and how many GpuWait statements there are,
+// in the body it is handed.
+class Keeps : public ASR::BaseWalkVisitor<Keeps> {
+public:
+    std::vector<std::string> kept;
+    size_t waits = 0;
+    void visit_GpuKeep(const ASR::GpuKeep_t &x) {
+        for (size_t i = 0; i < x.n_vars; i++) {
+            kept.push_back(ASRUtils::symbol_name(
+                ASR::down_cast<ASR::Var_t>(x.m_vars[i])->m_v));
+        }
+    }
+    void visit_GpuWait(const ASR::GpuWait_t &/*x*/) {
+        waits++;
+    }
+};
+
+Keeps keeps_in(ASR::stmt_t **body, size_t n_body) {
+    Keeps k;
+    for (size_t i = 0; i < n_body; i++) k.visit_stmt(*body[i]);
+    std::sort(k.kept.begin(), k.kept.end());
+    return k;
+}
+
+}
+
+TEST_CASE("GPU waits keep the copies of arrays the host does not change") {
+    const std::string source = R"(
+module gpu_keep_m
+implicit none
+contains
+
+    ! The host reads the sum at every iteration, and changes neither array:
+    ! both are kept. The procedure returns after the loop, so it waits before
+    ! it returns, which keeps nothing.
+    subroutine both(a, b, n, s)
+        integer, intent(in) :: n
+        real(8), intent(in) :: a(n), b(n)
+        real(8), intent(out) :: s
+        real(8) :: t
+        integer :: i, it
+        s = 0
+        do it = 1, 4
+            t = 0
+            do concurrent (i = 1:n) reduce(+:t)
+                t = t + a(i)*b(i)
+            end do
+            s = s + t
+        end do
+    end subroutine
+
+    ! The host changes `a` between the launches: only `b` is kept.
+    subroutine host_changes(a, b, n, s)
+        integer, intent(in) :: n
+        real(8), intent(inout) :: a(n)
+        real(8), intent(in) :: b(n)
+        real(8), intent(out) :: s
+        real(8) :: t
+        integer :: i, it
+        s = 0
+        do it = 1, 4
+            t = 0
+            do concurrent (i = 1:n) reduce(+:t)
+                t = t + a(i)*b(i)
+            end do
+            s = s + t
+            a(1) = a(1) + t
+        end do
+    end subroutine
+
+    ! A pointer may point to a section with gaps: not kept.
+    subroutine pointer_dummy(a, s)
+        real(8), pointer, intent(in) :: a(:)
+        real(8), intent(out) :: s
+        real(8) :: t
+        integer :: i, it
+        s = 0
+        do it = 1, 4
+            t = 0
+            do concurrent (i = 1:size(a)) reduce(+:t)
+                t = t + a(i)
+            end do
+            s = s + t
+        end do
+    end subroutine
+
+    ! A contained procedure changes `a`, another only reads a scalar: only
+    ! `b` is kept.
+    subroutine contained_changes(a, b, n, s)
+        integer, intent(in) :: n
+        real(8), intent(inout) :: a(n)
+        real(8), intent(in) :: b(n)
+        real(8), intent(out) :: s
+        real(8) :: t
+        integer :: i, it
+        s = 0
+        do it = 1, 4
+            t = 0
+            do concurrent (i = 1:n) reduce(+:t)
+                t = t + a(i)*b(i)
+            end do
+            s = s + twice(t)
+            call bump()
+        end do
+    contains
+        real(8) function twice(x)
+            real(8), intent(in) :: x
+            twice = 2*x
+        end function
+        subroutine bump()
+            a(n) = a(n) + 1
+        end subroutine
+    end subroutine
+
+end module
+)";
+    CompilerOptions options;
+    options.gpu_backend = "cuda";
+    options.po.gpu_offload_cuda = true;
+    options.po.runtime_library_dir = LFORTRAN_BUILD_RUNTIME_DIR;
+    FortranEvaluator evaluator(options);
+    LocationManager lm;
+    LocationManager::FileLocations file;
+    file.in_filename = "gpu_keep.f90";
+    lm.files.push_back(file);
+    lm.file_ends.push_back(LFortran::source_offset(source.size()));
+    diag::Diagnostics diagnostics;
+    auto parsed = evaluator.get_asr2(source, lm, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE(parsed.ok);
+    ASR::TranslationUnit_t &unit = *parsed.result;
+    Allocator allocator(32 * 1024 * 1024);
+    PassManager passes;
+    std::string pass = "gpu_vector_lanes", skip;
+    passes.parse_pass_arg(pass, skip);
+    options.po.pass_cumulative = true;
+    passes.apply_passes(allocator, &unit, options.po, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE_FALSE(diagnostics.has_error());
+    pass_gpu_launch_sync(allocator, unit, options.po);
+    REQUIRE(asr_verify(unit, true, diagnostics));
+    auto *module = ASR::down_cast<ASR::Module_t>(
+        unit.m_symtab->get_symbol("gpu_keep_m"));
+    // A procedure may be specialized under another name
+    // (`<name>_real____0`).
+    auto keeps = [&](const std::string &name) {
+        ASR::Function_t *fn = nullptr;
+        for (auto &item : module->m_symtab->get_scope()) {
+            if (ASR::is_a<ASR::Function_t>(*item.second)
+                    && (item.first == name
+                        || item.first.rfind(name + "_", 0) == 0)) {
+                fn = ASR::down_cast<ASR::Function_t>(item.second);
+            }
+        }
+        REQUIRE(fn != nullptr);
+        return keeps_in(fn->m_body, fn->n_body);
+    };
+    using names = std::vector<std::string>;
+    Keeps k = keeps("both");
+    CHECK(k.kept == names{"a", "b"});
+    CHECK(k.waits == 1);
+    // The body is in the deferring twin, entered with launches of its
+    // caller perhaps pending on `a` and `b`: before the host changes `a`
+    // it waits, on the path that launched nothing in this iteration too,
+    // so the wait after the launch keeps both until that one.
+    k = keeps("host_changes");
+    CHECK(k.kept == names{"a", "b", "b"});
+    k = keeps("pointer_dummy");
+    CHECK(k.kept.empty());
+    CHECK(k.waits == 0);
+    k = keeps("contained_changes");
+    CHECK(k.kept == names{"b", "b"});
+}
+
+namespace {
+
+// The launches (`L`), syncs (`S`), waits (`W`), discards (`D`) and
+// subroutine calls (`C`) of a procedure body after gpu_launch_sync, in
+// order, the two branches of an `if` in brackets (a launch is in one: it is
+// skipped when it has no iterations).
+class SyncTrace : public ASR::BaseWalkVisitor<SyncTrace> {
+public:
+    std::string trace;
+    std::set<ASR::symbol_t*> blocks;
+    void visit_GpuKernelLaunch(const ASR::GpuKernelLaunch_t &/*x*/) {
+        trace += "L";
+    }
+    void visit_GpuSync(const ASR::GpuSync_t &/*x*/) { trace += "S"; }
+    void visit_GpuWait(const ASR::GpuWait_t &/*x*/) { trace += "W"; }
+    void visit_GpuDiscard(const ASR::GpuDiscard_t &/*x*/) { trace += "D"; }
+    void visit_SubroutineCall(const ASR::SubroutineCall_t &/*x*/) {
+        trace += "C";
+    }
+    void visit_If(const ASR::If_t &x) {
+        trace += "[";
+        for (size_t i = 0; i < x.n_body; i++) visit_stmt(*x.m_body[i]);
+        trace += "|";
+        for (size_t i = 0; i < x.n_orelse; i++) visit_stmt(*x.m_orelse[i]);
+        trace += "]";
+    }
+    void visit_BlockCall(const ASR::BlockCall_t &x) {
+        ASR::symbol_t *b = ASRUtils::symbol_get_past_external(x.m_m);
+        if (!blocks.insert(b).second) return;
+        ASR::Block_t *block = ASR::down_cast<ASR::Block_t>(b);
+        for (size_t i = 0; i < block->n_body; i++) {
+            visit_stmt(*block->m_body[i]);
+        }
+    }
+    void visit_AssociateBlockCall(const ASR::AssociateBlockCall_t &x) {
+        ASR::symbol_t *b = ASRUtils::symbol_get_past_external(x.m_m);
+        if (!blocks.insert(b).second) return;
+        ASR::AssociateBlock_t *block = ASR::down_cast<ASR::AssociateBlock_t>(b);
+        for (size_t i = 0; i < block->n_body; i++) {
+            visit_stmt(*block->m_body[i]);
+        }
+    }
+};
+
+// The SyncTrace of procedure `name` of module `module` (or of the program
+// `name` when `module` is empty), or of its deferring twin, after the Metal
+// pipeline up to gpu_launch_sync.
+std::string gpu_sync_trace(const std::string &source,
+        const std::string &module, const std::string &name,
+        bool loaded_from_mod = false) {
+    CompilerOptions options;
+    options.gpu_backend = "metal";
+    options.po.gpu_offload_metal = true;
+    options.po.runtime_library_dir = LFORTRAN_BUILD_RUNTIME_DIR;
+    FortranEvaluator evaluator(options);
+    LocationManager lm;
+    LocationManager::FileLocations file;
+    file.in_filename = "gpu_sync_trace.f90";
+    lm.files.push_back(file);
+    lm.file_ends.push_back(LFortran::source_offset(source.size()));
+    diag::Diagnostics diagnostics;
+    auto parsed = evaluator.get_asr2(source, lm, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE(parsed.ok);
+    ASR::TranslationUnit_t &unit = *parsed.result;
+    if (loaded_from_mod) {
+        // As if the modules came from their module files, whose procedures
+        // this unit compiles (the default multi-file mode).
+        for (auto &item : unit.m_symtab->get_scope()) {
+            if (ASR::is_a<ASR::Module_t>(*item.second)) {
+                ASR::down_cast<ASR::Module_t>(item.second)
+                    ->m_loaded_from_mod = true;
+            }
+        }
+    }
+    Allocator allocator(32 * 1024 * 1024);
+    PassManager passes;
+    std::string pass = "gpu_vector_lanes", skip;
+    passes.parse_pass_arg(pass, skip);
+    options.po.pass_cumulative = true;
+    passes.apply_passes(allocator, &unit, options.po, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE_FALSE(diagnostics.has_error());
+    pass_gpu_launch_sync(allocator, unit, options.po);
+    REQUIRE(asr_verify(unit, true, diagnostics));
+    SymbolTable *scope = unit.m_symtab;
+    if (!module.empty()) {
+        scope = ASR::down_cast<ASR::Module_t>(
+            unit.m_symtab->get_symbol(module))->m_symtab;
+    }
+    // Direct calls reach the variant `<name>_<suffix>` that
+    // pass_array_by_data may have made of the procedure, which takes the
+    // extents of its arrays as extra arguments. The procedure itself stays
+    // for calls through a procedure pointer, which do not reach the variant.
+    ASR::symbol_t *original = scope->get_symbol(name);
+    size_t original_args = original != nullptr
+        && ASR::is_a<ASR::Function_t>(*original)
+        ? ASR::down_cast<ASR::Function_t>(original)->n_args : 0;
+    ASR::symbol_t *sym = nullptr;
+    std::string names;
+    for (auto &item : scope->get_scope()) {
+        names += item.first + " ";
+        if (sym == nullptr && item.first.rfind(name + "_", 0) == 0
+                && item.first != name + "__gpu_deferred"
+                && ASR::is_a<ASR::Function_t>(*item.second)
+                && ASR::down_cast<ASR::Function_t>(item.second)->n_args
+                    > original_args) {
+            sym = item.second;
+        }
+    }
+    if (sym == nullptr) {
+        sym = original;
+    }
+    INFO(names);
+    REQUIRE(sym != nullptr);
+    // A procedure gpu_launch_sync gave a deferring twin calls it.
+    if (ASR::symbol_t *twin = scope->get_symbol(
+            ASRUtils::symbol_name(sym) + std::string("__gpu_deferred"))) {
+        sym = twin;
+    }
+    SyncTrace trace;
+    if (ASR::is_a<ASR::Program_t>(*sym)) {
+        ASR::Program_t *p = ASR::down_cast<ASR::Program_t>(sym);
+        for (size_t i = 0; i < p->n_body; i++) trace.visit_stmt(*p->m_body[i]);
+    } else {
+        ASR::Function_t *f = ASR::down_cast<ASR::Function_t>(sym);
+        for (size_t i = 0; i < f->n_body; i++) trace.visit_stmt(*f->m_body[i]);
+    }
+    return trace.trace;
+}
+
+}
+
+TEST_CASE("GPU twins of modules loaded from module files leave only their launches pending") {
+    // `project` launches on y and counts the call on the host: a caller that
+    // chains projections does not wait between them, whether the module is
+    // compiled in this unit or came from its module file.
+    const std::string source = R"(
+module sync_loaded
+implicit none
+type :: tally
+    integer :: calls = 0
+end type
+contains
+subroutine step(y)
+    real, intent(inout) :: y(:)
+    integer :: i
+    do concurrent (i = 1:size(y))
+        y(i) = y(i) + 1
+    end do
+end subroutine
+subroutine project(y, t)
+    real, intent(inout) :: y(:)
+    type(tally), intent(inout) :: t
+    call step(y)
+    t%calls = t%calls + 1
+end subroutine
+subroutine chain(a, b, t)
+    real, intent(inout) :: a(:), b(:)
+    type(tally), intent(inout) :: t
+    call project(a, t)
+    call project(b, t)
+end subroutine
+end module
+)";
+    CHECK(gpu_sync_trace(source, "sync_loaded", "chain") == "CC");
+    CHECK(gpu_sync_trace(source, "sync_loaded", "chain", true) == "CC");
+}
+
+TEST_CASE("GPU calls reach the locals a contained procedure names only when it can run elsewhere") {
+    // `show` reads the local w. While it is only called by name nothing but
+    // `by_name` runs it, so the call of the unrelated twin `bump` does not wait
+    // for the launch that writes w; once its name is handed to another
+    // procedure (`by_value`) that may call it, and the call of `bump` waits.
+    const std::string source = R"(
+module sync_frames
+implicit none
+contains
+subroutine bump(y)
+    real, intent(inout) :: y(:)
+    integer :: i
+    do concurrent (i = 1:size(y))
+        y(i) = y(i) + 1
+    end do
+end subroutine
+subroutine run(f)
+    interface
+        subroutine f()
+        end subroutine
+    end interface
+    call f()
+end subroutine
+subroutine by_name(b, r)
+    real, intent(inout) :: b(:)
+    real, intent(out) :: r
+    real :: w(64)
+    integer :: i
+    do concurrent (i = 1:64)
+        w(i) = i
+    end do
+    call bump(b)
+    call show()
+    r = w(2)
+contains
+    subroutine show()
+        if (w(1) /= 1.0) error stop "stale"
+    end subroutine
+end subroutine
+subroutine by_value(b, r)
+    real, intent(inout) :: b(:)
+    real, intent(out) :: r
+    real :: w(64)
+    integer :: i
+    do concurrent (i = 1:64)
+        w(i) = i
+    end do
+    call bump(b)
+    call run(show)
+    r = w(2)
+contains
+    subroutine show()
+        if (w(1) /= 1.0) error stop "stale"
+    end subroutine
+end subroutine
+end module
+)";
+    CHECK(gpu_sync_trace(source, "sync_frames", "by_name") == "[L|]CSC");
+    CHECK(gpu_sync_trace(source, "sync_frames", "by_value").substr(0, 5)
+        == "[L|]S");
+}
+
+TEST_CASE("GPU calls do not access the local targets nothing else names") {
+    // `a` is a target of a local pointer, which makes it aliasable, but the
+    // pointer is local: the call of the unrelated twin `bump` cannot reach
+    // `a`, so it does not wait for the launch that writes `a`. When the
+    // pointer is handed to a procedure that stores it (`publish`), a later
+    // call may access `a`, and the host waits.
+    const std::string source = R"(
+module sync_targets
+implicit none
+real, pointer :: shared(:) => null()
+contains
+subroutine bump(y)
+    real, intent(inout) :: y(:)
+    integer :: i
+    do concurrent (i = 1:size(y))
+        y(i) = y(i) + 1
+    end do
+end subroutine
+subroutine publish(x)
+    real, target, intent(in) :: x(:)
+    shared => x
+end subroutine
+subroutine local_only(b, r)
+    real, intent(inout) :: b(:)
+    real, intent(out) :: r
+    real, target :: a(64)
+    real, pointer :: p(:)
+    integer :: i
+    p => a(1:32)
+    do concurrent (i = 1:64)
+        a(i) = i
+    end do
+    call bump(b)
+    r = p(2)
+end subroutine
+subroutine published(b, r)
+    real, intent(inout) :: b(:)
+    real, intent(out) :: r
+    real, target :: a(64)
+    integer :: i
+    call publish(a)
+    do concurrent (i = 1:64)
+        a(i) = i
+    end do
+    call bump(b)
+    r = a(2)
+end subroutine
+end module
+)";
+    CHECK(gpu_sync_trace(source, "sync_targets", "local_only")
+        == "[L|]CS");
+    CHECK(gpu_sync_trace(source, "sync_targets", "published")
+        == "C[L|]SC");
+}
+
+TEST_CASE("GPU allocatable actuals of contiguous optional dummies are not synced") {
+    // The allocatable actual reaches the CONTIGUOUS optional dummy through a
+    // pointer to it or to an explicit-shape placeholder, which is contiguous:
+    // the calls are not checked and copied on the host, which would sync the
+    // launches before them.
+    std::string source = read_project_file(
+        "integration_tests/gpu_optional_launch_05.f90");
+    for (auto name : {"forward", "forward_whole"}) {
+        std::string trace = gpu_sync_trace(source, "gpu_optional_launch_05_m", name);
+        INFO(name << ": " << trace);
+        CHECK(trace.find('S') == std::string::npos);
+        CHECK(trace.find('W') == std::string::npos);
+    }
+}
+
+TEST_CASE("GPU calls access only what the body of the callee accesses") {
+    // `check` only asks for the sizes of its arguments, and `first` reads
+    // an element: the host waits for the first launch before `first` only.
+    const std::string source = R"(
+module sync_summaries
+implicit none
+contains
+pure subroutine check(x, y)
+    real, intent(in) :: x(:), y(:)
+    if (size(x) /= size(y)) error stop "size mismatch"
+end subroutine
+pure real function first(x)
+    real, intent(in) :: x(:)
+    first = x(1)
+end function
+subroutine shapes_only(x, y)
+    real, intent(inout) :: x(:), y(:)
+    integer :: i
+    do concurrent (i = 1:size(x))
+        y(i) = x(i) + 1
+    end do
+    call check(x, y)
+    do concurrent (i = 1:size(x))
+        x(i) = 2*y(i)
+    end do
+end subroutine
+subroutine reads_value(x, y)
+    real, intent(inout) :: x(:), y(:)
+    integer :: i
+    do concurrent (i = 1:size(x))
+        y(i) = x(i) + 1
+    end do
+    if (first(y) > 0) then
+        do concurrent (i = 1:size(x))
+            x(i) = 2*y(i)
+        end do
+    end if
+end subroutine
+end module
+)";
+    CHECK(gpu_sync_trace(source, "sync_summaries", "shapes_only")
+        == "[L|]C[L|]");
+    // The twin returns with the second launch pending, and waits for the
+    // reads it kept copies for past the first wait (GpuKeep).
+    CHECK(gpu_sync_trace(source, "sync_summaries", "reads_value")
+        == "[L|]S[[L|]|]W");
+}
+
+TEST_CASE("GPU calls test the early return of their subroutine") {
+    // `dm` returns at once unless a directory is given: its call tests
+    // that first, so the wait for the launch before the call, which hands
+    // `dm` the array the launch writes, is in the branch that dumps.
+    // `keep` defines its intent(out) dummy even when it returns at once,
+    // and `count` evaluates an impure function: neither call is skipped.
+    const std::string source = R"(
+module sync_hooks
+implicit none
+integer :: calls = 0
+contains
+integer function next()
+    calls = calls + 1
+    next = calls
+end function
+subroutine two_steps(x, directory)
+    real, intent(inout) :: x(:)
+    character(*), intent(in) :: directory
+    real :: y(2)
+    integer :: i
+    do concurrent (i = 1:size(x))
+        x(i) = x(i) + 1
+    end do
+    call dm('after_first', x)
+    do concurrent (i = 1:size(x))
+        x(i) = x(i) + 1
+    end do
+    call keep(y)
+    call count(next())
+contains
+    subroutine dm(name, values)
+        character(*), intent(in) :: name
+        real, intent(in) :: values(:)
+        if (len_trim(directory) == 0) return
+        print *, name, values(1)
+    end subroutine
+    subroutine keep(values)
+        real, intent(out) :: values(:)
+        if (len_trim(directory) == 0) return
+        values = 0
+    end subroutine
+    subroutine count(k)
+        integer, intent(in) :: k
+        if (len_trim(directory) == 0) return
+        print *, k
+    end subroutine
+end subroutine
+end module
+)";
+    CHECK(gpu_sync_trace(source, "sync_hooks", "two_steps")
+        == "[L|][SC|][L|]SCC");
+}
+
+TEST_CASE("GPU launches are not waited for to disassociate a pointer") {
+    // `nullify(p)` changes only `p`, not the array it points to, which the
+    // first launch writes: the host waits once, before `print`.
+    const std::string source = R"(
+program sync_nullify
+implicit none
+real, target :: x(1000)
+real, pointer :: p(:)
+integer :: i
+x = 1
+p => x
+do concurrent (i = 1:1000)
+    x(i) = x(i) + 1
+end do
+nullify(p)
+do concurrent (i = 1:1000)
+    x(i) = 2*x(i)
+end do
+print *, x(1)
+end program
+)";
+    CHECK(gpu_sync_trace(source, "", "sync_nullify") == "[L|][L|]S");
+}
+
+TEST_CASE("GPU launches are not waited for because a local pointer "
+        "points to their arrays") {
+    // Handing `x(:, 2)` to `show` makes a local pointer to the section,
+    // which no other procedure can name, and asking whether `x` is
+    // allocated associates no pointer with it: `note` cannot reach `x`, and
+    // the host waits for the launch only before `print`.
+    const std::string source = R"(
+module sync_escape_m
+implicit none
+integer :: total = 0
+contains
+subroutine show(v)
+    real, intent(in) :: v(:)
+    total = total + int(v(1))
+end subroutine
+subroutine note(k)
+    integer, intent(in) :: k
+    total = total + k
+end subroutine
+end module
+program sync_escape
+use sync_escape_m
+implicit none
+real, allocatable :: x(:, :)
+integer :: i, j
+allocate(x(100, 4))
+x = 1
+call show(x(:, 2))
+do concurrent (i = 1:100, j = 1:4)
+    x(i, j) = 2*x(i, j)
+end do
+if (allocated(x)) call note(3)
+do concurrent (i = 1:100, j = 1:4)
+    x(i, j) = x(i, j) + 1
+end do
+print *, x(1, 1), total
+end program
+)";
+    CHECK(gpu_sync_trace(source, "", "sync_escape") == "C[L|][C|][L|]S");
+}
+
+TEST_CASE("GPU module procedures return with their launches pending") {
+    // The twin of `both` leaves the launches of the twins of `add_one`
+    // pending, and the program waits for them before `print`. A twin
+    // waits before returning when a launch writes a module variable, or
+    // may have recorded a stop. A call through a procedure pointer reaches
+    // `add_one` itself, which waits.
+    const std::string source = R"(
+module sync_twins
+implicit none
+real :: shared(8)
+contains
+subroutine add_one(x)
+    real, intent(inout) :: x(:)
+    integer :: i
+    do concurrent (i = 1:size(x))
+        x(i) = x(i) + 1
+    end do
+end subroutine
+subroutine both(x, y)
+    real, intent(inout) :: x(:), y(:)
+    call add_one(x)
+    call add_one(y)
+end subroutine
+subroutine to_shared(x)
+    real, intent(in) :: x(:)
+    integer :: i
+    do concurrent (i = 1:8)
+        shared(i) = x(i)
+    end do
+end subroutine
+subroutine checked(x, n)
+    real, intent(inout) :: x(:)
+    integer, intent(in) :: n
+    integer :: i
+    do concurrent (i = 1:size(x))
+        if (n < 0) error stop "negative"
+        x(i) = x(i) + n
+    end do
+end subroutine
+end module
+program sync_twins_main
+use sync_twins
+implicit none
+real :: x(100), y(100)
+procedure(add_one), pointer :: p
+x = 1
+y = 2
+call both(x, y)
+p => add_one
+call p(x)
+call both(x, y)
+print *, x(1), y(1)
+end program
+)";
+    CHECK(gpu_sync_trace(source, "sync_twins", "add_one") == "[L|]");
+    CHECK(gpu_sync_trace(source, "sync_twins", "both") == "CC");
+    CHECK(gpu_sync_trace(source, "sync_twins", "to_shared") == "[L|]S");
+    CHECK(gpu_sync_trace(source, "sync_twins", "checked") == "[L|]S[|]");
+    CHECK(gpu_sync_trace(source, "", "sync_twins_main") == "CSCCS");
+}
+
+TEST_CASE("GPU twins return without waiting for the launches that read "
+        "their locals") {
+    // The second launch of `two_steps` reads the local `t` that the first
+    // writes, and the launch of `shifted` reads the optional `bias` through
+    // the pointer the lowering of optional arguments associates with
+    // `bias` or a local placeholder. Where those locals end, the runtime is
+    // handed them to wait for a launch that uses their storage in place
+    // (GpuDiscard), so neither twin waits for every launch that reads host
+    // memory in place, such as the ones that read `x`.
+    const std::string source = R"(
+module sync_locals
+implicit none
+contains
+subroutine two_steps(x, y)
+    real, intent(in) :: x(:)
+    real, intent(out) :: y(:)
+    real :: t(size(x))
+    integer :: i
+    do concurrent (i = 1:size(x))
+        t(i) = 2*x(i)
+    end do
+    do concurrent (i = 1:size(x))
+        y(i) = t(i) + x(i)
+    end do
+end subroutine
+subroutine shifted(x, y, bias)
+    real, contiguous, intent(in) :: x(:)
+    real, contiguous, intent(out) :: y(:)
+    real, contiguous, intent(in), optional :: bias(:)
+    integer :: i
+    do concurrent (i = 1:size(x))
+        y(i) = x(i)
+        if (present(bias)) y(i) = y(i) + bias(i)
+    end do
+end subroutine
+end module
+)";
+    CHECK(gpu_sync_trace(source, "sync_locals", "two_steps") == "[L|][L|]D");
+    CHECK(gpu_sync_trace(source, "sync_locals", "shifted") == "[[|]L|]D");
+}
+
+// The buffer arguments of every kernel of `source` after the Metal pipeline
+// up to gpu_launch_sync, as `name:W` when the kernel may write it and
+// `name:R` otherwise, sorted.
+static std::vector<std::string> gpu_buffer_access(const std::string &source) {
+    CompilerOptions options;
+    options.gpu_backend = "metal";
+    options.po.gpu_offload_metal = true;
+    options.po.runtime_library_dir = LFORTRAN_BUILD_RUNTIME_DIR;
+    FortranEvaluator evaluator(options);
+    LocationManager lm;
+    LocationManager::FileLocations file;
+    file.in_filename = "gpu_buffer_access.f90";
+    lm.files.push_back(file);
+    lm.file_ends.push_back(LFortran::source_offset(source.size()));
+    diag::Diagnostics diagnostics;
+    auto parsed = evaluator.get_asr2(source, lm, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE(parsed.ok);
+    ASR::TranslationUnit_t &unit = *parsed.result;
+    Allocator allocator(32 * 1024 * 1024);
+    PassManager passes;
+    std::string pass = "gpu_vector_lanes", skip;
+    passes.parse_pass_arg(pass, skip);
+    options.po.pass_cumulative = true;
+    passes.apply_passes(allocator, &unit, options.po, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE_FALSE(diagnostics.has_error());
+    std::vector<std::string> access;
+    std::function<void(SymbolTable*)> walk = [&](SymbolTable *scope) {
+        for (auto &item : scope->get_scope()) {
+            if (!ASR::is_a<ASR::Function_t>(*item.second)
+                    && !ASR::is_a<ASR::Module_t>(*item.second)) {
+                continue;
+            }
+            if (ASR::is_a<ASR::Function_t>(*item.second)) {
+                ASR::Function_t *f = ASR::down_cast<ASR::Function_t>(
+                    item.second);
+                for (size_t i = 0; f->m_gpu && i < f->m_gpu->n_buffers;
+                        i++) {
+                    const ASR::gpu_kernel_argument_t &b =
+                        f->m_gpu->m_buffers[i];
+                    access.push_back(std::string(ASRUtils::symbol_name(
+                        b.m_variable)) + (b.m_written ? ":W" : ":R"));
+                }
+            }
+            walk(ASRUtils::symbol_symtab(item.second));
+        }
+    };
+    walk(unit.m_symtab);
+    std::sort(access.begin(), access.end());
+    return access;
+}
+
+TEST_CASE("A GPU kernel that binds a view of an array only reads it") {
+    // The elemental call on a section of `k` in the inner loop gets a
+    // pointer bound to the section in the kernel; nothing is written through
+    // it, so `k` stays an argument the kernel only reads, which the runtime
+    // need not keep as one the kernel writes (nor wait for when a launch
+    // wrote part of it).
+    const std::string source = R"(
+module kernel_views
+use, intrinsic :: iso_fortran_env, only: int16, real32
+implicit none
+contains
+pure elemental function widen(x) result(y)
+    integer(int16), intent(in) :: x
+    real(real32) :: y
+    y = real(x, real32)
+end function
+pure subroutine scores_of(q, k, s)
+    integer(int16), contiguous, intent(in) :: q(:,:), k(:,:)
+    real(real32), contiguous, intent(out) :: s(:,:)
+    integer :: h, t
+    do concurrent (h = 1:size(q,2))
+        block
+            real(real32) :: qv(size(q,1))
+            qv = widen(q(:,h))*2
+            do concurrent (t = 1:size(k,2))
+                s(t,h) = sum(qv*widen(k(:,t)))
+            end do
+        end block
+    end do
+end subroutine
+end module
+)";
+    std::vector<std::string> access = gpu_buffer_access(source);
+    std::string joined;
+    for (const std::string &a : access) joined += a + " ";
+    INFO(joined);
+    CHECK(std::find(access.begin(), access.end(), "k:R") != access.end());
+    CHECK(std::find(access.begin(), access.end(), "k:W") == access.end());
+    CHECK(std::find(access.begin(), access.end(), "s:W") != access.end());
+}
+
+TEST_CASE("GPU host reads of what pending launches only read do not wait") {
+    // The host reads `x(1)` while the launch that reads `x` is pending, and
+    // `use_twice` hands `m`, whose component a pending launch reads, to an
+    // intent(in) dummy: neither changes what the launches read, so neither
+    // waits. Writing `x(2)` does.
+    const std::string source = R"(
+module sync_reads
+implicit none
+type :: matrix
+    real, allocatable :: w(:)
+end type
+contains
+subroutine apply(m, x, y)
+    type(matrix), intent(in) :: m
+    real, contiguous, intent(in) :: x(:)
+    real, contiguous, intent(out) :: y(:)
+    integer :: i
+    do concurrent (i = 1:size(x))
+        y(i) = m%w(i)*x(i)
+    end do
+end subroutine
+subroutine use_twice(m, x, y, z)
+    type(matrix), intent(in) :: m
+    real, contiguous, intent(in) :: x(:)
+    real, contiguous, intent(inout) :: y(:), z(:)
+    call apply(m, x, y)
+    call apply(m, y, z)
+end subroutine
+end module
+program sync_reads_main
+use sync_reads
+implicit none
+real :: x(100000), y(100000), z(100000), s
+integer :: i
+x = 1
+do concurrent (i = 1:size(x))
+    y(i) = 2*x(i)
+end do
+s = x(1) + 1
+do concurrent (i = 1:size(x))
+    z(i) = 3*x(i)
+end do
+x(2) = s
+print *, y(1), z(1)
+end program
+)";
+    CHECK(gpu_sync_trace(source, "sync_reads", "use_twice") == "CC");
+    CHECK(gpu_sync_trace(source, "", "sync_reads_main") == "[L|][L|]WS");
+    // An assignment whose value calls a function that may change its
+    // argument, here what the pending launch reads, waits as before.
+    const std::string impure = R"(
+module sync_impure
+implicit none
+contains
+real function bump(a)
+    real, intent(inout) :: a(:)
+    a(1) = a(1) + 1
+    bump = a(1)
+end function
+end module
+program sync_impure_main
+use sync_impure
+implicit none
+real :: x(100000), y(100000), s
+integer :: i
+x = 1
+do concurrent (i = 1:size(x))
+    y(i) = 2*x(i)
+end do
+s = bump(x)
+print *, s, y(1)
+end program
+)";
+    CHECK(gpu_sync_trace(impure, "", "sync_impure_main") == "[L|]WS");
+}
+
+// GpuSync nodes in `body`.
+size_t count_gpu_syncs(ASR::stmt_t **body, size_t n_body) {
+    struct Count : public ASR::BaseWalkVisitor<Count> {
+        size_t n = 0;
+        void visit_GpuSync(const ASR::GpuSync_t &/*x*/) { n++; }
+    } count;
+    for (size_t i = 0; i < n_body; i++) count.visit_stmt(*body[i]);
+    return count.n;
+}
+
+// GpuSync nodes inside a host do-loop of `fn` (one CG iteration, not the
+// sync a procedure may still need when it returns).
+size_t count_loop_syncs(ASR::Function_t *fn) {
+    struct Count : public ASR::BaseWalkVisitor<Count> {
+        int depth = 0;
+        size_t n = 0;
+        void visit_DoLoop(const ASR::DoLoop_t &x) {
+            depth++;
+            for (size_t i = 0; i < x.n_body; i++) visit_stmt(*x.m_body[i]);
+            depth--;
+            for (size_t i = 0; i < x.n_orelse; i++) visit_stmt(*x.m_orelse[i]);
+        }
+        void visit_GpuSync(const ASR::GpuSync_t &/*x*/) {
+            if (depth > 0) n++;
+        }
+    } count;
+    for (size_t i = 0; i < fn->n_body; i++) count.visit_stmt(*fn->m_body[i]);
+    return count.n;
+}
+
+// The deferring twin of an external procedure when gpu_launch_sync made
+// one, otherwise the procedure itself. `pass_array_by_data` may have
+// renamed it to `<name>_<signature>`.
+ASR::Function_t *external_body(SymbolTable *scope, const std::string &name) {
+    ASR::symbol_t *sym = nullptr;
+    std::string found;
+    for (auto &item : scope->get_scope()) {
+        if (!ASR::is_a<ASR::Function_t>(*item.second)) continue;
+        if (item.first.find("__gpu_deferred") != std::string::npos) continue;
+        if (item.first == name || item.first.rfind(name + "_", 0) == 0) {
+            sym = item.second;
+            found = item.first;
+        }
+    }
+    if (sym == nullptr) return nullptr;
+    if (ASR::symbol_t *twin = scope->get_symbol(found + "__gpu_deferred")) {
+        if (ASR::is_a<ASR::Function_t>(*twin)) {
+            return ASR::down_cast<ASR::Function_t>(twin);
+        }
+    }
+    return ASR::down_cast<ASR::Function_t>(sym);
+}
+
+// Host syncs one CG iteration executes: the loop in cgsolve, plus one call
+// of each helper, and two calls of cgdot. Four of them read device data on
+// the host (both dot products, the pole sum, and the phi halo).
+size_t cg_iteration_syncs(const std::string &source, std::string &detail) {
+    CompilerOptions options;
+    options.gpu_backend = "metal";
+    options.po.gpu_offload_metal = true;
+    options.po.runtime_library_dir = LFORTRAN_BUILD_RUNTIME_DIR;
+    FortranEvaluator evaluator(options);
+    LocationManager lm;
+    LocationManager::FileLocations file;
+    file.in_filename = "gpu_cg_sync.f90";
+    lm.files.push_back(file);
+    lm.file_ends.push_back(LFortran::source_offset(source.size()));
+    diag::Diagnostics diagnostics;
+    auto parsed = evaluator.get_asr2(source, lm, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE(parsed.ok);
+    ASR::TranslationUnit_t &unit = *parsed.result;
+    Allocator allocator(32 * 1024 * 1024);
+    PassManager passes;
+    std::string pass = "gpu_vector_lanes", skip;
+    passes.parse_pass_arg(pass, skip);
+    options.po.pass_cumulative = true;
+    passes.apply_passes(allocator, &unit, options.po, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE_FALSE(diagnostics.has_error());
+    pass_gpu_launch_sync(allocator, unit, options.po);
+    REQUIRE(asr_verify(unit, true, diagnostics));
+    SymbolTable *scope = unit.m_symtab;
+    const char *names[] = {"cgsolve", "ax", "unpack_scalar",
+        "set_boundary_points", "seam_hhh", "delsq", "prec_inv", "cgdot"};
+    ASR::Function_t *fn[8];
+    detail.clear();
+    for (int i = 0; i < 8; i++) {
+        fn[i] = external_body(scope, names[i]);
+        REQUIRE(fn[i] != nullptr);
+    }
+    size_t loop = count_loop_syncs(fn[0]);
+    size_t ax = count_gpu_syncs(fn[1]->m_body, fn[1]->n_body);
+    size_t unpack = count_gpu_syncs(fn[2]->m_body, fn[2]->n_body);
+    size_t boundary = count_gpu_syncs(fn[3]->m_body, fn[3]->n_body);
+    size_t seam = count_gpu_syncs(fn[4]->m_body, fn[4]->n_body);
+    size_t delsq = count_gpu_syncs(fn[5]->m_body, fn[5]->n_body);
+    size_t prec = count_gpu_syncs(fn[6]->m_body, fn[6]->n_body);
+    size_t dot = count_gpu_syncs(fn[7]->m_body, fn[7]->n_body);
+    size_t total = loop + ax + unpack + boundary + seam + delsq + prec
+        + 2*dot;
+    detail = "loop=" + std::to_string(loop) + " ax=" + std::to_string(ax)
+        + " unpack=" + std::to_string(unpack)
+        + " boundary=" + std::to_string(boundary)
+        + " seam=" + std::to_string(seam) + " delsq=" + std::to_string(delsq)
+        + " prec_inv=" + std::to_string(prec)
+        + " cgdot=" + std::to_string(dot)
+        + " per_iteration=" + std::to_string(total);
+    return total;
+}
+
+TEST_CASE("GPU CG iteration syncs only where the host reads device data") {
+    // POT3D's CG helpers are external subroutines, not module procedures.
+    // prec_inv is called through an interface and its dummy is a target;
+    // it only scales by a module array between timer calls. The host reads
+    // device data four times per iteration: both dots, the pole reduction,
+    // and the phi halo. Counting GpuSync after gpu_launch_sync (Metal),
+    // with cgdot's sync taken twice.
+    const std::string source = R"(
+module cg_fields
+implicit none
+integer, parameter :: n = 32
+integer, parameter :: nr = 4, nt = 4, np = 4
+real, allocatable :: a_i(:)
+real :: x_ax(nr, nt, np)
+real :: coef(nr, nt, np)
+real :: sum0(nr)
+integer :: istack = 0
+end module
+
+module prec_inv_interface
+    interface
+        subroutine prec_inv(x)
+            use cg_fields, only: n
+            real, target :: x(n)
+        end subroutine
+    end interface
+end module
+
+subroutine timer_on()
+    use cg_fields, only: istack
+    istack = istack + 1
+    if (istack < 0) print *, istack
+end subroutine
+
+subroutine timer_off()
+    use cg_fields, only: istack
+    istack = istack - 1
+end subroutine
+
+subroutine prec_inv(x)
+    use cg_fields, only: a_i, n
+    real, target :: x(n)
+    integer :: i
+    call timer_on()
+    do concurrent (i = 1:n)
+        x(i) = a_i(i)*x(i)
+    end do
+    call timer_off()
+end subroutine
+
+subroutine unpack_scalar(s, x)
+    use cg_fields, only: n, nr, nt, np
+    real :: s(nr, nt, np)
+    real :: x(n)
+    integer :: i, j, k
+    do concurrent (k = 1:np, j = 1:nt, i = 1:nr)
+        s(i, j, k) = x(1 + mod(i + j + k, n))
+    end do
+end subroutine
+
+subroutine sum_over_phi(a0)
+    use cg_fields, only: nr
+    real :: a0(nr)
+    if (a0(1) < -1.0e30) error stop
+end subroutine
+
+subroutine set_boundary_points(x)
+    use cg_fields, only: sum0, nr, nt, np
+    real :: x(nr, nt, np)
+    integer :: i, k
+    real :: t
+    do concurrent (i = 1:nr)
+        t = 0
+        do concurrent (k = 1:np) reduce(+:t)
+            t = t + x(i, 1, k)
+        end do
+        sum0(i) = t
+    end do
+    call sum_over_phi(sum0)
+    do concurrent (k = 1:np, i = 1:nr)
+        x(i, 1, k) = 2*sum0(i) - x(i, min(2, nt), k)
+    end do
+end subroutine
+
+subroutine exchange_halo(a)
+    use cg_fields, only: nr, nt, np
+    real :: a(nr, nt, np)
+    if (a(1, 1, 1) < -1.0e30) error stop
+end subroutine
+
+subroutine seam_hhh(a)
+    use cg_fields, only: nr, nt, np
+    real :: a(nr, nt, np)
+    call timer_on()
+    call exchange_halo(a)
+    call timer_off()
+end subroutine
+
+subroutine delsq(x, y)
+    use cg_fields, only: coef, n, nr, nt, np
+    real :: x(nr, nt, np)
+    real :: y(n)
+    integer :: i
+    do concurrent (i = 1:n)
+        y(i) = coef(1, 1, 1)*x(1, 1, 1 + mod(i, np))
+    end do
+end subroutine
+
+subroutine ax(x, y)
+    use cg_fields, only: x_ax, n
+    real :: x(n)
+    real :: y(n)
+    call unpack_scalar(x_ax, x)
+    call set_boundary_points(x_ax)
+    call seam_hhh(x_ax)
+    call timer_on()
+    call delsq(x_ax, y)
+    call timer_off()
+end subroutine
+
+subroutine global_sum(v)
+    real :: v
+    call timer_on()
+    if (v < -1.0e30) error stop
+    call timer_off()
+end subroutine
+
+function cgdot(x, y) result(s)
+    use cg_fields, only: n
+    real :: x(n), y(n)
+    real :: s
+    integer :: i
+    s = 0
+    do concurrent (i = 1:n) reduce(+:s)
+        s = s + x(i)*y(i)
+    end do
+    call global_sum(s)
+end function
+
+subroutine cgsolve(x, r)
+    use cg_fields, only: n
+    use prec_inv_interface
+    real :: x(n), r(n)
+    real :: p(n), ap(n)
+    real :: pdotap, rdotr, alphai, betai, rdotr_old
+    integer :: i, it
+    p = r
+    rdotr = 1
+    do it = 1, 2
+        call ax(p, ap)
+        pdotap = cgdot(p, ap)
+        alphai = rdotr/pdotap
+        do concurrent (i = 1:n)
+            x(i) = x(i) + alphai*p(i)
+            r(i) = r(i) - alphai*ap(i)
+            ap(i) = r(i)
+        end do
+        call prec_inv(ap)
+        rdotr_old = rdotr
+        rdotr = cgdot(r, ap)
+        betai = rdotr/rdotr_old
+        do concurrent (i = 1:n)
+            p(i) = betai*p(i) + ap(i)
+        end do
+    end do
+end subroutine
+
+program cg_sync
+    use cg_fields
+    implicit none
+    real :: x(n), r(n)
+    integer :: i
+    allocate(a_i(n))
+    do i = 1, n
+        x(i) = 1
+        r(i) = 1
+        a_i(i) = 2
+    end do
+    x_ax = 0
+    coef = 1
+    sum0 = 0
+    call cgsolve(x, r)
+    print *, x(1), r(1)
+end program
+)";
+    std::string detail;
+    size_t total = cg_iteration_syncs(source, detail);
+    INFO(detail);
+    CHECK(total == 4);
+}
+
+#endif
+
+TEST_CASE("A scalar every iteration assigns first is not read back when "
+        "nothing reads it after the loop") {
+    // POT3D's set_boundary_points: `t` is assigned first in every iteration
+    // of both loops over `i`, so the second loop does not read the value the
+    // first leaves in it, and nothing after the second reads it either.
+    // Neither launch then needs the host to wait for `t`, which would copy
+    // back every array the launches wrote. With `local(t)` the program says
+    // so itself; it waits for the launches as often either way: once, for
+    // the check at the end.
+    auto syncs = [](const std::string &locality) {
+        std::string source = R"(
+program p
+    implicit none
+    integer, parameter :: nr = 50, np = 400
+    real(8) :: x(nr,2,np), s0(nr), s1(nr), dph(np)
+    real(8) :: t
+    integer :: it, i, k
+    x = 1
+    dph = 1
+    do it = 1, 10
+        do concurrent (k = 1:np, i = 1:nr)
+            x(i,1,k) = x(i,2,k) + 1
+        end do
+        do concurrent (i = 1:nr))" + locality + R"(
+            t = 0
+            do concurrent (k = 1:np) reduce(+:t)
+                t = t + x(i,1,k)*dph(k)
+            end do
+            s0(i) = t
+        end do
+        do concurrent (i = 1:nr))" + locality + R"(
+            t = 0
+            do concurrent (k = 1:np) reduce(+:t)
+                t = t + x(i,2,k)*dph(k)
+            end do
+            s1(i) = t
+        end do
+        do concurrent (k = 1:np, i = 1:nr)
+            x(i,2,k) = s0(i) + s1(i)
+        end do
+    end do
+    if (x(1,2,1) < 0) error stop
+end program
+)";
+        INFO(locality);
+        CompilerOptions options;
+        options.gpu_backend = "cuda";
+        options.po.gpu_offload_cuda = true;
+        options.po.runtime_library_dir = LFORTRAN_BUILD_RUNTIME_DIR;
+        FortranEvaluator evaluator(options);
+        LocationManager lm;
+        LocationManager::FileLocations file;
+        file.in_filename = "gpu_assigned_first.f90";
+        lm.files.push_back(file);
+        lm.file_ends.push_back(LFortran::source_offset(source.size()));
+        diag::Diagnostics diagnostics;
+        auto parsed = evaluator.get_asr2(source, lm, diagnostics);
+        INFO(diagnostics.render2());
+        REQUIRE(parsed.ok);
+        Allocator allocator(32 * 1024 * 1024);
+        PassManager passes;
+        std::string pass = "gpu_launch_sync", skip;
+        passes.parse_pass_arg(pass, skip);
+        options.po.pass_cumulative = true;
+        passes.apply_passes(allocator, parsed.result, options.po, diagnostics);
+        INFO(diagnostics.render2());
+        REQUIRE_FALSE(diagnostics.has_error());
+        REQUIRE(asr_verify(*parsed.result, true, diagnostics));
+        struct Syncs : public ASR::BaseWalkVisitor<Syncs> {
+            size_t launches = 0, syncs = 0;
+            void visit_GpuKernelLaunch(const ASR::GpuKernelLaunch_t &) {
+                launches++;
+            }
+            void visit_GpuSync(const ASR::GpuSync_t &) { syncs++; }
+        } counts;
+        auto *program = ASR::down_cast<ASR::Program_t>(
+            parsed.result->m_symtab->get_symbol("p"));
+        for (size_t i = 0; i < program->n_body; i++) {
+            counts.visit_stmt(*program->m_body[i]);
+        }
+        CHECK(counts.launches == 4);
+        return counts.syncs;
+    };
+    size_t local = syncs(" local(t)");
+    CHECK(local == 1);
+    CHECK(syncs("") == local);
+}
+
+#ifndef HAVE_BUILD_TO_WASM
+TEST_CASE("Device powers with small integer exponents are products") {
+    // gpu_integer_powers_01 raises an element, a function result and an
+    // expression to the powers 0 to 8: no device routine is left with a
+    // real power whose exponent is an integer constant.
+    std::string filename = "gpu_integer_powers_01.f90";
+    std::string source = read_project_file("integration_tests/" + filename);
+    CompilerOptions options;
+    options.gpu_backend = "metal";
+    options.po.gpu_offload_metal = true;
+    options.po.runtime_library_dir = LFORTRAN_BUILD_RUNTIME_DIR;
+    FortranEvaluator evaluator(options);
+    LocationManager lm;
+    LocationManager::FileLocations file;
+    file.in_filename = filename;
+    lm.files.push_back(file);
+    lm.file_ends.push_back(LFortran::source_offset(source.size()));
+    diag::Diagnostics diagnostics;
+    auto parsed = evaluator.get_asr2(source, lm, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE(parsed.ok);
+    Allocator allocator(32 * 1024 * 1024);
+    PassManager passes;
+    std::string pass = "gpu_kernel_finalize", skip;
+    passes.parse_pass_arg(pass, skip);
+    options.po.pass_cumulative = true;
+    passes.apply_passes(allocator, parsed.result, options.po, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE_FALSE(diagnostics.has_error());
+    REQUIRE(asr_verify(*parsed.result, true, diagnostics));
+    struct Powers : public ASR::BaseWalkVisitor<Powers> {
+        size_t powers = 0, products = 0;
+        void visit_RealBinOp(const ASR::RealBinOp_t &x) {
+            int64_t k;
+            if (x.m_op == ASR::binopType::Pow
+                    && ASRUtils::extract_value(x.m_right, k)) {
+                powers++;
+            }
+            if (x.m_op == ASR::binopType::Mul) products++;
+            ASR::BaseWalkVisitor<Powers>::visit_RealBinOp(x);
+        }
+    } device;
+    size_t kernels = 0;
+    for (const auto &entry: parsed.result->m_symtab->get_scope()) {
+        if (!ASRUtils::is_device_kernel(entry.second)) continue;
+        kernels++;
+        device.visit_symbol(*entry.second);
+    }
+    CHECK(kernels == 1);
+    CHECK(device.powers == 0);
+    // The 0 + 0 + 1 + 2 + 3 + 4 + 5 + 6 + 7 products of x**0 to x**8, one
+    // of half(x)**2, two of (x + 1)**3, and the one in the kernel's copy of
+    // half.
+    CHECK(device.products == 32);
+}
+
+TEST_CASE("A device check every call satisfies does not make a kernel stop") {
+    // gpu_guard_fold_01 checks arguments that every call passes in range,
+    // gpu_guard_fold_02 one that a call passes out of range: only its
+    // launch keeps a status buffer, and only its copy of the checking
+    // function the hidden stop arguments.
+    for (const auto &test : {std::make_pair("gpu_guard_fold_01", 0),
+            std::make_pair("gpu_guard_fold_02", 1)}) {
+        INFO(test.first);
+        std::string filename = std::string(test.first) + ".f90";
+        std::string source = read_project_file(
+            "integration_tests/" + filename);
+        CompilerOptions options;
+        options.gpu_backend = "metal";
+        options.po.gpu_offload_metal = true;
+        options.po.runtime_library_dir = LFORTRAN_BUILD_RUNTIME_DIR;
+        FortranEvaluator evaluator(options);
+        LocationManager lm;
+        LocationManager::FileLocations file;
+        file.in_filename = filename;
+        lm.files.push_back(file);
+        lm.file_ends.push_back(LFortran::source_offset(source.size()));
+        diag::Diagnostics diagnostics;
+        auto parsed = evaluator.get_asr2(source, lm, diagnostics);
+        INFO(diagnostics.render2());
+        REQUIRE(parsed.ok);
+        Allocator allocator(32 * 1024 * 1024);
+        // Up to the pass that places the waits, before the launches are
+        // expanded into runtime calls.
+        PassManager passes;
+        std::string pass = "gpu_launch_sync", skip;
+        passes.parse_pass_arg(pass, skip);
+        options.po.pass_cumulative = true;
+        passes.apply_passes(allocator, parsed.result, options.po, diagnostics);
+        INFO(diagnostics.render2());
+        REQUIRE_FALSE(diagnostics.has_error());
+        REQUIRE(asr_verify(*parsed.result, true, diagnostics));
+        struct Stops : public ASR::BaseWalkVisitor<Stops> {
+            size_t launches = 0, stopping_launches = 0;
+            void visit_GpuKernelLaunch(const ASR::GpuKernelLaunch_t &x) {
+                launches++;
+                if (x.m_stop_status != nullptr) stopping_launches++;
+            }
+        } stops;
+        stops.visit_TranslationUnit(*parsed.result);
+        CHECK(stops.launches == (test.second == 0 ? 3 : 1));
+        CHECK(stops.stopping_launches == (size_t)test.second);
+        size_t kernels = 0, stopping_copies = 0;
+        for (const auto &entry: parsed.result->m_symtab->get_scope()) {
+            if (!ASRUtils::is_device_kernel(entry.second)) continue;
+            kernels++;
+            auto *kernel = ASR::down_cast<ASR::Function_t>(entry.second);
+            for (const auto &local: kernel->m_symtab->get_scope()) {
+                if (!ASR::is_a<ASR::Function_t>(*local.second)) continue;
+                if (ASR::down_cast<ASR::Function_t>(local.second)->m_symtab
+                        ->get_symbol("__gpu_stop_site") != nullptr) {
+                    stopping_copies++;
+                }
+            }
+        }
+        CHECK(kernels == stops.launches);
+        CHECK(stopping_copies == (size_t)test.second);
+    }
+}
+#endif
+#ifndef HAVE_BUILD_TO_WASM
+TEST_CASE("A kernel's call of a small function that runs a loop is inlined") {
+    // gpu_inline_loop_calls_01 sums the squares of a column through
+    // sum_squares and a weighted column through weighted: both calls are
+    // inlined, so the lanes of an iteration share their loops and combine
+    // the sums, and no kernel calls either function.
+    std::string filename = "gpu_inline_loop_calls_01.f90";
+    std::string source = read_project_file("integration_tests/" + filename);
+    CompilerOptions options;
+    options.gpu_backend = "metal";
+    options.po.gpu_offload_metal = true;
+    options.po.runtime_library_dir = LFORTRAN_BUILD_RUNTIME_DIR;
+    FortranEvaluator evaluator(options);
+    LocationManager lm;
+    LocationManager::FileLocations file;
+    file.in_filename = filename;
+    lm.files.push_back(file);
+    lm.file_ends.push_back(LFortran::source_offset(source.size()));
+    diag::Diagnostics diagnostics;
+    auto parsed = evaluator.get_asr2(source, lm, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE(parsed.ok);
+    Allocator allocator(32 * 1024 * 1024);
+    PassManager passes;
+    std::string pass = "gpu_vector_lanes", skip;
+    passes.parse_pass_arg(pass, skip);
+    options.po.pass_cumulative = true;
+    passes.apply_passes(allocator, parsed.result, options.po, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE_FALSE(diagnostics.has_error());
+    REQUIRE(asr_verify(*parsed.result, true, diagnostics));
+    struct Kernel : public ASR::BaseWalkVisitor<Kernel> {
+        size_t reductions = 0, calls = 0;
+        void visit_GpuLaneReduce(const ASR::GpuLaneReduce_t &x) {
+            reductions++;
+            ASR::BaseWalkVisitor<Kernel>::visit_GpuLaneReduce(x);
+        }
+        void visit_FunctionCall(const ASR::FunctionCall_t &x) {
+            std::string name = ASRUtils::symbol_name(
+                ASRUtils::symbol_get_past_external(x.m_name));
+            if (name.rfind("sum_squares", 0) == 0
+                    || name.rfind("weighted", 0) == 0) {
+                calls++;
+            }
+            ASR::BaseWalkVisitor<Kernel>::visit_FunctionCall(x);
+        }
+    } kernel;
+    for (const auto &entry: parsed.result->m_symtab->get_scope()) {
+        if (ASRUtils::is_device_kernel(entry.second)) {
+            kernel.visit_symbol(*entry.second);
+        }
+    }
+    CHECK(kernel.calls == 0);
+    CHECK(kernel.reductions == 2);
+}
+#endif
+
+#ifndef HAVE_BUILD_TO_WASM
+namespace {
+
+// What the launches of a procedure look like after the Metal pipeline up to
+// gpu_vector_lanes, with --fast.
+struct GpuLaunchSummary {
+    // The most iterations a launch gets lanes for: the constant its lanes
+    // selection compares the iteration count with, or -1 without lanes.
+    int64_t lanes_cap = -1;
+    // The most workspaces a launched kernel has.
+    size_t workspaces = 0;
+    // The lane reductions of the kernels it launches.
+    size_t reductions = 0;
+};
+
+// The GpuLaunchSummary of each procedure of module `module` in `source`
+// that launches a kernel, by the procedure's name up to the variant suffix
+// pass_array_by_data adds.
+std::map<std::string, GpuLaunchSummary> gpu_launch_summaries(
+        const std::string &source, const std::string &filename,
+        const std::string &module) {
+    CompilerOptions options;
+    options.gpu_backend = "metal";
+    options.po.gpu_offload_metal = true;
+    options.po.fast = true;
+    options.po.bounds_checking = false;
+    options.po.strict_bounds_checking = false;
+    options.po.runtime_library_dir = LFORTRAN_BUILD_RUNTIME_DIR;
+    FortranEvaluator evaluator(options);
+    LocationManager lm;
+    LocationManager::FileLocations file;
+    file.in_filename = filename;
+    lm.files.push_back(file);
+    lm.file_ends.push_back(LFortran::source_offset(source.size()));
+    diag::Diagnostics diagnostics;
+    auto parsed = evaluator.get_asr2(source, lm, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE(parsed.ok);
+    Allocator allocator(32 * 1024 * 1024);
+    PassManager passes;
+    std::string pass = "gpu_vector_lanes", skip;
+    passes.parse_pass_arg(pass, skip);
+    options.po.pass_cumulative = true;
+    passes.apply_passes(allocator, parsed.result, options.po, diagnostics);
+    INFO(diagnostics.render2());
+    REQUIRE_FALSE(diagnostics.has_error());
+    REQUIRE(asr_verify(*parsed.result, true, diagnostics));
+    // `if (count <= cap) __gpu_lanes = 32` (VectorLanes), and the launches.
+    struct Launches : public ASR::BaseWalkVisitor<Launches> {
+        GpuLaunchSummary summary;
+        bool launches = false;
+        void visit_If(const ASR::If_t &x) {
+            if (x.n_body == 1 && ASR::is_a<ASR::Assignment_t>(*x.m_body[0])
+                    && ASR::is_a<ASR::IntegerCompare_t>(*x.m_test)) {
+                auto *a = ASR::down_cast<ASR::Assignment_t>(x.m_body[0]);
+                auto *c = ASR::down_cast<ASR::IntegerCompare_t>(x.m_test);
+                int64_t value = 0;
+                if (ASR::is_a<ASR::Var_t>(*a->m_target)
+                        && std::string(ASRUtils::symbol_name(
+                            ASR::down_cast<ASR::Var_t>(a->m_target)->m_v))
+                            .rfind("__gpu_lanes", 0) == 0
+                        && c->m_op == ASR::cmpopType::LtE
+                        && ASRUtils::extract_value(c->m_right, value)) {
+                    summary.lanes_cap = std::max(summary.lanes_cap, value);
+                }
+            }
+            BaseWalkVisitor::visit_If(x);
+        }
+        std::set<ASR::Function_t*> kernels;
+        void visit_GpuKernelLaunch(const ASR::GpuKernelLaunch_t &x) {
+            launches = true;
+            auto *kernel = ASR::down_cast<ASR::Function_t>(x.m_kernel);
+            summary.workspaces = std::max(summary.workspaces,
+                kernel->m_gpu->n_workspaces);
+            if (!kernels.insert(kernel).second) return;
+            struct Reductions : public ASR::BaseWalkVisitor<Reductions> {
+                size_t found = 0;
+                void visit_GpuLaneReduce(const ASR::GpuLaneReduce_t &x) {
+                    found++;
+                    BaseWalkVisitor::visit_GpuLaneReduce(x);
+                }
+            } reductions;
+            reductions.visit_symbol(kernel->base);
+            summary.reductions += reductions.found;
+        }
+    };
+    std::map<std::string, GpuLaunchSummary> summaries;
+    auto *m = ASR::down_cast<ASR::Module_t>(
+        parsed.result->m_symtab->get_symbol(module));
+    for (auto &entry : m->m_symtab->get_scope()) {
+        if (!ASR::is_a<ASR::Function_t>(*entry.second)) continue;
+        Launches l;
+        l.visit_symbol(*entry.second);
+        if (!l.launches) continue;
+        std::string name = entry.first.substr(0, entry.first.find('_'));
+        GpuLaunchSummary &s = summaries[name];
+        s.lanes_cap = std::max(s.lanes_cap, l.summary.lanes_cap);
+        s.workspaces = std::max(s.workspaces, l.summary.workspaces);
+        s.reductions = std::max(s.reductions, l.summary.reductions);
+    }
+    return summaries;
+}
+
+}
+
+TEST_CASE("GPU lanes share the parts of a split sum one part at a time") {
+    // gpu_lanes_parts_01: the lanes share out the sum of each part, not
+    // the parts, of which there may be fewer than the lanes: the kernel
+    // reduces each part across the lanes, and then the parts.
+    std::string source = read_project_file(
+        "integration_tests/gpu_lanes_parts_01.f90");
+    auto launches = gpu_launch_summaries(source, "gpu_lanes_parts_01.f90",
+        "gpu_lanes_parts_01_m");
+    REQUIRE(launches.count("split"));
+    CHECK(launches["split"].reductions == 2);
+}
+
+TEST_CASE("GPU lanes sum along columns while stepping an index of their own") {
+    // gpu_lanes_columns_02, with --fast: the sums of both procedures step a
+    // second index into another array, and the lanes share them out at any
+    // launch size (above the 1024 iterations other kernels get lanes up
+    // to): the strided sum, and the branch of the quantized product that
+    // sums at once, whose other branch shares out its groups.
+    std::string source = read_project_file(
+        "integration_tests/gpu_lanes_columns_02.f90");
+    auto launches = gpu_launch_summaries(source, "gpu_lanes_columns_02.f90",
+        "gpu_lanes_columns_02_m");
+    REQUIRE(launches.count("strided"));
+    CHECK(launches["strided"].lanes_cap > 1024);
+    CHECK(launches["strided"].reductions == 1);
+    REQUIRE(launches.count("packed"));
+    CHECK(launches["packed"].lanes_cap > 1024);
+    CHECK(launches["packed"].reductions >= 1);
+}
+
+TEST_CASE("GPU private maps that only a sum reads need no workspace") {
+    // gpu_private_reduction_02: the group terms of `grouped` (in a branch
+    // of an `if`) and of `counts` are added to their sums as they are
+    // computed; `reread` reads its map again and keeps its workspace.
+    std::string source = read_project_file(
+        "integration_tests/gpu_private_reduction_02.f90");
+    auto launches = gpu_launch_summaries(source, "gpu_private_reduction_02.f90",
+        "gpu_private_reduction_02_m");
+    REQUIRE(launches.count("grouped"));
+    CHECK(launches["grouped"].workspaces == 0);
+    REQUIRE(launches.count("counts"));
+    CHECK(launches["counts"].workspaces == 0);
+    REQUIRE(launches.count("reread"));
+    CHECK(launches["reread"].workspaces == 1);
 }
 #endif

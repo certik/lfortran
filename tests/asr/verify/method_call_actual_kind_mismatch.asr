@@ -41,7 +41,8 @@
               []
               nil
               nil
-              [] false [] nil nil
+              []
+              nil false [] nil nil
             )
             "base_meth" (Function
               (SymbolTable
@@ -153,6 +154,7 @@
         "m"
         nil
         []
+        false
         false
         false
         false
