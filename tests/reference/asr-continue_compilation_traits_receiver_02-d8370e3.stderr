@@ -18,31 +18,31 @@ semantic error: procedure attributes do not match trait method 'tick'
 309 |        end implements
     | ...^^^^^^^^^^^^^^^^^^^ 
 
-semantic error: the receiver 'self' of trait message 'take', a pure function, must have intent(in), like every nonpointer dummy argument of a pure function without the value attribute (F2018 C1583)
+semantic error: dummy argument 'self' of pure function 'take' must be intent(in) or have the value attribute
    --> tests/errors/continue_compilation_traits_receiver_02.f90:323:50
     |
 323 |             type(itself), intent(inout), pass :: self
     |                                                  ^^^^ 
 
-semantic error: the receiver 'self' of trait message 'take', a pure function, must have intent(in), like every nonpointer dummy argument of a pure function without the value attribute (F2018 C1583)
+semantic error: dummy argument 'self' of pure function 'take' must be intent(in) or have the value attribute
    --> tests/errors/continue_compilation_traits_receiver_02.f90:333:48
     |
 333 |             type(itself), intent(out), pass :: self
     |                                                ^^^^ 
 
-semantic error: the receiver 'self' of trait message 'take', a pure function, must have intent(in), like every nonpointer dummy argument of a pure function without the value attribute (F2018 C1583)
+semantic error: dummy argument 'self' of pure function 'take' must be intent(in) or have the value attribute
    --> tests/errors/continue_compilation_traits_receiver_02.f90:343:35
     |
 343 |             type(itself), pass :: self
     |                                   ^^^^ 
 
-semantic error: the receiver 'self' of trait message 'tick', a pure subroutine, must declare its intent, like every nonpointer dummy argument of a pure subroutine without the value attribute (F2018 C1584)
+semantic error: dummy argument 'self' of pure subroutine 'tick' must have an explicit intent or the value attribute
    --> tests/errors/continue_compilation_traits_receiver_02.f90:354:35
     |
 354 |             type(itself), pass :: self
     |                                   ^^^^ 
 
-semantic error: the receiver 'self' of trait message 'scaled', a pure function, must have intent(in), like every nonpointer dummy argument of a pure function without the value attribute (F2018 C1583)
+semantic error: dummy argument 'self' of pure function 'scaled' must be intent(in) or have the value attribute
    --> tests/errors/continue_compilation_traits_receiver_02.f90:364:50
     |
 364 |             type(itself), intent(inout), pass :: self

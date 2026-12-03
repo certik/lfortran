@@ -20,7 +20,7 @@ semantic error: runtime trait dummies currently require intent(in) or intent(ino
 146 |         class(IValue) :: object
     |                          ^^^^^^ 
 
-semantic error: Dummy argument 'object' of pure function must have INTENT(IN) or VALUE attribute
+semantic error: dummy argument 'object' of pure function 'pure_function_view' must be intent(in) or have the value attribute
    --> tests/errors/continue_compilation_traits_inout.f90:157:41
     |
 157 |         class(IValue), intent(inout) :: object

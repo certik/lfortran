@@ -1551,11 +1551,6 @@ public:
             } else if (pointer && dummy->m_intent == ASR::intentType::Out &&
                     ASRUtils::get_FunctionType(function)->m_pure) {
                 message = "an intent(out) dummy of a pure procedure cannot be polymorphic";
-            } else if (!slot && !pointer && dummy->m_intent == ASR::intentType::InOut &&
-                    function.m_return_var && ASRUtils::get_FunctionType(function)->m_pure) {
-                // C1592: a nonpointer dummy of a pure function.
-                message = "Dummy argument '" + std::string(dummy->m_name) +
-                    "' of pure function must have INTENT(IN) or VALUE attribute";
             } else if (!slot && !pointer && ((dummy->m_intent != ASR::intentType::In &&
                         dummy->m_intent != ASR::intentType::InOut) ||
                     dummy->m_value_attr)) {
@@ -5058,7 +5053,7 @@ public:
     // have none.
     void mark_trait_message_receiver(ASR::Function_t &function,
             AST::decl_stmt_t **items, size_t n_items, const std::string &requirement,
-            bool operation, bool pure) {
+            bool operation) {
         ASR::Variable_t *receiver = nullptr;
         for (size_t i = 0; i < n_items; i++) {
             if (!AST::is_a<AST::Declaration_t>(*items[i])) continue;
@@ -5204,20 +5199,6 @@ public:
         // retained by its Variable.
         if (intents == 1) receiver->m_intent = intent;
         if (target) receiver->m_target_attr = true;
-        // The receiver is a nonpointer dummy data object, so a PURE message
-        // constrains its intent like that of any such dummy, whether or not
-        // the trait is ever implemented.
-        if (pure && function.m_return_var && receiver->m_intent != ASR::intentType::In) {
-            trait_error(description + ", a pure function, must have intent(in), "
-                "like every nonpointer dummy argument of a pure function without the "
-                "value attribute (F2018 C1583)", loc);
-        }
-        if (pure && !function.m_return_var &&
-                receiver->m_intent == ASR::intentType::Unspecified) {
-            trait_error(description + ", a pure subroutine, must declare its intent, "
-                "like every nonpointer dummy argument of a pure subroutine without the "
-                "value attribute (F2018 C1584)", loc);
-        }
         receiver->m_pass_attr = ASR::pass_attrType::Pass;
     }
 
@@ -5561,33 +5542,17 @@ public:
                 AST::decl_stmt_t **items;
                 size_t n_items;
                 const char *procedure_name;
-                AST::decl_attribute_t **attributes;
-                size_t n_attributes;
                 if (AST::is_a<AST::Function_t>(*procedure)) {
                     auto *function = AST::down_cast<AST::Function_t>(procedure);
                     items = function->m_items;
                     n_items = function->n_items;
                     procedure_name = function->m_name;
-                    attributes = function->m_attributes;
-                    n_attributes = function->n_attributes;
                 } else {
                     auto *subroutine = AST::down_cast<AST::Subroutine_t>(procedure);
                     items = subroutine->m_items;
                     n_items = subroutine->n_items;
                     procedure_name = subroutine->m_name;
-                    attributes = subroutine->m_attributes;
-                    n_attributes = subroutine->n_attributes;
                 }
-                // A PURE procedure, or an ELEMENTAL one that is not IMPURE.
-                bool pure = false, elemental = false, impure = false;
-                for (size_t j = 0; j < n_attributes; j++) {
-                    if (!AST::is_a<AST::SimpleAttribute_t>(*attributes[j])) continue;
-                    auto kind = AST::down_cast<AST::SimpleAttribute_t>(attributes[j])->m_attr;
-                    pure |= kind == AST::simple_attributeType::AttrPure;
-                    elemental |= kind == AST::simple_attributeType::AttrElemental;
-                    impure |= kind == AST::simple_attributeType::AttrImpure;
-                }
-                pure |= elemental && !impure;
                 // The name that a message declares; its member key differs
                 // for overloaded generic messages.
                 std::string message = to_lower(procedure_name);
@@ -5640,7 +5605,7 @@ public:
                     if (function) {
                         mark_trait_message_receiver(*function, items, n_items,
                             operation ? ASRUtils::trait_operation_display_name(*operation)
-                                : message, operation != nullptr, pure);
+                                : message, operation != nullptr);
                     }
                 }
                 if (!operation) {
