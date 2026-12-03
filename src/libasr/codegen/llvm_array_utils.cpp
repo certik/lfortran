@@ -1079,15 +1079,21 @@ namespace LCompilers {
             } else {
                 llvm::Type* array_type = llvm_utils->get_type_from_ttype_t_util(
                     expr, ASRUtils::type_get_past_allocatable_pointer(asr_type), llvm_utils->module);
+                // The stride of a runtime trait array is the size in bytes of
+                // its dynamic type, which only its descriptor records, so
+                // its first dimension does not have unit stride.
+                bool trait_elements = ASR::is_a<ASR::TraitObjectType_t>(
+                    *ASRUtils::extract_type(asr_type));
                 // The address of an element of a numeric array is formed
                 // as (data + invariant_part) + idx, see
                 // cmo_convertor_single_element.
                 bool plain_element = !ASRUtils::is_character(*asr_type) &&
                     !ASRUtils::non_unlimited_polymorphic_class(
-                        ASRUtils::extract_type(asr_type)) && !polymorphic;
+                        ASRUtils::extract_type(asr_type)) && !polymorphic &&
+                    !trait_elements;
                 llvm::Value* invariant_part = nullptr;
                 idx = cmo_convertor_single_element(array_type, array, m_args, n_args, check_for_bounds, lm, array_name, infile, expr->base.loc,
-                    ASRUtils::is_allocatable(asr_type),
+                    ASRUtils::is_allocatable(asr_type) && !trait_elements,
                     plain_element ? &invariant_part : nullptr);
                 llvm::Value* ptr_to_data_ptr = get_pointer_to_data(
                     expr, ASRUtils::type_get_past_allocatable_pointer(asr_type), array, llvm_utils->module);
