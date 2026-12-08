@@ -5950,6 +5950,7 @@ RUN(NAME traits_type_sets_03 LABELS llvm llvm2 NO_STD_F23 ISOLATE_MODULES
 RUN(NAME traits_type_sets_04 LABELS llvm llvm2 NO_STD_F23 ISOLATE_MODULES
     EXTRA_ARGS --verify-all-passes EXTRAFILES traits_type_sets_04_sets.f90)
 RUN(NAME traits_program_scope_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
+RUN(NAME traits_type_sets_05 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
 RUN(NAME traits_implicit_access_01 LABELS llvm EXTRA_ARGS --implicit-typing --verify-all-passes)
 RUN(NAME traits_generics_module_01 LABELS llvm llvm2 NO_STD_F23 ISOLATE_MODULES
     EXTRA_ARGS --verify-all-passes

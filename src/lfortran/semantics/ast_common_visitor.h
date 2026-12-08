@@ -30392,7 +30392,7 @@ public:
             al, loc, scope, s2c(al, name), nullptr, 0, args.p, args.size(),
             nullptr, 0, ret, ASR::abiType::Source, ASR::accessType::Private,
             restriction ? ASR::deftypeType::Interface : ASR::deftypeType::Implementation,
-            nullptr, false, true, false, false, false, nullptr, 0,
+            nullptr, true, true, false, false, false, nullptr, 0,
             restriction, true, true));
     }
 
@@ -30634,18 +30634,25 @@ public:
         auto *constraint = type_set_constraint(left);
         auto *right_constraint = type_set_constraint(right);
         if (!constraint && !right_constraint) return false;
-        if (!constraint || constraint != right_constraint ||
-                ASRUtils::is_array(ASRUtils::expr_type(left)) ||
-                ASRUtils::is_array(ASRUtils::expr_type(right))) {
-            trait_call_error("type-set operators currently require scalar operands "
+        if (!constraint || constraint != right_constraint) {
+            trait_call_error("type-set operators currently require operands "
                 "of the same type parameter; other forms are not implemented yet", loc);
         }
-        if (!ASR::is_a<ASR::TypeParameter_t>(*ASRUtils::expr_type(left)) ||
-                !ASR::is_a<ASR::TypeParameter_t>(*ASRUtils::expr_type(right))) {
+        ASR::ttype_t *left_elem = ASRUtils::type_get_past_array(
+            ASRUtils::type_get_past_allocatable_pointer(ASRUtils::expr_type(left)));
+        ASR::ttype_t *right_elem = ASRUtils::type_get_past_array(
+            ASRUtils::type_get_past_allocatable_pointer(ASRUtils::expr_type(right)));
+        if (!ASR::is_a<ASR::TypeParameter_t>(*left_elem) ||
+                !ASR::is_a<ASR::TypeParameter_t>(*right_elem)) {
             trait_call_error("this type-set operator signature is not implemented yet", loc);
         }
+        size_t left_rank = ASRUtils::extract_n_dims_from_ttype(ASRUtils::expr_type(left));
+        size_t right_rank = ASRUtils::extract_n_dims_from_ttype(ASRUtils::expr_type(right));
+        if (left_rank > 0 && right_rank > 0 && left_rank != right_rank) {
+            trait_call_error("array operands of a type-set operator must have the same rank", loc);
+        }
         auto &requirement = require_type_set_operation(constraint, operation,
-            {ASRUtils::expr_type(left), ASRUtils::expr_type(right)}, loc);
+            {left_elem, right_elem}, loc);
         Vec<ASR::call_arg_t> args;
         args.reserve(al, 2);
         args.push_back(al, ASR::call_arg_t{loc, left});
