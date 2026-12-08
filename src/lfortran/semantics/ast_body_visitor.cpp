@@ -11061,6 +11061,10 @@ public:
                     }
                 }
             }
+            if (!ASRUtils::check_equal_type(ASRUtils::expr_type(target),
+                                        ASRUtils::expr_type(value), target, value)) {
+                type_set_convert_assignment(target, value, x.base.base.loc);
+            }
             std::string ltype = ASRUtils::type_to_str_fortran_expr(ASRUtils::expr_type(target), target);
             std::string rtype = ASRUtils::type_to_str_fortran_expr(ASRUtils::expr_type(value), value);
             if (!ASRUtils::check_equal_type(ASRUtils::expr_type(target),

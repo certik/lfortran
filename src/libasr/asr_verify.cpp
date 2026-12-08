@@ -2175,18 +2175,40 @@ public:
                     "asr.verify.type_set.restriction_arguments",
                     "An intrinsic restriction has required read-only arguments");
             }
+            const bool mixed = requirement.n_witnesses == 0;
+            bool has_template_binder = false;
             for (size_t j = 0; j <= procedure->n_args; j++) {
                 auto *type = ASRUtils::expr_type(j == procedure->n_args ?
                     procedure->m_return_var : procedure->m_args[j]);
                 bool deferred = ASR::is_a<ASR::TypeParameter_t>(*type);
-                require_id((deferred && parameter ==
-                            ASR::down_cast<ASR::TypeParameter_t>(type)->m_param) ||
-                        (!deferred && type_set_intrinsic_type(type)),
+                if (mixed) {
+                    bool template_param = false;
+                    if (deferred) {
+                        const char *pname = ASR::down_cast<ASR::TypeParameter_t>(type)->m_param;
+                        ASR::symbol_t *psym = pname ? constraint.m_parent_symtab->get_symbol(pname) : nullptr;
+                        template_param = psym && ASR::is_a<ASR::Variable_t>(*psym) &&
+                            ASR::is_a<ASR::TypeParameter_t>(*ASRUtils::symbol_type(psym));
+                        has_template_binder |= template_param;
+                    }
+                    require_id(template_param || (!deferred && type_set_intrinsic_type(type)),
+                        "asr.verify.type_set.signature",
+                        "A mixed intrinsic restriction must use template type parameters or concrete scalar types");
+                } else {
+                    require_id((deferred && parameter ==
+                                ASR::down_cast<ASR::TypeParameter_t>(type)->m_param) ||
+                            (!deferred && type_set_intrinsic_type(type)),
+                        "asr.verify.type_set.signature",
+                        "An intrinsic restriction must use its own scalar binder or a concrete scalar type");
+                    require_id(conversion || j == procedure->n_args || deferred,
+                        "asr.verify.type_set.same_binder",
+                        "Binary intrinsic requirements must have two operands of their binder type");
+                }
+            }
+            if (mixed) {
+                require_id(has_template_binder,
                     "asr.verify.type_set.signature",
-                    "An intrinsic restriction must use its own scalar binder or a concrete scalar type");
-                require_id(conversion || j == procedure->n_args || deferred,
-                    "asr.verify.type_set.same_binder",
-                    "Binary intrinsic requirements must have two operands of their binder type");
+                    "A mixed intrinsic restriction must involve at least one template type parameter");
+                continue;
             }
             require_id(requirement.n_witnesses == trait.n_member_types &&
                     requirement.m_witnesses,

@@ -30351,6 +30351,58 @@ public:
         return type_set_constraint(actual_trait_parameter(expr));
     }
 
+    static bool is_concrete_type_set_intrinsic(ASR::ttype_t *type) {
+        if (!type) return false;
+        return ASR::is_a<ASR::Integer_t>(*type) ||
+            ASR::is_a<ASR::Real_t>(*type) ||
+            ASR::is_a<ASR::Complex_t>(*type) ||
+            ASR::is_a<ASR::Logical_t>(*type) ||
+            ASR::is_a<ASR::String_t>(*type);
+    }
+
+    ASR::symbol_t *resolve_type_set_param_symbol(ASR::expr_t *expr) {
+        if (!expr) return nullptr;
+        ASR::ttype_t *elem = ASRUtils::type_get_past_array(
+            ASRUtils::type_get_past_allocatable_pointer(ASRUtils::expr_type(expr)));
+        if (!elem || !ASR::is_a<ASR::TypeParameter_t>(*elem)) return nullptr;
+        if (auto *p = actual_trait_parameter(expr)) return p;
+        const char *name = ASR::down_cast<ASR::TypeParameter_t>(elem)->m_param;
+        if (!name) return nullptr;
+        if (auto *p = declared_trait_parameter(name, current_scope)) return p;
+        return current_scope ? current_scope->resolve_symbol(name) : nullptr;
+    }
+
+    bool get_type_set_members(ASR::expr_t *expr,
+            std::vector<ASR::ttype_t*> &members,
+            ASR::TraitConstraint_t *&owner_constraint) {
+        members.clear();
+        owner_constraint = nullptr;
+        ASR::symbol_t *param = resolve_type_set_param_symbol(expr);
+        if (!param) return false;
+        if (auto *constraint = type_set_constraint(param)) {
+            owner_constraint = constraint;
+            auto *trait = ASR::down_cast<ASR::Trait_t>(
+                ASRUtils::symbol_get_past_external(constraint->m_trait));
+            for (size_t i = 0; i < trait->n_member_types; i++) {
+                members.push_back(trait->m_member_types[i]);
+            }
+            return true;
+        }
+        auto it = derived_type_set_members.find(param);
+        if (it != derived_type_set_members.end()) {
+            owner_constraint = derived_type_set_owner.at(param);
+            members = it->second;
+            return true;
+        }
+        return false;
+    }
+
+    bool is_type_set_expr(ASR::expr_t *expr) {
+        std::vector<ASR::ttype_t*> members;
+        ASR::TraitConstraint_t *owner = nullptr;
+        return get_type_set_members(expr, members, owner);
+    }
+
     void check_type_set_intrinsic_argument(const std::string &name,
             ASR::expr_t *arg, const Location &loc) {
         if (!arg || !ASRUtils::is_type_parameter(*ASRUtils::expr_type(arg))) return;
@@ -30466,6 +30518,126 @@ public:
         return constraint->m_intrinsic_requirements[requirements.size() - 1];
     }
 
+    ASR::asr_t *evaluate_type_set_operation(ASR::type_set_operation_t *operation,
+            ASR::Function_t *witness, ASR::ttype_t *target_type,
+            const Location &loc, std::string &operation_name) {
+        // A detached lookup scope ensures intrinsic capability checking
+        // cannot see user-defined operator overloads.
+        SymbolTable intrinsic_scope(nullptr);
+        ASR::asr_t *expression = nullptr;
+        if (ASR::is_a<ASR::TypeSetBinary_t>(*operation)) {
+            auto op = ASR::down_cast<ASR::TypeSetBinary_t>(operation)->m_op;
+            AST::BinOp_t source{};
+            source.base.base.loc = loc;
+            switch (op) {
+                case ASR::binopType::Add: source.m_op = AST::Add; break;
+                case ASR::binopType::Sub: source.m_op = AST::Sub; break;
+                case ASR::binopType::Mul: source.m_op = AST::Mul; break;
+                case ASR::binopType::Div: source.m_op = AST::Div; break;
+                default: LCOMPILERS_ASSERT(false);
+            }
+            operation_name = "operator '" +
+                std::string(op == ASR::Add ? "+" : op == ASR::Sub ? "-" :
+                    op == ASR::Mul ? "*" : "/") + "'";
+            auto *left = witness->m_args[0], *right = witness->m_args[1];
+            visit_BinOp2(al, source, left, right, expression,
+                binop2str[source.m_op], &intrinsic_scope);
+        } else if (ASR::is_a<ASR::TypeSetComparison_t>(*operation)) {
+            auto op = ASR::down_cast<ASR::TypeSetComparison_t>(operation)->m_op;
+            AST::Compare_t source{};
+            source.base.base.loc = loc;
+            switch (op) {
+                case ASR::cmpopType::Eq: source.m_op = AST::Eq; break;
+                case ASR::cmpopType::NotEq: source.m_op = AST::NotEq; break;
+                case ASR::cmpopType::Lt: source.m_op = AST::Lt; break;
+                case ASR::cmpopType::LtE: source.m_op = AST::LtE; break;
+                case ASR::cmpopType::Gt: source.m_op = AST::Gt; break;
+                case ASR::cmpopType::GtE: source.m_op = AST::GtE; break;
+            }
+            operation_name = "operator '" + CommonVisitorMethods::cmpop_to_str(op) + "'";
+            // Standard Fortran has no relational operators for
+            // logical values, whatever a processor extension accepts.
+            if (ASR::is_a<ASR::Logical_t>(*ASRUtils::expr_type(witness->m_args[0])) ||
+                    ASR::is_a<ASR::Logical_t>(*ASRUtils::expr_type(witness->m_args[1]))) {
+                throw SemanticAbort();
+            }
+            auto *left = witness->m_args[0], *right = witness->m_args[1];
+            CommonVisitorMethods::visit_Compare(al, source, left, right,
+                expression, cmpop2str[source.m_op], &intrinsic_scope,
+                current_function_dependencies, current_module_dependencies,
+                compiler_options, diag);
+        } else if (ASR::is_a<ASR::TypeSetLogical_t>(*operation)) {
+            auto op = ASR::down_cast<ASR::TypeSetLogical_t>(operation)->m_op;
+            AST::BoolOp_t source{};
+            source.base.base.loc = loc;
+            switch (op) {
+                case ASR::logicalbinopType::And: source.m_op = AST::And; break;
+                case ASR::logicalbinopType::Or: source.m_op = AST::Or; break;
+                case ASR::logicalbinopType::Eqv: source.m_op = AST::Eqv; break;
+                case ASR::logicalbinopType::NEqv: source.m_op = AST::NEqv; break;
+                default: LCOMPILERS_ASSERT(false);
+            }
+            operation_name = "operator '" + std::string(
+                op == ASR::logicalbinopType::And ? ".and." :
+                op == ASR::logicalbinopType::Or ? ".or." :
+                op == ASR::logicalbinopType::Eqv ? ".eqv." : ".neqv.") + "'";
+            auto *left = witness->m_args[0], *right = witness->m_args[1];
+            std::string spelling = boolop2str[source.m_op];
+            CommonVisitorMethods::visit_BoolOp(al, source, left, right, expression,
+                diag, spelling, &intrinsic_scope, current_function_dependencies,
+                current_module_dependencies);
+        } else if (ASR::is_a<ASR::TypeSetConcat_t>(*operation)) {
+            operation_name = "operator '//'";
+            auto *left = witness->m_args[0], *right = witness->m_args[1];
+            if (!ASR::is_a<ASR::String_t>(*ASRUtils::expr_type(left)) ||
+                    !ASR::is_a<ASR::String_t>(*ASRUtils::expr_type(right))) {
+                throw SemanticAbort();
+            }
+            Vec<ASR::expr_t*> operands;
+            operands.reserve(al, 2);
+            operands.push_back(al, left);
+            operands.push_back(al, right);
+            expression = ASRUtils::IntrinsicElementalFunctionRegistry::
+                get_create_function("stringconcat")(al, loc, operands, diag);
+            if (!expression) throw SemanticAbort();
+        } else {
+            operation_name = "conversion";
+            ASR::expr_t *arg = witness->m_args[0];
+            if (ASRUtils::type_argument_types_equal(ASRUtils::expr_type(arg), target_type)) {
+                expression = (ASR::asr_t *)arg;
+            } else {
+                expression = intrinsic_type_conversion(target_type, arg, loc);
+                if (!expression) throw SemanticAbort();
+            }
+        }
+        return expression;
+    }
+
+    ASR::Function_t *synthesize_concrete_type_set_witness(SymbolTable *scope,
+            const std::string &name, ASR::type_set_operation_t *operation,
+            const std::vector<ASR::ttype_t*> &concrete_args,
+            ASR::ttype_t *target_type, const Location &loc) {
+        auto *witness = type_set_signature(scope, name, concrete_args,
+            target_type ? target_type : concrete_args[0], false, loc);
+        std::string operation_name = "conversion";
+        ASR::asr_t *expression = evaluate_type_set_operation(
+            operation, witness, target_type, loc, operation_name);
+        ASR::expr_t *value = ASRUtils::EXPR(expression);
+        ASR::ttype_t *result_type = ASRUtils::expr_type(value);
+        ASRUtils::EXPR2VAR(witness->m_return_var)->m_type =
+            ASRUtils::duplicate_type(al, result_type);
+        witness->m_function_signature = ASRUtils::TYPE(ASRUtils::make_FunctionType_t_util(
+            al, loc, witness->m_args, witness->n_args, witness->m_return_var,
+            ASRUtils::get_FunctionType(witness), witness->m_symtab));
+        Vec<ASR::stmt_t*> body;
+        body.reserve(al, 1);
+        body.push_back(al, ASRUtils::STMT(ASRUtils::make_Assignment_t_util(
+            al, loc, witness->m_return_var, value, nullptr, false, false)));
+        witness->m_body = body.p;
+        witness->n_body = body.size();
+        return witness;
+    }
+
     ASR::type_set_requirement_t &require_type_set_operation(
             ASR::TraitConstraint_t *constraint, ASR::type_set_operation_t *operation,
             const std::vector<ASR::ttype_t*> &args, const Location &loc) {
@@ -30496,85 +30668,11 @@ public:
             }
             auto *witness = type_set_signature(scope, witness_name, concrete_args, member, false, loc);
             ASR::asr_t *expression = nullptr;
-            // A detached lookup scope ensures intrinsic capability checking
-            // cannot see user-defined operator overloads.
-            SymbolTable intrinsic_scope(nullptr);
             size_t diagnostic_start = diag.diagnostics.size();
             std::string operation_name = "conversion";
             try {
-                if (ASR::is_a<ASR::TypeSetBinary_t>(*operation)) {
-                    auto op = ASR::down_cast<ASR::TypeSetBinary_t>(operation)->m_op;
-                    AST::BinOp_t source{};
-                    source.base.base.loc = loc;
-                    switch (op) {
-                        case ASR::binopType::Add: source.m_op = AST::Add; break;
-                        case ASR::binopType::Sub: source.m_op = AST::Sub; break;
-                        case ASR::binopType::Mul: source.m_op = AST::Mul; break;
-                        case ASR::binopType::Div: source.m_op = AST::Div; break;
-                        default: LCOMPILERS_ASSERT(false);
-                    }
-                    operation_name = "operator '" +
-                        std::string(op == ASR::Add ? "+" : op == ASR::Sub ? "-" :
-                            op == ASR::Mul ? "*" : "/") + "'";
-                    auto *left = witness->m_args[0], *right = witness->m_args[1];
-                    visit_BinOp2(al, source, left, right, expression,
-                        binop2str[source.m_op], &intrinsic_scope);
-                } else if (ASR::is_a<ASR::TypeSetComparison_t>(*operation)) {
-                    auto op = ASR::down_cast<ASR::TypeSetComparison_t>(operation)->m_op;
-                    AST::Compare_t source{};
-                    source.base.base.loc = loc;
-                    switch (op) {
-                        case ASR::cmpopType::Eq: source.m_op = AST::Eq; break;
-                        case ASR::cmpopType::NotEq: source.m_op = AST::NotEq; break;
-                        case ASR::cmpopType::Lt: source.m_op = AST::Lt; break;
-                        case ASR::cmpopType::LtE: source.m_op = AST::LtE; break;
-                        case ASR::cmpopType::Gt: source.m_op = AST::Gt; break;
-                        case ASR::cmpopType::GtE: source.m_op = AST::GtE; break;
-                    }
-                    operation_name = "operator '" + CommonVisitorMethods::cmpop_to_str(op) + "'";
-                    // Standard Fortran has no relational operators for
-                    // logical values, whatever a processor extension accepts.
-                    if (ASR::is_a<ASR::Logical_t>(*member)) throw SemanticAbort();
-                    auto *left = witness->m_args[0], *right = witness->m_args[1];
-                    CommonVisitorMethods::visit_Compare(al, source, left, right,
-                        expression, cmpop2str[source.m_op], &intrinsic_scope,
-                        current_function_dependencies, current_module_dependencies,
-                        compiler_options, diag);
-                } else if (ASR::is_a<ASR::TypeSetLogical_t>(*operation)) {
-                    auto op = ASR::down_cast<ASR::TypeSetLogical_t>(operation)->m_op;
-                    AST::BoolOp_t source{};
-                    source.base.base.loc = loc;
-                    switch (op) {
-                        case ASR::logicalbinopType::And: source.m_op = AST::And; break;
-                        case ASR::logicalbinopType::Or: source.m_op = AST::Or; break;
-                        case ASR::logicalbinopType::Eqv: source.m_op = AST::Eqv; break;
-                        case ASR::logicalbinopType::NEqv: source.m_op = AST::NEqv; break;
-                        default: LCOMPILERS_ASSERT(false);
-                    }
-                    operation_name = "operator '" + std::string(
-                        op == ASR::logicalbinopType::And ? ".and." :
-                        op == ASR::logicalbinopType::Or ? ".or." :
-                        op == ASR::logicalbinopType::Eqv ? ".eqv." : ".neqv.") + "'";
-                    auto *left = witness->m_args[0], *right = witness->m_args[1];
-                    std::string spelling = boolop2str[source.m_op];
-                    CommonVisitorMethods::visit_BoolOp(al, source, left, right, expression,
-                        diag, spelling, &intrinsic_scope, current_function_dependencies,
-                        current_module_dependencies);
-                } else if (ASR::is_a<ASR::TypeSetConcat_t>(*operation)) {
-                    operation_name = "operator '//'";
-                    auto *left = witness->m_args[0], *right = witness->m_args[1];
-                    if (!ASR::is_a<ASR::String_t>(*member)) throw SemanticAbort();
-                    Vec<ASR::expr_t*> operands;
-                    operands.reserve(al, 2);
-                    operands.push_back(al, left);
-                    operands.push_back(al, right);
-                    expression = ASRUtils::IntrinsicElementalFunctionRegistry::
-                        get_create_function("stringconcat")(al, loc, operands, diag);
-                    if (!expression) throw SemanticAbort();
-                } else {
-                    expression = intrinsic_type_conversion(member, witness->m_args[0], loc);
-                    if (!expression) throw SemanticAbort();
-                }
+                expression = evaluate_type_set_operation(
+                    operation, witness, member, loc, operation_name);
             } catch (const SemanticAbort &) {
                 bool unsupported_kind = false;
                 for (size_t j = diagnostic_start; j < diag.diagnostics.size(); j++) {
@@ -30629,30 +30727,205 @@ public:
         return publish_type_set_requirement(constraint, procedure, operation, witnesses);
     }
 
+    ASR::type_set_requirement_t &require_mixed_type_set_operation(
+            ASR::TraitConstraint_t *owner_constraint,
+            ASR::type_set_operation_t *operation,
+            ASR::ttype_t *left_elem, ASR::ttype_t *right_elem,
+            const std::vector<ASR::ttype_t*> &left_members,
+            const std::vector<ASR::ttype_t*> &right_members,
+            const Location &loc) {
+        std::vector<ASR::ttype_t*> args = {left_elem, right_elem};
+        if (auto *required = find_type_set_requirement(owner_constraint, operation, args)) {
+            return *required;
+        }
+        auto *scope = owner_constraint->m_parent_symtab;
+        std::vector<ASR::ttype_t*> result_members;
+        bool result_is_left = ASR::is_a<ASR::TypeParameter_t>(*left_elem);
+        bool result_is_right = ASR::is_a<ASR::TypeParameter_t>(*right_elem);
+        for (ASR::ttype_t *lm : left_members) {
+            for (ASR::ttype_t *rm : right_members) {
+                if (ASR::is_a<ASR::TypeSetConcat_t>(*operation) &&
+                        (ASRUtils::is_type_set_length_wildcard(lm) ||
+                         ASRUtils::is_type_set_length_wildcard(rm))) {
+                    trait_call_error("operator '//' is not implemented for type-set member " +
+                        ASRUtils::type_to_str_fortran_symbol(lm, nullptr, true), loc);
+                }
+                auto *probe = type_set_signature(scope, "__ts_probe", {lm, rm}, lm, false, loc);
+                size_t diagnostic_start = diag.diagnostics.size();
+                std::string operation_name = "operator";
+                ASR::asr_t *expression = nullptr;
+                try {
+                    expression = evaluate_type_set_operation(
+                        operation, probe, lm, loc, operation_name);
+                } catch (const SemanticAbort &) {
+                    diag.diagnostics.erase(diag.diagnostics.begin() + diagnostic_start,
+                        diag.diagnostics.end());
+                    trait_call_error(operation_name +
+                        " is not available for type-set members " +
+                        ASRUtils::type_to_str_fortran_symbol(lm, nullptr, true) + " and " +
+                        ASRUtils::type_to_str_fortran_symbol(rm, nullptr, true), loc);
+                }
+                ASR::ttype_t *result_type = ASRUtils::expr_type(ASRUtils::EXPR(expression));
+                result_is_left &= ASRUtils::type_argument_types_equal(result_type, lm);
+                result_is_right &= ASRUtils::type_argument_types_equal(result_type, rm);
+                bool seen = false;
+                for (ASR::ttype_t *existing : result_members) {
+                    if (ASRUtils::type_argument_types_equal(existing, result_type)) {
+                        seen = true;
+                        break;
+                    }
+                }
+                if (!seen) result_members.push_back(result_type);
+            }
+        }
+        ASR::ttype_t *result_type = nullptr;
+        if (result_members.size() == 1) {
+            result_type = result_members[0];
+        } else if (result_is_left) {
+            result_type = left_elem;
+        } else if (result_is_right) {
+            result_type = right_elem;
+        } else {
+            std::string derived_name = scope->get_unique_name("__type_set_result");
+            result_type = ASRUtils::TYPE(ASR::make_TypeParameter_t(
+                al, loc, s2c(al, derived_name),
+                ASR::deferred_type_attrType::NonExtensible, false));
+            ASR::symbol_t *derived_sym = ASR::down_cast<ASR::symbol_t>(
+                ASRUtils::make_Variable_t_util(al, loc, scope, s2c(al, derived_name),
+                    nullptr, 0, ASRUtils::intent_in, nullptr, nullptr,
+                    ASR::storage_typeType::Default, result_type, nullptr,
+                    ASR::abiType::Source, ASR::accessType::Private,
+                    ASR::presenceType::Required, false));
+            scope->add_symbol(derived_name, derived_sym);
+            derived_type_set_members[derived_sym] = result_members;
+            derived_type_set_owner[derived_sym] = owner_constraint;
+        }
+        std::string name = scope->get_unique_name("__type_set_requirement");
+        auto *procedure = type_set_signature(scope, name, args, result_type, true, loc);
+        Vec<ASR::type_set_witness_t> empty_witnesses;
+        empty_witnesses.reserve(al, 0);
+        return publish_type_set_requirement(owner_constraint, procedure, operation, empty_witnesses);
+    }
+
+    bool type_set_convert_assignment(ASR::expr_t *target, ASR::expr_t *&value,
+            const Location &loc) {
+        std::vector<ASR::ttype_t*> target_members, value_members;
+        ASR::TraitConstraint_t *target_owner = nullptr, *value_owner = nullptr;
+        bool target_is_ts = get_type_set_members(target, target_members, target_owner);
+        bool value_is_ts = get_type_set_members(value, value_members, value_owner);
+        if (!target_is_ts && !value_is_ts) return false;
+        size_t target_rank = ASRUtils::extract_n_dims_from_ttype(ASRUtils::expr_type(target));
+        size_t value_rank = ASRUtils::extract_n_dims_from_ttype(ASRUtils::expr_type(value));
+        if (value_rank > 0 && target_rank != value_rank) return false;
+        ASR::ttype_t *target_elem = ASRUtils::type_get_past_array(
+            ASRUtils::type_get_past_allocatable_pointer(ASRUtils::expr_type(target)));
+        ASR::ttype_t *value_elem = ASRUtils::type_get_past_array(
+            ASRUtils::type_get_past_allocatable_pointer(ASRUtils::expr_type(value)));
+        if (!target_is_ts) {
+            if (!is_concrete_type_set_intrinsic(target_elem)) return false;
+            target_members.push_back(target_elem);
+        }
+        if (!value_is_ts) {
+            if (!is_concrete_type_set_intrinsic(value_elem)) return false;
+            value_members.push_back(value_elem);
+        }
+        ASR::TraitConstraint_t *owner_constraint = target_owner ? target_owner : value_owner;
+        auto *scope = owner_constraint->m_parent_symtab;
+        auto *conv_op = ASR::down_cast<ASR::type_set_operation_t>(
+            ASR::make_TypeSetConversion_t(al, loc));
+        // Look for an existing conversion requirement with matching arg and return type.
+        ASR::type_set_requirement_t *found = nullptr;
+        for (size_t i = 0; i < owner_constraint->n_intrinsic_requirements; i++) {
+            auto &req = owner_constraint->m_intrinsic_requirements[i];
+            if (!ASR::is_a<ASR::TypeSetConversion_t>(*req.m_operation)) continue;
+            auto *fn = ASR::down_cast<ASR::Function_t>(req.m_procedure);
+            if (fn->n_args == 1 &&
+                    ASRUtils::types_equal(ASRUtils::expr_type(fn->m_args[0]), value_elem, nullptr, nullptr) &&
+                    ASRUtils::types_equal(ASRUtils::expr_type(fn->m_return_var), target_elem, nullptr, nullptr)) {
+                found = &req;
+                break;
+            }
+        }
+        if (!found) {
+            for (ASR::ttype_t *tm : target_members) {
+                for (ASR::ttype_t *vm : value_members) {
+                    auto *probe = type_set_signature(scope, "__ts_conv_probe", {vm}, tm, false, loc);
+                    size_t diagnostic_start = diag.diagnostics.size();
+                    std::string operation_name = "conversion";
+                    try {
+                        ASR::asr_t *expr = evaluate_type_set_operation(
+                            conv_op, probe, tm, loc, operation_name);
+                        ASR::ttype_t *res_type = ASRUtils::expr_type(ASRUtils::EXPR(expr));
+                        if (!ASRUtils::type_argument_types_equal(res_type, tm)) {
+                            diag.diagnostics.erase(diag.diagnostics.begin() + diagnostic_start,
+                                diag.diagnostics.end());
+                            return false;
+                        }
+                    } catch (const SemanticAbort &) {
+                        diag.diagnostics.erase(diag.diagnostics.begin() + diagnostic_start,
+                            diag.diagnostics.end());
+                        return false;
+                    }
+                }
+            }
+            std::string name = scope->get_unique_name("__type_set_requirement");
+            auto *procedure = type_set_signature(scope, name, {value_elem}, target_elem, true, loc);
+            Vec<ASR::type_set_witness_t> empty_witnesses;
+            empty_witnesses.reserve(al, 0);
+            found = &publish_type_set_requirement(owner_constraint, procedure, conv_op, empty_witnesses);
+        }
+        Vec<ASR::call_arg_t> args;
+        args.reserve(al, 1);
+        args.push_back(al, ASR::call_arg_t{loc, value});
+        value = ASRUtils::EXPR(create_FunctionCall(loc, found->m_procedure, args));
+        return true;
+    }
+
     bool type_set_binary(ASR::expr_t *left, ASR::expr_t *right,
             ASR::type_set_operation_t *operation, const Location &loc) {
-        auto *constraint = type_set_constraint(left);
-        auto *right_constraint = type_set_constraint(right);
-        if (!constraint && !right_constraint) return false;
-        if (!constraint || constraint != right_constraint) {
-            trait_call_error("type-set operators currently require operands "
-                "of the same type parameter; other forms are not implemented yet", loc);
-        }
+        std::vector<ASR::ttype_t*> left_members, right_members;
+        ASR::TraitConstraint_t *left_owner = nullptr, *right_owner = nullptr;
+        bool left_is_ts = get_type_set_members(left, left_members, left_owner);
+        bool right_is_ts = get_type_set_members(right, right_members, right_owner);
+        if (!left_is_ts && !right_is_ts) return false;
         ASR::ttype_t *left_elem = ASRUtils::type_get_past_array(
             ASRUtils::type_get_past_allocatable_pointer(ASRUtils::expr_type(left)));
         ASR::ttype_t *right_elem = ASRUtils::type_get_past_array(
             ASRUtils::type_get_past_allocatable_pointer(ASRUtils::expr_type(right)));
-        if (!ASR::is_a<ASR::TypeParameter_t>(*left_elem) ||
-                !ASR::is_a<ASR::TypeParameter_t>(*right_elem)) {
-            trait_call_error("this type-set operator signature is not implemented yet", loc);
-        }
         size_t left_rank = ASRUtils::extract_n_dims_from_ttype(ASRUtils::expr_type(left));
         size_t right_rank = ASRUtils::extract_n_dims_from_ttype(ASRUtils::expr_type(right));
         if (left_rank > 0 && right_rank > 0 && left_rank != right_rank) {
             trait_call_error("array operands of a type-set operator must have the same rank", loc);
         }
-        auto &requirement = require_type_set_operation(constraint, operation,
-            {left_elem, right_elem}, loc);
+        auto *left_constraint = type_set_constraint(left);
+        auto *right_constraint = type_set_constraint(right);
+        if (left_constraint && left_constraint == right_constraint &&
+                ASR::is_a<ASR::TypeParameter_t>(*left_elem) &&
+                ASR::is_a<ASR::TypeParameter_t>(*right_elem)) {
+            auto &requirement = require_type_set_operation(left_constraint, operation,
+                {left_elem, right_elem}, loc);
+            Vec<ASR::call_arg_t> args;
+            args.reserve(al, 2);
+            args.push_back(al, ASR::call_arg_t{loc, left});
+            args.push_back(al, ASR::call_arg_t{loc, right});
+            tmp = create_FunctionCall(loc, requirement.m_procedure, args);
+            return true;
+        }
+        if (!left_is_ts) {
+            if (!is_concrete_type_set_intrinsic(left_elem)) {
+                trait_call_error("this type-set operator signature is not implemented yet", loc);
+            }
+            left_members.push_back(left_elem);
+        }
+        if (!right_is_ts) {
+            if (!is_concrete_type_set_intrinsic(right_elem)) {
+                trait_call_error("this type-set operator signature is not implemented yet", loc);
+            }
+            right_members.push_back(right_elem);
+        }
+        ASR::TraitConstraint_t *owner_constraint = left_owner ? left_owner : right_owner;
+        auto &requirement = require_mixed_type_set_operation(owner_constraint, operation,
+            left_elem, right_elem, left_members, right_members, loc);
         Vec<ASR::call_arg_t> args;
         args.reserve(al, 2);
         args.push_back(al, ASR::call_arg_t{loc, left});
@@ -39233,6 +39506,8 @@ public:
     // name instead of the instantiation.
     std::map<const ASR::symbol_t*, const ASR::symbol_t*> instantiated_body_sources;
     bool type_set_bindings_changed = false;
+    std::map<ASR::symbol_t*, std::vector<ASR::ttype_t*>> derived_type_set_members;
+    std::map<ASR::symbol_t*, ASR::TraitConstraint_t*> derived_type_set_owner;
 
     bool is_type_set_witness(ASR::symbol_t *symbol) {
         auto *owner = ASRUtils::get_asr_owner(symbol);
@@ -39286,11 +39561,16 @@ public:
 
     void bind_type_set_requirements(PendingBodyInstantiation &p,
             ASR::Template_t *generic, SymbolTable *target) {
+        std::vector<std::pair<ASR::TraitConstraint_t*, const ASR::type_set_requirement_t*>> mixed;
         for (auto *constraint : trait_constraints(generic)) {
             if (!constraint->n_intrinsic_requirements) continue;
             auto actual = p.type_subs.at(ASRUtils::symbol_name(constraint->m_parameter));
             for (size_t i = 0; i < constraint->n_intrinsic_requirements; i++) {
-                const auto requirement = constraint->m_intrinsic_requirements[i];
+                const auto &requirement = constraint->m_intrinsic_requirements[i];
+                if (requirement.n_witnesses == 0) {
+                    mixed.push_back({constraint, &requirement});
+                    continue;
+                }
                 ASR::symbol_t *bound = nullptr;
                 if (ASR::is_a<ASR::TypeParameter_t>(*actual.first)) {
                     auto *source = type_set_constraint(actual.second);
@@ -39323,6 +39603,149 @@ public:
                 }
                 p.symbol_subs[ASRUtils::symbol_name(requirement.m_procedure)] = bound;
             }
+        }
+        std::vector<bool> resolved(mixed.size(), false);
+        bool progress = true;
+        while (progress) {
+            progress = false;
+            for (size_t idx = 0; idx < mixed.size(); idx++) {
+                if (resolved[idx]) continue;
+                const auto &requirement = *mixed[idx].second;
+                auto *procedure = ASR::down_cast<ASR::Function_t>(requirement.m_procedure);
+                if (p.symbol_subs.count(ASRUtils::symbol_name(requirement.m_procedure))) {
+                    resolved[idx] = true;
+                    continue;
+                }
+                bool ready = true;
+                bool forwarding = false;
+                std::vector<ASR::ttype_t*> subst_args;
+                ASR::TraitConstraint_t *forward_owner = nullptr;
+                for (size_t j = 0; j < procedure->n_args; j++) {
+                    ASR::ttype_t *arg_t = ASRUtils::expr_type(procedure->m_args[j]);
+                    if (ASR::is_a<ASR::TypeParameter_t>(*arg_t)) {
+                        std::string pname = ASR::down_cast<ASR::TypeParameter_t>(arg_t)->m_param;
+                        auto it = p.type_subs.find(pname);
+                        if (it == p.type_subs.end()) {
+                            ready = false;
+                            break;
+                        }
+                        subst_args.push_back(it->second.first);
+                        if (ASR::is_a<ASR::TypeParameter_t>(*it->second.first)) {
+                            forwarding = true;
+                            if (!forward_owner && it->second.second) {
+                                forward_owner = type_set_constraint(it->second.second);
+                                if (!forward_owner && derived_type_set_owner.count(it->second.second)) {
+                                    forward_owner = derived_type_set_owner.at(it->second.second);
+                                }
+                            }
+                        }
+                    } else {
+                        subst_args.push_back(arg_t);
+                    }
+                }
+                ASR::ttype_t *ret_t = ASRUtils::expr_type(procedure->m_return_var);
+                ASR::ttype_t *subst_ret = ret_t;
+                bool ret_is_derived = false;
+                std::string ret_param_name;
+                if (ready && ASR::is_a<ASR::TypeParameter_t>(*ret_t)) {
+                    ret_param_name = ASR::down_cast<ASR::TypeParameter_t>(ret_t)->m_param;
+                    auto it = p.type_subs.find(ret_param_name);
+                    if (it != p.type_subs.end()) {
+                        subst_ret = it->second.first;
+                        if (ASR::is_a<ASR::TypeParameter_t>(*subst_ret)) {
+                            forwarding = true;
+                            if (!forward_owner && it->second.second) {
+                                forward_owner = type_set_constraint(it->second.second);
+                                if (!forward_owner && derived_type_set_owner.count(it->second.second)) {
+                                    forward_owner = derived_type_set_owner.at(it->second.second);
+                                }
+                            }
+                        }
+                    } else if (ASR::is_a<ASR::TypeSetConversion_t>(*requirement.m_operation)) {
+                        ready = false;
+                    } else {
+                        ret_is_derived = true;
+                    }
+                }
+                if (!ready) continue;
+                if (forwarding) {
+                    LCOMPILERS_ASSERT(forward_owner);
+                    auto *outer_scope = forward_owner->m_parent_symtab;
+                    ASR::type_set_requirement_t *existing = nullptr;
+                    for (size_t k = 0; k < forward_owner->n_intrinsic_requirements; k++) {
+                        auto &cand = forward_owner->m_intrinsic_requirements[k];
+                        if (!same_type_set_operation(*requirement.m_operation, *cand.m_operation)) continue;
+                        auto *cfn = ASR::down_cast<ASR::Function_t>(cand.m_procedure);
+                        if (cfn->n_args != subst_args.size()) continue;
+                        bool same = true;
+                        for (size_t j = 0; j < subst_args.size(); j++) {
+                            if (!ASRUtils::types_equal(ASRUtils::expr_type(cfn->m_args[j]),
+                                    subst_args[j], nullptr, nullptr)) same = false;
+                        }
+                        if (same && ASR::is_a<ASR::TypeSetConversion_t>(*requirement.m_operation)) {
+                            if (!ASRUtils::types_equal(ASRUtils::expr_type(cfn->m_return_var),
+                                    subst_ret, nullptr, nullptr)) same = false;
+                        }
+                        if (same) {
+                            existing = &cand;
+                            break;
+                        }
+                    }
+                    if (existing) {
+                        if (ret_is_derived) {
+                            auto *efn = ASR::down_cast<ASR::Function_t>(existing->m_procedure);
+                            ASR::ttype_t *eret = ASRUtils::expr_type(efn->m_return_var);
+                            ASR::symbol_t *dsym = ASR::is_a<ASR::TypeParameter_t>(*eret)
+                                ? outer_scope->get_symbol(ASR::down_cast<ASR::TypeParameter_t>(eret)->m_param)
+                                : nullptr;
+                            p.type_subs[ret_param_name] = {eret, dsym};
+                        }
+                        p.symbol_subs[ASRUtils::symbol_name(requirement.m_procedure)] = existing->m_procedure;
+                    } else {
+                        if (ret_is_derived) {
+                            std::string dname = outer_scope->get_unique_name("__type_set_result");
+                            subst_ret = ASRUtils::TYPE(ASR::make_TypeParameter_t(
+                                al, requirement.loc, s2c(al, dname),
+                                ASR::deferred_type_attrType::NonExtensible, false));
+                            ASR::symbol_t *dsym = ASR::down_cast<ASR::symbol_t>(
+                                ASRUtils::make_Variable_t_util(al, requirement.loc, outer_scope,
+                                    s2c(al, dname), nullptr, 0, ASRUtils::intent_in, nullptr, nullptr,
+                                    ASR::storage_typeType::Default, subst_ret, nullptr,
+                                    ASR::abiType::Source, ASR::accessType::Private,
+                                    ASR::presenceType::Required, false));
+                            outer_scope->add_symbol(dname, dsym);
+                            derived_type_set_owner[dsym] = forward_owner;
+                            p.type_subs[ret_param_name] = {subst_ret, dsym};
+                        }
+                        std::string fname = outer_scope->get_unique_name("__type_set_requirement");
+                        auto *fwd_proc = type_set_signature(outer_scope, fname, subst_args,
+                            subst_ret, true, requirement.loc);
+                        Vec<ASR::type_set_witness_t> empty_witnesses;
+                        empty_witnesses.reserve(al, 0);
+                        type_set_bindings_changed = true;
+                        auto &pub = publish_type_set_requirement(forward_owner, fwd_proc,
+                            requirement.m_operation, empty_witnesses);
+                        p.symbol_subs[ASRUtils::symbol_name(requirement.m_procedure)] = pub.m_procedure;
+                    }
+                } else {
+                    std::string wname = trait_specialization_name(target, "__type_set_selected");
+                    auto *witness = synthesize_concrete_type_set_witness(
+                        target, wname, requirement.m_operation, subst_args,
+                        ASR::is_a<ASR::TypeSetConversion_t>(*requirement.m_operation) ? subst_ret : nullptr,
+                        requirement.loc);
+                    target->add_symbol(witness->m_name, &witness->base);
+                    if (ret_is_derived) {
+                        ASR::ttype_t *concrete_ret = ASRUtils::expr_type(witness->m_return_var);
+                        p.type_subs[ret_param_name] = {concrete_ret, nullptr};
+                    }
+                    p.symbol_subs[ASRUtils::symbol_name(requirement.m_procedure)] = &witness->base;
+                }
+                resolved[idx] = true;
+                progress = true;
+            }
+        }
+        for (size_t idx = 0; idx < resolved.size(); idx++) {
+            LCOMPILERS_ASSERT(resolved[idx]);
         }
     }
 
@@ -42549,6 +42972,7 @@ public:
             // the member of the type set its argument selects.
             PendingBodyInstantiation type_set{type_subs, symbol_subs, {}, {}};
             bind_type_set_requirements(type_set, package, owner);
+            type_subs = type_set.type_subs;
             symbol_subs = type_set.symbol_subs;
             bind_symbolic_generic_instances(*package, type_subs, symbol_subs, owner, loc);
             std::map<ASR::symbol_t*, ASR::symbol_t*> copies;
@@ -42916,7 +43340,7 @@ public:
         ASR::expr_t *right = cast_assumed_rank_selector(ASRUtils::EXPR(tmp));
         ensure_not_assumed_rank(left, "Arithmetic", x.base.base.loc);
         ensure_not_assumed_rank(right, "Arithmetic", x.base.base.loc);
-        if (type_set_constraint(left) || type_set_constraint(right)) {
+        if (is_type_set_expr(left) || is_type_set_expr(right)) {
             ASR::binopType op;
             switch (x.m_op) {
                 case AST::Add: op = ASR::Add; break;
@@ -43369,7 +43793,7 @@ public:
         ASR::expr_t *left = cast_assumed_rank_selector(ASRUtils::EXPR(tmp));
         this->visit_expr(*x.m_right);
         ASR::expr_t *right = cast_assumed_rank_selector(ASRUtils::EXPR(tmp));
-        if (type_set_constraint(left) || type_set_constraint(right)) {
+        if (is_type_set_expr(left) || is_type_set_expr(right)) {
             ASR::logicalbinopType op;
             switch (x.m_op) {
                 case AST::And: op = ASR::And; break;
@@ -43392,7 +43816,7 @@ public:
         ASR::expr_t *left = ASRUtils::EXPR(tmp);
         this->visit_expr(*x.m_right);
         ASR::expr_t *right = ASRUtils::EXPR(tmp);
-        if (type_set_constraint(left) || type_set_constraint(right)) {
+        if (is_type_set_expr(left) || is_type_set_expr(right)) {
             type_set_binary(left, right, ASR::down_cast<ASR::type_set_operation_t>(
                 ASR::make_TypeSetConcat_t(al, x.base.base.loc)), x.base.base.loc);
             return;
@@ -43545,7 +43969,7 @@ public:
         ASR::expr_t *right = cast_assumed_rank_selector(ASRUtils::EXPR(tmp));
         ensure_not_assumed_rank(left, "Comparison", x.base.base.loc);
         ensure_not_assumed_rank(right, "Comparison", x.base.base.loc);
-        if (type_set_constraint(left) || type_set_constraint(right)) {
+        if (is_type_set_expr(left) || is_type_set_expr(right)) {
             ASR::cmpopType op;
             switch (x.m_op) {
                 case AST::Eq: op = ASR::Eq; break;
