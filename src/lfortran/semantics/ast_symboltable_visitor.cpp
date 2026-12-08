@@ -1684,6 +1684,17 @@ public:
         ImplicitNoneScope implicit_none_scope(*this, x.m_items, x.n_items);
         SymbolTable *parent_scope = current_scope;
         current_scope = al.make_new<SymbolTable>(parent_scope);
+        ASR::asr_t *tmp0 = ASR::make_Program_t(
+            al, x.base.base.loc,
+            /* a_symtab */ current_scope,
+            /* a_name */ s2c(al, to_lower(x.m_name)),
+            /* a_dependencies */ nullptr,
+            /* n_dependencies */ 0,
+            /* a_body */ nullptr,
+            /* n_body */ 0,
+            /* a_global_init */ nullptr,
+            /* m_start_name */ x.m_start_name ? x.m_start_name : nullptr,
+            /* m_end_name */ x.m_end_name ? x.m_end_name : nullptr);
         record_procedure_references(current_scope, x.m_items, x.n_items);
         ContainedProcedureScope contained_procedures(*this, x.m_contains, x.n_contains);
         EntryArgsScope entry_args(*this, x.m_items, x.n_items);
@@ -1808,17 +1819,9 @@ public:
             }
         }
         process_simd_variables();
-        ASR::asr_t *tmp0 = ASR::make_Program_t(
-            al, x.base.base.loc,
-            /* a_symtab */ current_scope,
-            /* a_name */ s2c(al, to_lower(x.m_name)),
-            current_module_dependencies.p,
-            current_module_dependencies.size(),
-            /* a_body */ nullptr,
-            /* n_body */ 0,
-            /* a_global_init */ nullptr,
-            /* m_start_name */ x.m_start_name ? x.m_start_name : nullptr,
-            /* m_end_name */ x.m_end_name ? x.m_end_name : nullptr);
+        ASR::Program_t *program = ASR::down_cast2<ASR::Program_t>(tmp0);
+        program->m_dependencies = current_module_dependencies.p;
+        program->n_dependencies = current_module_dependencies.size();
         std::string sym_name = to_lower(x.m_name);
         if (parent_scope->get_symbol(sym_name) != nullptr) {
             diag.add(diag::Diagnostic(
@@ -5389,8 +5392,9 @@ public:
 
     void visit_Trait(const AST::Trait_t &x) {
         warn_traits_extension(x.base.base.loc);
-        if (scoping_unit_kind != ScopingUnitKind::Module) {
-            trait_error("trait declarations currently require a module scope", x.base.base.loc);
+        if (scoping_unit_kind != ScopingUnitKind::Module &&
+                scoping_unit_kind != ScopingUnitKind::Program) {
+            trait_error("trait declarations currently require a module or main program scope", x.base.base.loc);
         }
         std::string name = to_lower(x.m_name);
         check_predefined_trait_name(x.m_name, "trait", x.base.base.loc);

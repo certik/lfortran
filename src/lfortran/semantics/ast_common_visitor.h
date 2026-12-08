@@ -32033,8 +32033,9 @@ public:
         member = ASRUtils::symbol_get_past_external(member);
         auto *trait = ASR::down_cast<ASR::Trait_t>(ASRUtils::get_asr_owner(member));
         ASR::symbol_t *owner = ASRUtils::get_asr_owner(&trait->base);
-        if (!owner || !ASR::is_a<ASR::Module_t>(*owner)) {
-            trait_call_error("trait declarations currently require a module scope", loc);
+        if (!owner || (!ASR::is_a<ASR::Module_t>(*owner) &&
+                !ASR::is_a<ASR::Program_t>(*owner))) {
+            trait_call_error("trait declarations currently require a module or main program scope", loc);
         }
         for (const auto &entry : scope->get_scope()) {
             if (ASR::is_a<ASR::ExternalSymbol_t>(*entry.second) &&
@@ -32057,7 +32058,7 @@ public:
         for (SymbolTable *s = scope; s; s = s->parent) {
             if (s == ASRUtils::symbol_symtab(owner)) same_module = true;
         }
-        if (!same_module) {
+        if (!same_module && ASR::is_a<ASR::Module_t>(*owner)) {
             ASRUtils::insert_module_dependency(reference, al, current_module_dependencies);
         }
         return reference;

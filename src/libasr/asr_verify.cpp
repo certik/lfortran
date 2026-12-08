@@ -10410,8 +10410,10 @@ public:
         if (_inside_template) return;
         for (auto *scope = current_symtab; scope; scope = scope->parent) {
             if (scope->asr_owner && ASR::is_a<ASR::symbol_t>(*scope->asr_owner) &&
-                    ASR::is_a<ASR::Requirement_t>(
-                        *ASR::down_cast<ASR::symbol_t>(scope->asr_owner))) return;
+                    (ASR::is_a<ASR::Requirement_t>(
+                        *ASR::down_cast<ASR::symbol_t>(scope->asr_owner)) ||
+                     ASR::is_a<ASR::Trait_t>(
+                        *ASR::down_cast<ASR::symbol_t>(scope->asr_owner)))) return;
         }
         for (auto *scope = current_symtab; scope; scope = scope->parent) {
             if (!scope->asr_owner || !ASR::is_a<ASR::symbol_t>(*scope->asr_owner)) continue;

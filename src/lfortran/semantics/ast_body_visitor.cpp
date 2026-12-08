@@ -9914,6 +9914,10 @@ public:
         // Conformance declarations are completely checked by the symbol-table visitor.
     }
 
+    void visit_Trait(const AST::Trait_t &) {
+        // Trait declarations are completely checked by the symbol-table visitor.
+    }
+
     void visit_Subroutine(const AST::Subroutine_t &x) {
         DeclaredUnitName declared_unit_name(declared_unit_names, x.m_name);
         ImplicitNoneExternalScope implicit_none_external_scope(*this,
