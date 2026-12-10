@@ -938,8 +938,12 @@ class ASRToLLVMVisitor;
             void destroy_trait_value(llvm::Value* view, bool finalize = true);
             void destroy_trait_array_elements(llvm::Type* array_type,
                 llvm::Value* descriptor, int rank, bool finalize = true);
+            void convert_trait_array_to_elementwise(llvm::Type* array_type,
+                llvm::Value* descriptor, int rank, llvm::StructType* view_type);
             void copy_trait_array_component(llvm::Type* array_type, llvm::Value* source,
                 llvm::Value* slot, int rank, bool finalize_destination);
+            void copy_trait_array_into_explicit(llvm::Type* array_type, llvm::Value* source,
+                llvm::Value* destination, int rank, bool finalize_destination);
 
             // Calls `element` with the address of each element of the
             // contiguous storage of the allocated runtime trait array owner
@@ -1557,11 +1561,11 @@ class ASRToLLVMVisitor;
             auto const t_past = ASRUtils::type_get_past_allocatable(t);
             if (ASRUtils::is_trait_array_owner(t)) {
                 // The elements of a runtime trait array owner are destroyed
-                // through the lifecycle of their shared dynamic type.
+                // through the lifecycle of their dynamic type(s).
                 check_if_array_allocated_then_finalize(ptr, t_past, struct_sym, [&]() {
                     llvm::Type* const array_type = get_llvm_type(t_past, struct_sym);
                     llvm_utils_->destroy_trait_array_elements(array_type, ptr,
-                        ASRUtils::extract_n_dims_from_ttype(t_past));
+                        ASRUtils::extract_n_dims_from_ttype(t_past), invoke_user_finalizers_);
                     llvm::Value* const data = llvm_utils_->create_gep2(array_type, ptr, 0);
                     llvm_utils_->lfortran_free_nocheck(
                         llvm_utils_->CreateLoad2(llvm_utils_->i8_ptr, data));
@@ -1821,6 +1825,19 @@ class ASRToLLVMVisitor;
          */
         void finalize_array(llvm::Value* arr, ASR::ttype_t* const t, ASR::Struct_t* const struct_sym,
                 bool elements_are_entities = false){
+            if (ASRUtils::is_trait_array_explicit_owner(t)) {
+                llvm::Type* const array_type = get_llvm_type(t, struct_sym);
+                llvm::Value* const data_slot = llvm_utils_->create_gep2(array_type, arr, 0);
+                llvm::Value* const data = llvm_utils_->CreateLoad2(llvm_utils_->i8_ptr, data_slot);
+                llvm_utils_->create_if_else(builder_->CreateIsNotNull(data), [&]() {
+                    llvm_utils_->destroy_trait_array_elements(array_type, arr,
+                        ASRUtils::extract_n_dims_from_ttype(t), invoke_user_finalizers_);
+                    llvm_utils_->lfortran_free_nocheck(data);
+                    builder_->CreateStore(llvm::ConstantPointerNull::get(llvm_utils_->i8_ptr),
+                        data_slot);
+                }, [](){});
+                return;
+            }
             auto *const arr_t            = ASR::down_cast<ASR::Array_t>(ASRUtils::type_get_past_allocatable_pointer(t));
             auto *const arr_llvm_t       = get_llvm_type(t, struct_sym);
             auto *const arrayType_llvm_t = get_llvm_type(arr_t->m_type, struct_sym);

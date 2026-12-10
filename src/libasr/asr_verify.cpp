@@ -4764,9 +4764,11 @@ public:
                 "asr.verify.trait_array_allocate.target",
                 "A runtime trait array allocation allocates every dimension of an owner variable");
         }
-        if (!x.m_witness) {
+        if (!x.m_witness && !x.m_source) {
+            // Element-wise allocation: elements start unallocated (C1).
+        } else if (!x.m_witness) {
             // A view source carries the elements' dynamic type and witness.
-            auto *source_type = x.m_source ? typed_expr_type(x.m_source) : nullptr;
+            auto *source_type = typed_expr_type(x.m_source);
             require_id(source_type && ASR::is_a<TraitObjectType_t>(*source_type),
                 "asr.verify.trait_array_allocate.source",
                 "A runtime trait array allocation without a witness takes a scalar view source");
@@ -4800,13 +4802,31 @@ public:
     }
 
     void visit_TraitAssignment(const TraitAssignment_t &x) {
-        if (ASRUtils::is_trait_array_owner_designator(x.m_target)) {
+        if (ASRUtils::is_trait_array_owning_designator(x.m_target)) {
             require_id(!check_external || ASRUtils::trait_owner_is_definable(x.m_target),
                 "asr.verify.trait_owner.definable",
                 "An owning operation cannot define an intent(in) allocation slot");
             visit_expr(*x.m_target);
-            verify_trait_copy_source(x.m_value, ASRUtils::extract_type(
-                typed_expr_type(x.m_target)), x.m_witness, x.base.base.loc);
+            auto *target_type = typed_expr_type(x.m_target);
+            auto *value_type = typed_expr_type(x.m_value);
+            if (ASRUtils::is_array(value_type)) {
+                require_id(x.m_witness == nullptr,
+                    "asr.verify.trait_owner.source",
+                    "Whole-array trait assignment takes a trait array without a scalar witness");
+                require_id(ASRUtils::is_trait_array(ASRUtils::type_get_past_allocatable(value_type)) &&
+                        ASRUtils::extract_n_dims_from_ttype(value_type) ==
+                        ASRUtils::extract_n_dims_from_ttype(target_type),
+                    "asr.verify.trait_owner.source",
+                    "Whole-array trait assignment requires a trait array of the same rank");
+                require_id(!check_external || ASRUtils::trait_contracts_equal(
+                        ASRUtils::extract_type(value_type), ASRUtils::extract_type(target_type)),
+                    "asr.verify.trait_owner.contract",
+                    "Whole-array trait assignment requires the target's exact contract");
+                visit_expr(*x.m_value);
+                return;
+            }
+            verify_trait_copy_source(x.m_value, ASRUtils::extract_type(target_type),
+                x.m_witness, x.base.base.loc);
             return;
         }
         if (ASRUtils::is_trait_array_element(x.m_target)) {
@@ -6833,7 +6853,7 @@ public:
                 }
             }
             bool owner = (ASRUtils::is_trait_owner(x.m_type) ||
-                    ASRUtils::is_trait_array_owner(x.m_type)) && !dummy &&
+                    ASRUtils::is_trait_array_owning_type(x.m_type)) && !dummy &&
                 x.m_intent == intentType::Local && x.m_parent_symtab &&
                 x.m_parent_symtab->asr_owner &&
                 ASR::is_a<symbol_t>(*x.m_parent_symtab->asr_owner) &&
@@ -8868,7 +8888,7 @@ public:
                                         passed_arg_expr)) ||
                                      ASR::is_a<ArraySection_t>(*ASRUtils::get_past_array_physical_cast(
                                         passed_arg_expr)) ||
-                                     ASRUtils::is_trait_array_owner_designator(
+                                     ASRUtils::is_trait_array_owning_designator(
                                         ASRUtils::get_past_array_physical_cast(passed_arg_expr)))
                             : ASR::is_a<TraitObjectType_t>(*actual_type)) &&
                         ASRUtils::check_equal_type(formal_type, actual_type,

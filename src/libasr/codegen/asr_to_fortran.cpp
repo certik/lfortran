@@ -1698,7 +1698,7 @@ public:
 
     void visit_TraitArrayAllocate(const ASR::TraitArrayAllocate_t &x) {
         std::string result = indent + "allocate(";
-        if (!x.m_source) {
+        if (!x.m_source && x.m_witness) {
             auto *witness = ASR::down_cast<ASR::TraitWitness_t>(
                 ASRUtils::symbol_get_past_external(x.m_witness));
             result += std::string(ASRUtils::symbol_name(ASRUtils::symbol_get_past_external(

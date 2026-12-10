@@ -19690,6 +19690,12 @@ public:
             std::string sym = "";
             type = determine_type(x.base.base.loc, sym, x.m_vartype, false, false,
                 dims, nullptr, type_declaration, ASR::abiType::Source);
+            if (ASR::is_a<ASR::TraitObjectType_t>(
+                    *ASRUtils::type_get_past_allocatable(type))) {
+                visit_trait_array_initializer(x,
+                    ASRUtils::type_get_past_allocatable(type));
+                return;
+            }
             if (ASR::is_a<ASR::StructType_t>(*type)) {
                 std::string derived_type_name = ASRUtils::symbol_name(type_declaration);
                 diag.add(Diagnostic(
@@ -32852,10 +32858,9 @@ public:
             "is not implemented yet", loc);
     }
 
-    // A runtime trait array is an array whose elements share one dynamic type
-    // and one witness (TD-46): a borrowed view, an assumed-shape dummy that
-    // is neither allocatable nor a pointer, or an owner, a deferred-shape
-    // allocatable dummy, local variable or component.
+    // A runtime trait array is an array of trait objects: a borrowed view
+    // (assumed-shape non-allocatable dummy), an allocatable owner (deferred-shape),
+    // or an explicit-shape owner (C1, non-dummy local or component).
     ASR::ttype_t *runtime_trait_declared_type(ASR::TraitRuntimeContract_t *contract,
             const Location &loc, bool pointer, bool allocatable,
             Vec<ASR::dimension_t> &dims, bool is_argument, bool assumed_rank,
@@ -32866,14 +32871,19 @@ public:
             allocatable = true;
         }
         bool assumed_shape = dims.size() && !assumed_rank;
+        bool explicit_shape = dims.size() && !assumed_rank;
         for (size_t i = 0; i < dims.size(); i++) {
             if (dims[i].m_length) assumed_shape = false;
+            else explicit_shape = false;
         }
-        bool owner = allocatable && assumed_shape && !pointer && (is_derived_type ||
-            !(current_scope->asr_owner && ASR::is_a<ASR::symbol_t>(*current_scope->asr_owner) &&
-              ASR::is_a<ASR::Module_t>(*ASR::down_cast<ASR::symbol_t>(
-                current_scope->asr_owner))));
-        if (!owner && (!assumed_shape || !is_argument || pointer || allocatable ||
+        bool in_module = current_scope->asr_owner &&
+            ASR::is_a<ASR::symbol_t>(*current_scope->asr_owner) &&
+            ASR::is_a<ASR::Module_t>(*ASR::down_cast<ASR::symbol_t>(
+                current_scope->asr_owner));
+        bool owner = allocatable && assumed_shape && !pointer && (is_derived_type || !in_module);
+        bool explicit_owner = explicit_shape && !allocatable && !pointer && !is_argument &&
+            (is_derived_type || !in_module);
+        if (!owner && !explicit_owner && (!assumed_shape || !is_argument || pointer || allocatable ||
                 is_derived_type)) {
             if (is_derived_type && !allocatable && !pointer) {
                 trait_call_error("runtime trait components currently require "
@@ -32884,7 +32894,7 @@ public:
         }
         auto *view = runtime_trait_type(contract, loc, false, false, false, trait_binder);
         auto *array = ASRUtils::make_Array_t_util(al, loc, view, dims.p, dims.size(),
-            ASR::abiType::Source, true);
+            ASR::abiType::Source, true, ASR::array_physical_typeType::DescriptorArray, true);
         return owner ? ASRUtils::TYPE(ASR::make_Allocatable_t(al, loc, array)) : array;
     }
 
@@ -35574,7 +35584,7 @@ public:
                     "runtime trait array is not implemented yet", loc);
             }
             if (!ASR::is_a<ASR::Var_t>(*actual) &&
-                    !ASRUtils::is_trait_array_owner_designator(actual) &&
+                    !ASRUtils::is_trait_array_owning_designator(actual) &&
                     !ASR::is_a<ASR::ArraySection_t>(*actual)) {
                 trait_call_error("passing a section of a runtime trait array is not "
                     "implemented yet", loc);
@@ -36500,9 +36510,9 @@ public:
             trait_call_error("runtime trait array allocation with a mold is not "
                 "implemented yet", mold->base.loc);
         }
-        if ((arg.m_sym_subclass && source) || (!arg.m_sym_subclass && !source)) {
-            trait_call_error("runtime trait array allocation requires exactly one of "
-                "a type specifier or a source", loc);
+        if (arg.m_sym_subclass && source) {
+            trait_call_error("runtime trait array allocation cannot have both "
+                "a type specifier and a source", loc);
         }
         if (source && ASRUtils::is_array(ASRUtils::expr_type(source))) {
             trait_call_error("runtime trait array allocation with an array source is "
@@ -36517,6 +36527,14 @@ public:
         if (!ASRUtils::is_trait_array_owner_designator(arg.m_a) ||
                 !ASRUtils::association_is_definable(arg.m_a)) {
             trait_call_error("cannot allocate an intent(in) runtime trait array", arg.loc);
+        }
+        // C1 (arrays): allocate(a(n)) without a type-spec or source allocates
+        // element-wise storage with every element initially unallocated.
+        if (!arg.m_sym_subclass && !source) {
+            current_function_deterministic = false;
+            current_function_side_effect_free = false;
+            return ASR::make_TraitArrayAllocate_t(al, loc, arg.m_a, arg.m_dims, arg.n_dims,
+                nullptr, nullptr);
         }
         auto *element = ASRUtils::type_get_past_array(ASRUtils::type_get_past_allocatable(type));
         ASR::symbol_t *witness = nullptr;
@@ -36558,6 +36576,88 @@ public:
         current_function_side_effect_free = false;
         return ASR::make_TraitArrayAllocate_t(al, loc, arg.m_a, arg.m_dims, arg.n_dims,
             source, witness);
+    }
+
+    // C1 (arrays): `[class(P) :: e1, e2, ...]` boxes each item into a
+    // temporary owning runtime trait array of element-wise storage.
+    void visit_trait_array_initializer(const AST::ArrayInitializer_t &x,
+            ASR::ttype_t *view_type) {
+        const Location &loc = x.base.base.loc;
+        if (!current_body || !current_body_scope) {
+            trait_call_error("array constructor with a runtime trait type-spec is only "
+                "supported in executable statements", loc);
+        }
+        std::vector<ASR::expr_t*> elements;
+        elements.reserve(x.n_args);
+        for (size_t i = 0; i < x.n_args; i++) {
+            this->visit_expr(*x.m_args[i]);
+            ASR::expr_t *elem = ASRUtils::EXPR(tmp);
+            if (ASRUtils::is_array(ASRUtils::expr_type(elem))) {
+                trait_call_error("array items inside a class(Trait) array constructor "
+                    "are not implemented yet", elem->base.loc);
+            }
+            elements.push_back(elem);
+        }
+        Vec<ASR::dimension_t> empty_dims;
+        empty_dims.reserve(al, 1);
+        ASR::dimension_t empty_dim;
+        empty_dim.loc = loc;
+        empty_dim.m_start = nullptr;
+        empty_dim.m_length = nullptr;
+        empty_dims.push_back(al, empty_dim);
+        ASR::ttype_t *arr_type = ASRUtils::make_Array_t_util(al, loc, view_type,
+            empty_dims.p, empty_dims.size(), ASR::abiType::Source, true,
+            ASR::array_physical_typeType::DescriptorArray, true);
+        ASR::ttype_t *owner_type = ASRUtils::TYPE(ASR::make_Allocatable_t(al, loc, arr_type));
+        std::string var_name = current_body_scope->get_unique_name("__trait_array_ctor");
+        ASR::asr_t *var_sym = ASRUtils::make_Variable_t_util(al, loc, current_body_scope,
+            s2c(al, var_name), nullptr, 0, ASR::intentType::Local, nullptr, nullptr,
+            ASR::storage_typeType::Default, owner_type, nullptr, ASR::abiType::Source,
+            ASR::accessType::Public, ASR::presenceType::Required, false);
+        current_body_scope->add_symbol(var_name, ASR::down_cast<ASR::symbol_t>(var_sym));
+        ASR::expr_t *arr_var = ASRUtils::EXPR(ASR::make_Var_t(al, loc,
+            ASR::down_cast<ASR::symbol_t>(var_sym)));
+
+        // Release any allocation from a prior loop iteration before allocating.
+        Vec<ASR::expr_t*> dealloc_vars;
+        dealloc_vars.reserve(al, 1);
+        dealloc_vars.push_back(al, arr_var);
+        current_body->push_back(al, ASRUtils::STMT(ASR::make_ImplicitDeallocate_t(
+            al, loc, dealloc_vars.p, dealloc_vars.size())));
+
+        ASR::ttype_t *i32 = ASRUtils::TYPE(ASR::make_Integer_t(al, loc, 4));
+        Vec<ASR::dimension_t> alloc_dims;
+        alloc_dims.reserve(al, 1);
+        ASR::dimension_t alloc_dim;
+        alloc_dim.loc = loc;
+        alloc_dim.m_start = ASRUtils::EXPR(ASR::make_IntegerConstant_t(al, loc, 1, i32));
+        alloc_dim.m_length = ASRUtils::EXPR(ASR::make_IntegerConstant_t(
+            al, loc, static_cast<int64_t>(elements.size()), i32));
+        alloc_dims.push_back(al, alloc_dim);
+        current_body->push_back(al, ASRUtils::STMT(ASR::make_TraitArrayAllocate_t(
+            al, loc, arr_var, alloc_dims.p, alloc_dims.size(), nullptr, nullptr)));
+
+        for (size_t i = 0; i < elements.size(); i++) {
+            ASR::expr_t *val = elements[i];
+            ASR::symbol_t *witness = prepare_runtime_trait_value(val, view_type);
+            Vec<ASR::array_index_t> indices;
+            indices.reserve(al, 1);
+            ASR::array_index_t idx;
+            idx.loc = val->base.loc;
+            idx.m_left = nullptr;
+            idx.m_right = ASRUtils::EXPR(ASR::make_IntegerConstant_t(
+                al, val->base.loc, static_cast<int64_t>(i + 1), i32));
+            idx.m_step = nullptr;
+            indices.push_back(al, idx);
+            ASR::expr_t *elem_ref = ASRUtils::EXPR(ASRUtils::make_ArrayItem_t_util(
+                al, val->base.loc, arr_var, indices.p, indices.size(), view_type,
+                ASR::arraystorageType::ColMajor, nullptr));
+            current_body->push_back(al, ASRUtils::STMT(ASR::make_TraitAssignment_t(
+                al, val->base.loc, elem_ref, val, witness)));
+        }
+        current_function_deterministic = false;
+        current_function_side_effect_free = false;
+        tmp = (ASR::asr_t*)arr_var;
     }
 
     ASR::symbol_t *prepare_runtime_trait_value(ASR::expr_t *&value, ASR::ttype_t *target,
@@ -36661,7 +36761,7 @@ public:
                     !ASR::is_a<ASR::TraitObjectType_t>(
                         *ASRUtils::extract_type(variable->m_type))) continue;
             std::string message;
-            if (ASRUtils::is_trait_array_owner(variable->m_type) && !variable->n_codims) {
+            if (ASRUtils::is_trait_array_owning_type(variable->m_type) && !variable->n_codims) {
                 if (variable->m_symbolic_value || variable->m_value ||
                         variable->m_storage == ASR::storage_typeType::Save) {
                     message = "runtime trait array owners require uninitialized "

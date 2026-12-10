@@ -10797,16 +10797,24 @@ public:
                 target = ASR::down_cast<ASR::Function_t>(sym)->m_return_var;
             }
         }
-        if (ASRUtils::is_trait_array_owner_designator(target)) {
-            // F2018 10.2.1.3: a scalar is assigned to each element of an
-            // allocated array of its dynamic type.
-            if (ASRUtils::is_array(ASRUtils::expr_type(value))) {
-                trait_call_error("assignment of an array to a runtime trait array is "
-                    "not implemented yet", value->base.loc);
-            }
+        if (ASRUtils::is_trait_array_owning_designator(target)) {
             if (!ASRUtils::trait_owner_is_definable(target)) {
                 trait_call_error("cannot assign to a nondefinable runtime trait array",
                     target->base.loc);
+            }
+            if (ASRUtils::is_array(ASRUtils::expr_type(value))) {
+                auto *target_array = ASRUtils::type_get_past_allocatable(
+                    ASRUtils::expr_type(target));
+                if (ASRUtils::extract_n_dims_from_ttype(ASRUtils::expr_type(value)) !=
+                        ASRUtils::extract_n_dims_from_ttype(target_array)) {
+                    trait_call_error("assignment to a runtime trait array requires an "
+                        "array of the same rank", value->base.loc);
+                }
+                make_runtime_trait_array_view(value, target_array);
+                tmp = ASR::make_TraitAssignment_t(al, x.base.base.loc, target, value, nullptr);
+                current_function_deterministic = false;
+                current_function_side_effect_free = false;
+                return;
             }
             auto *witness = prepare_runtime_trait_value(value, ASRUtils::type_get_past_array(
                 ASRUtils::type_get_past_allocatable(ASRUtils::expr_type(target))));
@@ -10816,19 +10824,19 @@ public:
             return;
         }
         if (ASRUtils::is_trait_array_element(target)) {
-            // An element of a runtime trait array keeps the dynamic type
-            // that all elements share: a value of that type is assigned to
-            // it, any other stops the program (TD-46).
             if (!ASRUtils::association_is_definable(target)) {
                 trait_call_error("cannot assign to an element of a nondefinable runtime "
                     "trait array", target->base.loc);
             }
-            diag.semantic_warning_label(
-                "assignment to an element of an array of trait objects is an LFortran "
-                "extension: standard Fortran forbids intrinsic assignment to a polymorphic "
-                "variable that is not allocatable, and all elements of the array must have "
-                "the same dynamic type, which is checked at run time",
-                {x.base.base.loc}, "LFortran extension");
+            auto *base_array = ASR::down_cast<ASR::ArrayItem_t>(target)->m_v;
+            if (!ASRUtils::is_trait_array_owning_designator(base_array)) {
+                diag.semantic_warning_label(
+                    "assignment to an element of an array of trait objects is an LFortran "
+                    "extension: standard Fortran forbids intrinsic assignment to a polymorphic "
+                    "variable that is not allocatable, and all elements of the array must have "
+                    "the same dynamic type, which is checked at run time",
+                    {x.base.base.loc}, "LFortran extension");
+            }
             auto *witness = prepare_runtime_trait_value(value, ASRUtils::expr_type(target));
             tmp = ASR::make_TraitAssignment_t(al, x.base.base.loc, target, value, witness);
             current_function_deterministic = false;

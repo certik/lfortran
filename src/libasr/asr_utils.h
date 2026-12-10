@@ -6092,6 +6092,23 @@ inline bool is_trait_array_owner(const ASR::ttype_t *type) {
         is_trait_array(ASR::down_cast<ASR::Allocatable_t>(type)->m_type);
 }
 
+// An explicit-shape owning runtime trait array (C1): a non-allocatable
+// descriptor array of TraitObjectType with explicit dimension lengths.
+inline bool is_trait_array_explicit_owner(const ASR::ttype_t *type) {
+    if (!is_trait_array(type)) return false;
+    auto *array = ASR::down_cast<ASR::Array_t>(type);
+    if (array->n_dims == 0) return false;
+    for (size_t i = 0; i < array->n_dims; i++) {
+        if (!array->m_dims[i].m_length) return false;
+    }
+    return true;
+}
+
+// Any owning runtime trait array: allocatable or explicit-shape (C1).
+inline bool is_trait_array_owning_type(const ASR::ttype_t *type) {
+    return is_trait_array_owner(type) || is_trait_array_explicit_owner(type);
+}
+
 inline bool is_trait_pointer(const ASR::ttype_t *type) {
     return type && ASR::is_a<ASR::Pointer_t>(*type) &&
         ASR::is_a<ASR::TraitObjectType_t>(
@@ -6143,6 +6160,14 @@ inline bool is_trait_array_owner_designator(ASR::expr_t *value) {
     return value && (ASR::is_a<ASR::Var_t>(*value) ||
             ASR::is_a<ASR::StructInstanceMember_t>(*value)) &&
         is_trait_array_owner(expr_type(value));
+}
+
+// A variable or component designator of any owning runtime trait array
+// (allocatable or explicit-shape, C1).
+inline bool is_trait_array_owning_designator(ASR::expr_t *value) {
+    return value && (ASR::is_a<ASR::Var_t>(*value) ||
+            ASR::is_a<ASR::StructInstanceMember_t>(*value)) &&
+        is_trait_array_owning_type(expr_type(value));
 }
 bool association_has_target(ASR::expr_t *value);
 ASR::Variable_t *trait_owner_variable(ASR::expr_t *value);

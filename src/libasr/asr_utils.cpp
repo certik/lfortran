@@ -9211,7 +9211,7 @@ ASR::Variable_t *trait_owner_variable(ASR::expr_t *value) {
 }
 
 ASR::Variable_t *trait_array_owner_variable(ASR::expr_t *value) {
-    if (!value || !is_trait_array_owner(typed_expr_type(value))) return nullptr;
+    if (!value || !is_trait_array_owning_type(typed_expr_type(value))) return nullptr;
     return owner_designator_variable(value);
 }
 
@@ -9223,13 +9223,14 @@ static bool contains_trait_owner_impl(const ASR::ttype_t *type,
         return contains_trait_owner_impl(ASR::down_cast<ASR::Allocatable_t>(type)->m_type, seen);
     }
     if (ASR::is_a<ASR::Array_t>(*type)) {
+        if (is_trait_array_explicit_owner(type)) return true;
         return contains_trait_owner_impl(ASR::down_cast<ASR::Array_t>(type)->m_type, seen);
     }
     if (ASR::is_a<ASR::StructType_t>(*type)) {
         auto *structure = ASR::down_cast<ASR::StructType_t>(type);
         for (size_t i = 0; i < structure->n_data_member_types; i++) {
-            // An allocatable runtime trait array component owns its elements.
-            if (is_trait_array_owner(structure->m_data_member_types[i]) ||
+            // An owning runtime trait array component owns its elements.
+            if (is_trait_array_owning_type(structure->m_data_member_types[i]) ||
                     contains_trait_owner_impl(structure->m_data_member_types[i], seen)) return true;
         }
     }
@@ -16286,6 +16287,11 @@ ASR::ttype_t* make_Array_t_util(Allocator& al, const Location& loc,
 
     // Compile-time-know-size Array of strings must be `PointerArray` physical type
     if(type && is_character(*type) && (physical_type == ASR::FixedSizeArray)){physical_type = ASR::PointerArray;}
+
+    // Arrays of runtime trait objects always use DescriptorArray storage.
+    if (type && ASR::is_a<ASR::TraitObjectType_t>(*type)) {
+        physical_type = ASR::array_physical_typeType::DescriptorArray;
+    }
 
     // A `StringArraySinglePointer` array is one flat character buffer, so its
     // elements are plain C characters rather than string descriptors. Keeping
