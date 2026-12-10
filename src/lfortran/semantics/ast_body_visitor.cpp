@@ -17,7 +17,6 @@
 #include <lfortran/semantics/trait_procedures.h>
 #include <lfortran/semantics/generic_types.h>
 #include <lfortran/semantics/ast_to_asr.h>
-#include <lfortran/semantics/ast_to_asr.h>
 #include <lfortran/semantics/pure_checks.h>
 #include <lfortran/parser/parser.h>
 #include <lfortran/parser/parser_stype.h>

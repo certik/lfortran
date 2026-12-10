@@ -478,7 +478,9 @@ void compute_function_purity_flags(ASR::TranslationUnit_t &tu) {
                 continue;
             }
             fn->m_deterministic = false;
-            fn->m_side_effect_free = (ftype->m_pure || ftype->m_elemental);
+            fn->m_side_effect_free = (ftype->m_pure || ftype->m_elemental) &&
+                !ASRUtils::has_trait_out_cleanup(*fn) &&
+                !ASRUtils::has_trait_component_cleanup(fn->m_symtab);
             continue;
         }
 
@@ -541,7 +543,9 @@ void analyze_function_purity_local(ASR::Function_t &fn) {
             return;
         }
         fn.m_deterministic = false;
-        fn.m_side_effect_free = (ftype->m_pure || ftype->m_elemental);
+        fn.m_side_effect_free = (ftype->m_pure || ftype->m_elemental) &&
+            !ASRUtils::has_trait_out_cleanup(fn) &&
+            !ASRUtils::has_trait_component_cleanup(fn.m_symtab);
         return;
     }
     FunctionPurityAnalyzer analyzer(fn.m_symtab);

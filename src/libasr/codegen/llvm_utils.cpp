@@ -11156,6 +11156,7 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             builder->CreateStore(stride, arr_api->get_stride(dim, false));
             stride = builder->CreateMul(stride, arr_api->get_dimension_size(dim, true));
         }
+        arr_api->update_folded_offset(array_type, descriptor, rank);
         builder->CreateStore(llvm::Constant::getNullValue(view_type), header);
     }
 
