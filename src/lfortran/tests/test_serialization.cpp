@@ -8787,8 +8787,9 @@ end subroutine
             auto *procedure = ASR::down_cast<ASR::Function_t>(
                 module->m_symtab->get_symbol(entry.first));
             CHECK(summary.effect(*procedure) == entry.second);
-            // Only effects known to be reached remove the procedure's flags.
-            bool retained = entry.second != Effect::Lifecycle;
+            // Impure calls (including unknown dummy procedures) and reached
+            // trait lifecycle effects clear the procedure's purity flags.
+            bool retained = entry.second == Effect::None;
             CHECK(procedure->m_side_effect_free == retained);
             CHECK(procedure->m_deterministic == retained);
         }

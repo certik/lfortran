@@ -445,6 +445,9 @@ public:
         }
         function.m_deterministic = current_function_deterministic;
         function.m_side_effect_free = current_function_side_effect_free;
+        analyze_function_purity_local(function);
+        if (!current_function_deterministic) function.m_deterministic = false;
+        if (!current_function_side_effect_free) function.m_side_effect_free = false;
     }
 
     // Procedures whose body PureChecks::check_definition checked, and those whose
