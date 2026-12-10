@@ -36,7 +36,7 @@ module traits_conditional_conformance_01_m
     end type Box
 
     implements :: Box{U} with Equatable :: U
-        procedure :: matches => box_matches
+        procedure :: matches => box_matches, differs => box_differs
     end implements Box
 
     implements :: Box{U} with Comparable :: U
@@ -76,6 +76,12 @@ contains
         U,      intent(in) :: other
         res = (self%val == other)
     end function box_matches
+
+    logical function box_differs(lhs, rhs) result(res)
+        Box{U}, intent(in) :: lhs
+        U,      intent(in) :: rhs
+        res = (.not. (lhs%val == rhs))
+    end function box_differs
 
     logical function box_lt(self, other) result(res)
         Box{U}, intent(in) :: self
@@ -134,6 +140,8 @@ contains
         bi3 = Box{integer}(10)
         if (.not. bi1%matches(10)) error stop 10
         if (bi1%matches(20)) error stop 11
+        if (.not. bi1%differs(20)) error stop 11
+        if (bi1%differs(10)) error stop 11
         if (.not. bi1%is_less_than(20)) error stop 12
         if (bi2%is_less_than(10)) error stop 13
         if (bi1 == bi2) error stop 14

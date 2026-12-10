@@ -3214,9 +3214,10 @@ public:
         for (size_t i = 0; i < x.n_bindings; i++) {
             const auto &binding = x.m_bindings[i];
             require_id(binding.m_name != nullptr && binding.m_proc_name != nullptr &&
-                    binding.m_proc != nullptr,
+                    binding.m_proc != nullptr &&
+                    (!binding.m_is_nopass || binding.m_self_argument == nullptr),
                 "asr.verify.generic_type_extension.binding",
-                "A generic type extension binding must name a procedure");
+                "A generic type extension binding must name a procedure and omit self_argument when nopass");
         }
         SymbolTable *parent = current_symtab;
         current_symtab = x.m_symtab;

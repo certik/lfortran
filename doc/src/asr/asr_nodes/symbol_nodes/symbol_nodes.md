@@ -19,6 +19,7 @@ Enum
 ExternalSymbol
 Function
 GenericProcedure
+GenericTypeExtension
 IntentOutReset
 Module
 Namelist

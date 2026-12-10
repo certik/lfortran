@@ -11461,6 +11461,7 @@ public:
             complete_trait_implementations();
             // Conditional extensions and conditional conformances (`implements ... with ...`).
             size_t ext_idx = 0;
+            std::set<std::string> seen_ext_binding_names;
             for (auto *implements : package.implements) {
                 if (implements->n_with_constraints == 0) continue;
                 warn_traits_extension(implements->base.base.loc);
@@ -11480,13 +11481,24 @@ public:
                         trait_error("parameter '" + wp_name + "' in with clause is not a "
                             "generic parameter of '" + name + "'", wp.loc);
                     }
-                    if (wp.n_traits == 0 && wp.n_member_types == 0) {
+                    if (wp.n_member_types > 0) {
+                        trait_error("type-set constraints in with clauses are not "
+                            "implemented yet", wp.loc);
+                    }
+                    if (wp.n_traits == 0) {
                         trait_error("with clause for parameter '" + wp_name +
                             "' must specify at least one trait constraint", wp.loc);
                     }
                     for (size_t tj = 0; tj < wp.n_traits; tj++) {
                         std::string trait_name = to_lower(wp.m_traits[tj].m_name);
-                        if (is_any_type_constraint(trait_name)) continue;
+                        if (is_any_type_constraint(trait_name)) {
+                            trait_error("with clause for parameter '" + wp_name +
+                                "' must specify a stronger trait constraint", wp.loc);
+                        }
+                        if (wp.m_traits[tj].n_bindings > 0) {
+                            trait_error("associated-type constraints in with clauses are not "
+                                "implemented yet", wp.loc);
+                        }
                         resolve_trait(wp.m_traits[tj].m_name, wp.loc);
                         ASR::symbol_t *tsym = scope->resolve_symbol(trait_name);
                         if (tsym && std::find(ext_traits[param_idx].begin(),
@@ -11551,7 +11563,6 @@ public:
                     check_inherent_implements(*implements);
                     Vec<ASR::generic_extension_binding_t> ext_bindings;
                     ext_bindings.reserve(al, implements->n_procedures);
-                    std::set<std::string> seen_binding_names;
                     for (size_t bi = 0; bi < implements->n_procedures; bi++) {
                         if (!AST::is_a<AST::DerivedTypeProc_t>(*implements->m_procedures[bi])) {
                             trait_error("only procedure bindings are supported in a conditional "
@@ -11560,13 +11571,13 @@ public:
                         auto *decl = AST::down_cast<AST::DerivedTypeProc_t>(
                             implements->m_procedures[bi]);
                         bool is_nopass = false;
-                        char *self_arg = nullptr;
+                        char *explicit_self_arg = nullptr;
                         ASR::accessType access = ASR::accessType::Public;
                         for (size_t ai = 0; ai < decl->n_attr; ai++) {
                             AST::decl_attribute_t *attr = decl->m_attr[ai];
                             if (AST::is_a<AST::AttrPass_t>(*attr)) {
                                 auto *pass = AST::down_cast<AST::AttrPass_t>(attr);
-                                if (pass->m_name) self_arg = s2c(al, to_lower(pass->m_name));
+                                if (pass->m_name) explicit_self_arg = s2c(al, to_lower(pass->m_name));
                             } else if (AST::is_a<AST::SimpleAttribute_t>(*attr)) {
                                 auto sa = AST::down_cast<AST::SimpleAttribute_t>(attr)->m_attr;
                                 if (sa == AST::simple_attributeType::AttrNoPass) is_nopass = true;
@@ -11580,25 +11591,56 @@ public:
                                 ? use_sym->m_local_rename : use_sym->m_remote_sym);
                             std::string pname = to_lower(use_sym->m_remote_sym);
                             if (definition->m_symtab->get_symbol(bname) ||
-                                    !seen_binding_names.insert(bname).second) {
+                                    !seen_ext_binding_names.insert(bname).second) {
                                 trait_error("duplicate binding '" + bname + "' for type '" +
                                     name + "'", decl->base.base.loc);
                             }
                             ASR::symbol_t *proc = ext_scope->resolve_symbol(pname);
-                            if (!proc || !ASRUtils::trait_method_function(proc)) {
+                            ASR::Function_t *fn = proc ? ASRUtils::trait_method_function(proc) : nullptr;
+                            if (!proc || !fn) {
                                 trait_error("procedure '" + pname + "' is not defined",
                                     decl->base.base.loc);
                             }
-                            if (!is_nopass && !self_arg) {
-                                ASR::Function_t *fn = ASRUtils::trait_method_function(proc);
-                                if (fn && fn->n_args > 0) {
-                                    self_arg = ASRUtils::EXPR2VAR(fn->m_args[0])->m_name;
+                            char *binding_self_arg = explicit_self_arg;
+                            if (!is_nopass) {
+                                if (fn->n_args == 0) {
+                                    trait_error("passed-object binding '" + bname +
+                                        "' requires at least one dummy argument",
+                                        decl->base.base.loc);
                                 }
+                                ASR::Variable_t *pass_var = nullptr;
+                                if (binding_self_arg) {
+                                    for (size_t argi = 0; argi < fn->n_args; argi++) {
+                                        ASR::Variable_t *v = ASRUtils::EXPR2VAR(fn->m_args[argi]);
+                                        if (std::string(v->m_name) == binding_self_arg) {
+                                            pass_var = v;
+                                            break;
+                                        }
+                                    }
+                                    if (!pass_var) {
+                                        trait_error("passed-object dummy argument '" +
+                                            std::string(binding_self_arg) + "' not found in "
+                                            "procedure '" + pname + "'", decl->base.base.loc);
+                                    }
+                                } else {
+                                    pass_var = ASRUtils::EXPR2VAR(fn->m_args[0]);
+                                    binding_self_arg = pass_var->m_name;
+                                }
+                                ASR::symbol_t *pass_decl = pass_var->m_type_declaration
+                                    ? ASRUtils::symbol_get_past_external(pass_var->m_type_declaration)
+                                    : nullptr;
+                                if (pass_decl != &definition->base) {
+                                    trait_error("passed-object dummy argument '" +
+                                        std::string(binding_self_arg) + "' of binding '" + bname +
+                                        "' must have type '" + name + "'", decl->base.base.loc);
+                                }
+                            } else {
+                                binding_self_arg = nullptr;
                             }
                             ASR::generic_extension_binding_t binding;
                             binding.loc = decl->base.base.loc;
                             binding.m_name = s2c(al, bname);
-                            binding.m_self_argument = self_arg;
+                            binding.m_self_argument = binding_self_arg;
                             binding.m_proc_name = s2c(al, pname);
                             binding.m_proc = proc;
                             binding.m_abi = ASR::abiType::Source;

@@ -1,56 +1,8 @@
 diff --git a/src/lfortran/parser/parser.yy b/src/lfortran/parser/parser.yy
-index bcd90de31a..deb6898d93 100644
+index 93297bff58..deb6898d93 100644
 --- a/src/lfortran/parser/parser.yy
 +++ b/src/lfortran/parser/parser.yy
-@@ -380,6 +380,7 @@ void yyerror(YYLTYPE *yyloc, LCompilers::LFortran::Parser &p,
- %token <string> KW_WAIT
- %token <string> KW_WHERE
- %token <string> KW_WHILE
-+%token <string> KW_WITH
- %token <string> KW_WRITE
- 
- // LFortran specific
-@@ -445,7 +446,7 @@ void yyerror(YYLTYPE *yyloc, LCompilers::LFortran::Parser &p,
- %type <trait_parameter> trait_parameter
- %type <vec_trait_parameter> trait_parameter_block_opt
- %type <trait_parameter> generic_type_parameter
--%type <vec_trait_parameter> generic_type_parameter_list
-+%type <vec_trait_parameter> generic_type_parameter_list implements_with_opt
- %type <vec_ast> trait_name_list
- %type <vec_ast> trait_name_spec
- %type <trait_spec> constraint_trait
-@@ -778,21 +779,26 @@ trait_decl
-             $$ = TRAIT(p.m_a, $9, $6, $13, TRIVIA($10, $14, @$), $11, @$, p.diag); }
-     ;
- 
-+implements_with_opt
-+    : %empty { LIST_NEW($$); }
-+    | KW_WITH generic_type_parameter_list { $$ = $2; }
-+    ;
-+
- implements_decl
-     : KW_IMPLEMENTS implements_traits "::" id sep procedure_list_opt
-         end_implements id_opt sep {
-             $$ = IMPLEMENTS(p.m_a, $2, $4, $6, $8, TRIVIA($5, $9, @$), @$,
-                 p.diag); }
--    | KW_IMPLEMENTS implements_traits "::" id "{" generic_type_parameter_list "}" sep
-+    | KW_IMPLEMENTS implements_traits "::" id "{" generic_type_parameter_list "}" implements_with_opt sep
-         procedure_list_opt end_implements id_opt sep {
--            $$ = IMPLEMENTS_GENERIC(p.m_a, $2, $4, $6, $9, $11,
--                TRIVIA($8, $12, @$), @$, p.diag); }
-+            $$ = IMPLEMENTS_GENERIC(p.m_a, $2, $4, $6, $8, $10, $12,
-+                TRIVIA($9, $13, @$), @$, p.diag); }
-     | KW_IMPLEMENTS implements_traits "::" implements_intrinsic_type sep procedure_list_opt
-         end_implements implements_intrinsic_end sep {
-             $$ = make_Implements_t(p.m_a, @$, REDUCE_ARGS(p.m_a, $2), $2.size(),
-                 down_cast<decl_attribute_t>($4),
-                 VEC_CAST($6, procedure_decl), $6.size(),
--                $8 ? down_cast<decl_attribute_t>($8) : nullptr); }
-+                $8 ? down_cast<decl_attribute_t>($8) : nullptr, nullptr, 0); }
-     ;
- 
- implements_intrinsic_type
-@@ -3150,192 +3156,8 @@ id_opt
+@@ -3156,193 +3156,8 @@ id_opt
  
  id
      : id_non_decl_kw { $$ = $1; }
@@ -237,6 +189,7 @@ index bcd90de31a..deb6898d93 100644
 -    | KW_WAIT { $$ = SYMBOL($1, @$); }
 -    | KW_WHERE { $$ = SYMBOL($1, @$); }
 -    | KW_WHILE { $$ = SYMBOL($1, @$); }
+-    | KW_WITH { $$ = SYMBOL($1, @$); }
 -    | KW_WRITE { $$ = SYMBOL($1, @$); }
 -    | KW_LIST { $$ = SYMBOL($1, @$); }
 -    | KW_SET { $$ = SYMBOL($1, @$); }

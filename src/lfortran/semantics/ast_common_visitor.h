@@ -42260,21 +42260,8 @@ public:
             const auto &argument = metadata.m_arguments[arg_idx];
             auto *trait = ASR::down_cast<ASR::Trait_t>(
                 ASRUtils::symbol_get_past_external(constraint->m_trait));
-            if (trait->m_kind == ASR::trait_kindType::IntrinsicTypeSet) {
-                bool member = false;
-                for (size_t k = 0; k < trait->n_member_types; k++) {
-                    member = member || ASRUtils::type_set_member_admits(
-                        trait->m_member_types[k], argument.m_type);
-                }
-                if (!member) {
-                    if (unmet_param) *unmet_param = arg_idx;
-                    if (unmet_trait) *unmet_trait = trait->m_name;
-                    return false;
-                }
-                continue;
-            }
             // Symbolic type parameter argument: check whether the parameter's
-            // own constraints imply `trait`.
+            // own constraints imply `trait` (before IntrinsicTypeSet check).
             if (argument.m_type && ASR::is_a<ASR::TypeParameter_t>(*argument.m_type)) {
                 ASR::symbol_t *binder = argument.m_type_declaration
                     ? ASRUtils::symbol_get_past_external(argument.m_type_declaration)
@@ -42282,18 +42269,39 @@ public:
                         ASR::down_cast<ASR::TypeParameter_t>(argument.m_type)->m_param);
                 bool satisfied = false;
                 if (binder) {
-                    for (auto *own : nominal_trait_constraints(binder)) {
-                        auto *own_trait = ASR::down_cast<ASR::Trait_t>(
-                            ASRUtils::symbol_get_past_external(own->m_trait));
-                        auto hierarchy = checked_trait_hierarchy(*own_trait, loc);
-                        if (std::find(hierarchy.traits.begin(), hierarchy.traits.end(), trait)
-                                != hierarchy.traits.end()) {
-                            satisfied = true;
-                            break;
+                    if (trait->m_kind == ASR::trait_kindType::IntrinsicTypeSet) {
+                        if (auto *own_ts = type_set_constraint(binder)) {
+                            auto *own_trait = ASR::down_cast<ASR::Trait_t>(
+                                ASRUtils::symbol_get_past_external(own_ts->m_trait));
+                            satisfied = (own_trait == trait);
+                        }
+                    } else {
+                        for (auto *own : nominal_trait_constraints(binder)) {
+                            auto *own_trait = ASR::down_cast<ASR::Trait_t>(
+                                ASRUtils::symbol_get_past_external(own->m_trait));
+                            auto hierarchy = checked_trait_hierarchy(*own_trait, loc);
+                            if (std::find(hierarchy.traits.begin(), hierarchy.traits.end(), trait)
+                                    != hierarchy.traits.end()) {
+                                satisfied = true;
+                                break;
+                            }
                         }
                     }
                 }
                 if (!satisfied) {
+                    if (unmet_param) *unmet_param = arg_idx;
+                    if (unmet_trait) *unmet_trait = trait->m_name;
+                    return false;
+                }
+                continue;
+            }
+            if (trait->m_kind == ASR::trait_kindType::IntrinsicTypeSet) {
+                bool member = false;
+                for (size_t k = 0; k < trait->n_member_types; k++) {
+                    member = member || ASRUtils::type_set_member_admits(
+                        trait->m_member_types[k], argument.m_type);
+                }
+                if (!member) {
                     if (unmet_param) *unmet_param = arg_idx;
                     if (unmet_trait) *unmet_trait = trait->m_name;
                     return false;

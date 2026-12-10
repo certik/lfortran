@@ -4608,6 +4608,26 @@ module traits_conditional_conformance_errors_types
     implements :: BadBox2{U} with U
         procedure :: noop => badbox2_noop
     end implements BadBox2
+
+    type, sealed :: BadBox3{U}
+        U :: val
+    end type BadBox3
+
+    implements :: BadBox3{U} with Equatable :: U
+        procedure :: dup => badbox3_a
+    end implements BadBox3
+
+    implements :: BadBox3{U} with Comparable :: U
+        procedure :: dup => badbox3_b
+    end implements BadBox3
+
+    type, sealed :: BadBox4{U}
+        U :: val
+    end type BadBox4
+
+    implements :: BadBox4{U} with AnyType :: U
+        procedure :: noop => badbox4_noop
+    end implements BadBox4
 contains
     subroutine badbox1_noop(self)
         BadBox1{U}, intent(in) :: self
@@ -4616,6 +4636,18 @@ contains
     subroutine badbox2_noop(self)
         BadBox2{U}, intent(in) :: self
     end subroutine badbox2_noop
+
+    subroutine badbox3_a(self)
+        BadBox3{U}, intent(in) :: self
+    end subroutine badbox3_a
+
+    subroutine badbox3_b(self)
+        BadBox3{U}, intent(in) :: self
+    end subroutine badbox3_b
+
+    subroutine badbox4_noop(self)
+        BadBox4{U}, intent(in) :: self
+    end subroutine badbox4_noop
 end module traits_conditional_conformance_errors_types
 
 module traits_conditional_conformance_errors_use

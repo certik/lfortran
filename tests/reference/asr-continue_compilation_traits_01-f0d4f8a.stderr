@@ -956,10 +956,22 @@ semantic error: with clause for parameter 'u' must specify at least one trait co
 4608 |     implements :: BadBox2{U} with U
      |                                   ^ 
 
-semantic error: no visible nominal implementation of trait 'hashable' for generic type parameter 'e' of 'set' (argument 'list{opaque}')
-    --> tests/errors/continue_compilation_traits_01.f90:4629:9
+semantic error: duplicate binding 'dup' for type 'badbox3'
+    --> tests/errors/continue_compilation_traits_01.f90:4621:9
      |
-4629 |         Set{List{Opaque}}      :: bad_set
+4621 |         procedure :: dup => badbox3_b
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
+
+semantic error: with clause for parameter 'u' must specify a stronger trait constraint
+    --> tests/errors/continue_compilation_traits_01.f90:4628:35
+     |
+4628 |     implements :: BadBox4{U} with AnyType :: U
+     |                                   ^^^^^^^^^^^^ 
+
+semantic error: no visible nominal implementation of trait 'hashable' for generic type parameter 'e' of 'set' (argument 'list{opaque}')
+    --> tests/errors/continue_compilation_traits_01.f90:4661:9
+     |
+4661 |         Set{List{Opaque}}      :: bad_set
      |         ^^^^^^^^^^^^^^^^^ 
 
 semantic error: no visible nominal implementation of trait 'ivalue' for generic type parameter 't'
@@ -2483,21 +2495,21 @@ semantic error: a non-elemental trait method requires a scalar receiver
      |             ^^^^^^^^^ 
 
 semantic error: binding 'sort' of 'list{opaque}' requires type argument 'opaque' to implement 'comparable'
-    --> tests/errors/continue_compilation_traits_01.f90:4631:9
+    --> tests/errors/continue_compilation_traits_01.f90:4663:9
      |
-4631 |         call ops%sort()
+4663 |         call ops%sort()
      |         ^^^^^^^^^^^^^^^ 
 
 semantic error: binding 'contains' of 'list{opaque}' requires type argument 'opaque' to implement 'equatable'
-    --> tests/errors/continue_compilation_traits_01.f90:4632:17
+    --> tests/errors/continue_compilation_traits_01.f90:4664:17
      |
-4632 |         found = ops%contains(Opaque(1))
+4664 |         found = ops%contains(Opaque(1))
      |                 ^^^^^^^^^^^^^^^^^^^^^^^ 
 
 semantic error: binding 'sort' of 'list{class(iobserver)}' requires type argument 'class(iobserver)' to implement 'comparable'
-    --> tests/errors/continue_compilation_traits_01.f90:4633:9
+    --> tests/errors/continue_compilation_traits_01.f90:4665:9
      |
-4633 |         call subs%sort()
+4665 |         call subs%sort()
      |         ^^^^^^^^^^^^^^^^ 
 
 semantic error: erased generic local storage, ownership, arrays and mutable arguments are not implemented yet

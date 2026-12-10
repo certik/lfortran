@@ -20,6 +20,7 @@ codimension
 common_association
 dimension
 do_loop_head
+generic_extension_binding
 generic_type_argument
 dtio_binding
 interface_body
