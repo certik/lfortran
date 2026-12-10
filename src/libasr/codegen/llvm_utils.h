@@ -939,8 +939,7 @@ class ASRToLLVMVisitor;
             void destroy_trait_array_elements(llvm::Type* array_type,
                 llvm::Value* descriptor, int rank, bool finalize = true);
             void convert_trait_array_to_elementwise(llvm::Type* array_type,
-                llvm::Value* descriptor, int rank, llvm::StructType* view_type,
-                llvm::Value* header_size = nullptr);
+                llvm::Value* descriptor, int rank, llvm::StructType* view_type);
             llvm::Value* clone_trait_array_storage(llvm::Type* array_type,
                 llvm::Value* source, int rank, llvm::Value* count,
                 llvm::Value* element_size, llvm::Value* is_elementwise,

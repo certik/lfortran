@@ -10888,8 +10888,7 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
     // descriptor to element-wise (extra == 1) storage in place, moving each
     // existing element's payload into an owning scalar trait-object handle.
     void LLVMUtils::convert_trait_array_to_elementwise(llvm::Type* array_type,
-            llvm::Value* descriptor, int rank, llvm::StructType* view_type,
-            llvm::Value* header_size) {
+            llvm::Value* descriptor, int rank, llvm::StructType* view_type) {
         llvm::Type* i8 = llvm::Type::getInt8Ty(context);
         llvm::Type* i64 = llvm::Type::getInt64Ty(context);
         llvm::Type* index_type = arr_api->get_index_type();
@@ -10937,17 +10936,8 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             trait_error_if(builder->CreateIsNull(payload), "runtime trait allocation failed");
             builder->CreateMemCpy(payload, llvm::MaybeAlign(), old_elem, llvm::MaybeAlign(),
                 old_elem_len);
-            llvm::Value* owner = nullptr;
-            if (header_size) {
-                llvm::Value* raw = LLVM::lfortran_malloc(context, *module, *builder, header_size);
-                trait_error_if(builder->CreateIsNull(raw), "runtime trait allocation failed");
-                builder->CreateMemCpy(raw, llvm::MaybeAlign(),
-                    builder->CreateBitCast(header, i8_ptr), llvm::MaybeAlign(), header_size);
-                owner = builder->CreateBitCast(raw, owner_ptr_type);
-            } else {
-                owner = trait_malloc(view_type);
-                builder->CreateStore(CreateLoad2(view_type, header), owner);
-            }
+            llvm::Value* owner = trait_malloc(view_type);
+            builder->CreateStore(CreateLoad2(view_type, header), owner);
             builder->CreateStore(payload, create_gep2(view_type, owner, 1));
             llvm::Value* slot_addr = create_ptr_gep2(i8, new_data,
                 builder->CreateMul(idx, ptr_size));
@@ -11003,11 +10993,14 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                 arr_api->get_dimension_size(dim), i64);
             strides[d] = builder->CreateSExtOrTrunc(
                 arr_api->get_stride(dim), i64);
-            coords[d] = CreateAlloca(*builder, i64);
+            coords[d] = CreateAlloca(i64);
             builder->CreateStore(llvm::ConstantInt::get(i64, 0), coords[d]);
         }
-        llvm::Value* dest_idx = CreateAlloca(*builder, i64);
+        llvm::Value* dest_idx = CreateAlloca(i64);
         builder->CreateStore(llvm::ConstantInt::get(i64, 0), dest_idx);
+        llvm::Value* carry = CreateAlloca(llvm::Type::getInt1Ty(context));
+        llvm::Value* base_offset = builder->CreateSExtOrTrunc(
+            arr_api->get_offset(array_type, source), i64);
 
         auto for_strided = [&](auto body) {
             builder->CreateStore(llvm::ConstantInt::get(i64, 0), dest_idx);
@@ -11018,7 +11011,7 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                 return builder->CreateICmpSLT(CreateLoad2(i64, dest_idx), count);
             }, [&]() {
                 llvm::Value* idx = CreateLoad2(i64, dest_idx);
-                llvm::Value* byte_off = llvm::ConstantInt::get(i64, 0);
+                llvm::Value* byte_off = base_offset;
                 for (int d = 0; d < rank; d++) {
                     byte_off = builder->CreateAdd(byte_off, builder->CreateMul(
                         CreateLoad2(i64, coords[d]), strides[d]));
@@ -11028,8 +11021,6 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                 builder->CreateStore(builder->CreateAdd(idx,
                     llvm::ConstantInt::get(i64, 1)), dest_idx);
                 // Column-major multi-index increment with carry.
-                llvm::Value* carry = CreateAlloca(*builder,
-                    llvm::Type::getInt1Ty(context));
                 builder->CreateStore(llvm::ConstantInt::getTrue(context), carry);
                 for (int d = 0; d < rank; d++) {
                     create_if_else(

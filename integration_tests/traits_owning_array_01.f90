@@ -371,11 +371,11 @@ contains
         end do
     end subroutine
 
-    subroutine test_trait_param_array{AnyTrait :: P}(x, y, out_elem, ok)
+    subroutine test_trait_param_array{AnyTrait :: P}(x, y, out_elem, out_u1, ok)
         class(P), intent(in) :: x, y
-        class(P), allocatable, intent(out) :: out_elem
+        class(P), allocatable, intent(out) :: out_elem, out_u1
         logical, intent(out) :: ok
-        class(P), allocatable :: a(:)
+        class(P), allocatable :: a(:), u(:)
         class(P) :: fixed(2)
         allocate(a(2))
         ok = (.not. allocated(a(1))) .and. (.not. allocated(a(2))) &
@@ -388,6 +388,11 @@ contains
         ! Copy out an element from `fixed` so the caller dispatches a method on it
         ! (verifies full header size was preserved during whole-array copy).
         out_elem = fixed(2)
+        ! Source-allocated erased trait-parameter array overwritten with another type
+        allocate(u(2), source=x)
+        u(2) = y
+        out_u1 = u(1)
+        deallocate(u)
         deallocate(a)
     end subroutine
 
@@ -399,7 +404,7 @@ program traits_owning_array_01
 
     integer :: sq_before, rect_before
     logical :: ok
-    class(IShape), allocatable :: copied_shape
+    class(IShape), allocatable :: copied_shape, copied_u1
 
     sq_before = finalized_squares
     rect_before = finalized_rects
@@ -420,10 +425,12 @@ program traits_owning_array_01
     if (finalized_rects < rect_before + 3) error stop 105
     call test_runtime_size(4)
     call test_strided_and_scalar_broadcast()
-    call test_trait_param_array{IShape}(Square(2), Rect(3, 4), copied_shape, ok)
+    call test_trait_param_array{IShape}(Square(2), Rect(3, 4), copied_shape, copied_u1, ok)
     if (.not. ok) error stop 92
     if (.not. allocated(copied_shape)) error stop 106
     if (copied_shape%area() /= 12) error stop 107
+    if (.not. allocated(copied_u1)) error stop 108
+    if (copied_u1%area() /= 4) error stop 109
 
     print *, "ok"
 end program

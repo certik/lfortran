@@ -33012,6 +33012,39 @@ public:
             allocate_elementwise_trait_array(array_type, descriptor, x.m_dims, x.n_dims, type);
             return;
         }
+        // An erased trait-parameter array has a runtime-sized header that does
+        // not fit in the fixed 3-word inline field 9 of a uniform descriptor,
+        // so allocate element-wise and initialize each owning handle with its
+        // full dynamic header size.
+        llvm::Value *erased_header_size = dynamic_trait_header_size(type);
+        if (!witness && x.m_source && erased_header_size) {
+            int64_t saved_loads = ptr_loads;
+            ptr_loads = 0;
+            visit_expr_wrapper(x.m_source, true);
+            llvm::Value *src_view = tmp;
+            ptr_loads = 0;
+            visit_expr(*x.m_target);
+            ptr_loads = saved_loads;
+            llvm::Value *slot = tmp;
+            llvm_utils->create_if_else(builder->CreateIsNull(
+                    llvm_utils->CreateLoad2(array_type->getPointerTo(), slot)), [&]() {
+                builder->CreateStore(arr_descr->allocate_descriptor_on_heap(array_type), slot);
+            }, [](){});
+            llvm::Value *descriptor = llvm_utils->CreateLoad2(array_type->getPointerTo(), slot);
+            llvm_utils->trait_error_if(arr_descr->get_is_allocated_flag(descriptor, x.m_target),
+                "cannot allocate an already allocated runtime trait array");
+            allocate_elementwise_trait_array(array_type, descriptor, x.m_dims, x.n_dims, type);
+            auto *view_type = llvm_utils->getTraitType(type);
+            llvm::Value *src_payload = llvm_utils->trait_field(src_view, 1);
+            llvm_utils->for_trait_array_elements(array_type, descriptor, x.n_dims,
+                    [&](llvm::Value *element, llvm::Value *) {
+                llvm::Value *copy = llvm_utils->create_trait_value(view_type, src_view,
+                    src_payload, erased_header_size);
+                builder->CreateStore(copy,
+                    builder->CreateBitCast(element, view_type->getPointerTo()->getPointerTo()));
+            });
+            return;
+        }
         llvm::Type *i64 = llvm::Type::getInt64Ty(context);
         // A view source gives the elements its dynamic type, whose size
         // its type information records, and its witness.
@@ -33306,7 +33339,7 @@ public:
                     assign_in_place_and_free(element);
                 }, [&]() {
                     llvm_utils->convert_trait_array_to_elementwise(array_type, descriptor,
-                        rank, view_type, header_size);
+                        rank, view_type);
                     llvm::Value *element = compute_element_addr();
                     llvm::Value *slot = builder->CreateBitCast(element,
                         view_type->getPointerTo()->getPointerTo());
