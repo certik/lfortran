@@ -449,6 +449,15 @@ void collect_tu_functions(SymbolTable *st,
         } else if (ASR::is_a<ASR::Requirement_t>(*sym)) {
             collect_tu_functions(
                 ASR::down_cast<ASR::Requirement_t>(sym)->m_symtab, functions);
+        } else if (ASR::is_a<ASR::TraitErasure_t>(*sym)) {
+            collect_tu_functions(
+                ASR::down_cast<ASR::TraitErasure_t>(sym)->m_symtab, functions);
+        } else if (ASR::is_a<ASR::TraitWitness_t>(*sym)) {
+            collect_tu_functions(
+                ASR::down_cast<ASR::TraitWitness_t>(sym)->m_symtab, functions);
+        } else if (ASR::is_a<ASR::TraitDictionary_t>(*sym)) {
+            collect_tu_functions(
+                ASR::down_cast<ASR::TraitDictionary_t>(sym)->m_symtab, functions);
         }
     }
 }
