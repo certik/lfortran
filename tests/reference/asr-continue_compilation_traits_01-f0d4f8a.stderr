@@ -944,6 +944,24 @@ semantic error: passed-object argument must have the implementing type
 4569 |        end implements character(len=5)
      | ...^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
 
+semantic error: parameter 'z' in with clause is not a generic parameter of 'badbox1'
+    --> tests/errors/continue_compilation_traits_01.f90:4600:35
+     |
+4600 |     implements :: BadBox1{U} with Equatable :: Z
+     |                                   ^^^^^^^^^^^^^^ 
+
+semantic error: with clause for parameter 'u' must specify at least one trait constraint
+    --> tests/errors/continue_compilation_traits_01.f90:4608:35
+     |
+4608 |     implements :: BadBox2{U} with U
+     |                                   ^ 
+
+semantic error: no visible nominal implementation of trait 'hashable' for generic type parameter 'e' of 'set' (argument 'list{opaque}')
+    --> tests/errors/continue_compilation_traits_01.f90:4629:9
+     |
+4629 |         Set{List{Opaque}}      :: bad_set
+     |         ^^^^^^^^^^^^^^^^^ 
+
 semantic error: no visible nominal implementation of trait 'ivalue' for generic type parameter 't'
   --> tests/errors/continue_compilation_traits_01.f90:65:17
    |
@@ -2463,6 +2481,24 @@ semantic error: a non-elemental trait method requires a scalar receiver
      |
 4400 |         n = x%value()
      |             ^^^^^^^^^ 
+
+semantic error: binding 'sort' of 'list{opaque}' requires type argument 'opaque' to implement 'comparable'
+    --> tests/errors/continue_compilation_traits_01.f90:4631:9
+     |
+4631 |         call ops%sort()
+     |         ^^^^^^^^^^^^^^^ 
+
+semantic error: binding 'contains' of 'list{opaque}' requires type argument 'opaque' to implement 'equatable'
+    --> tests/errors/continue_compilation_traits_01.f90:4632:17
+     |
+4632 |         found = ops%contains(Opaque(1))
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^ 
+
+semantic error: binding 'sort' of 'list{class(iobserver)}' requires type argument 'class(iobserver)' to implement 'comparable'
+    --> tests/errors/continue_compilation_traits_01.f90:4633:9
+     |
+4633 |         call subs%sort()
+     |         ^^^^^^^^^^^^^^^^ 
 
 semantic error: erased generic local storage, ownership, arrays and mutable arguments are not implemented yet
     --> tests/errors/continue_compilation_traits_01.f90:3730:28

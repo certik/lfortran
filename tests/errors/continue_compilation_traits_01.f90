@@ -4577,3 +4577,59 @@ contains
         wrong_fixed_receiver = len(self)
     end function
 end module
+
+! C5: conditional bindings and conditional conformance (`with` clauses).
+module traits_conditional_conformance_errors_types
+    use, intrinsic :: generics, only: Equatable, Comparable, Hashable
+    implicit none
+
+    abstract interface :: IObserver
+        subroutine notify(self)
+            pass, intent(in) :: self
+        end subroutine notify
+    end interface IObserver
+
+    type, sealed :: Opaque
+        integer :: code = 0
+    end type Opaque
+
+    type, sealed :: BadBox1{U}
+        U :: val
+    end type BadBox1
+
+    implements :: BadBox1{U} with Equatable :: Z
+        procedure :: noop => badbox1_noop
+    end implements BadBox1
+
+    type, sealed :: BadBox2{U}
+        U :: val
+    end type BadBox2
+
+    implements :: BadBox2{U} with U
+        procedure :: noop => badbox2_noop
+    end implements BadBox2
+contains
+    subroutine badbox1_noop(self)
+        BadBox1{U}, intent(in) :: self
+    end subroutine badbox1_noop
+
+    subroutine badbox2_noop(self)
+        BadBox2{U}, intent(in) :: self
+    end subroutine badbox2_noop
+end module traits_conditional_conformance_errors_types
+
+module traits_conditional_conformance_errors_use
+    use, intrinsic :: containers, only: List, Set
+    use traits_conditional_conformance_errors_types, only: IObserver, Opaque
+    implicit none
+contains
+    subroutine call_unmet_bindings()
+        List{Opaque}           :: ops
+        List{class(IObserver)} :: subs
+        Set{List{Opaque}}      :: bad_set
+        logical                :: found
+        call ops%sort()
+        found = ops%contains(Opaque(1))
+        call subs%sort()
+    end subroutine call_unmet_bindings
+end module traits_conditional_conformance_errors_use
