@@ -201,9 +201,18 @@ class SymbolRenameVisitor: public ASR::BaseWalkVisitor<SymbolRenameVisitor> {
             if ( intrinsic_module_name_mangling && startswith(x.m_name, "lfortran_intrinsic") ) {
                 // mangle functions / variables declared inside intrinsic modules
                 ASR::symbol_t *sym = a.second;
-                // A trait is not a linker symbol and, as in any other
-                // module, keeps the name that its references use.
+                // Traits, trait implementations/contracts/evidence and generic
+                // templates are not linker symbols (or use ODR linkage) and, as
+                // in any other module, keep the names that their references use.
                 if (!ASR::is_a<ASR::Trait_t>(*sym) &&
+                        !ASR::is_a<ASR::TraitImplementation_t>(*sym) &&
+                        !ASR::is_a<ASR::TraitRuntimeContract_t>(*sym) &&
+                        !ASR::is_a<ASR::TraitDictionaryContract_t>(*sym) &&
+                        !ASR::is_a<ASR::TraitWitness_t>(*sym) &&
+                        !ASR::is_a<ASR::TraitDictionary_t>(*sym) &&
+                        !ASR::is_a<ASR::TraitErasure_t>(*sym) &&
+                        !ASR::is_a<ASR::Template_t>(*sym) &&
+                        !ASR::is_a<ASR::GenericTypeExtension_t>(*sym) &&
                         sym_to_renamed.find(sym) == sym_to_renamed.end()) {
                     sym_to_renamed[sym] = update_name(
                         ASRUtils::symbol_name(sym), false, true);
@@ -662,8 +671,43 @@ class UniqueSymbolVisitor: public ASR::BaseWalkVisitor<UniqueSymbolVisitor> {
         if (sym_to_new_name.find(x.m_external) != sym_to_new_name.end()) {
             xx.m_original_name = s2c(al, sym_to_new_name[x.m_external]);
         }
-        if (sym_to_new_name.find(asr_owner) != sym_to_new_name.end()) {
+        if (x.n_scope_names > 0) {
+            // Walk up to the enclosing Module or Program that m_module_name
+            // refers to, and update m_scope_names for any renamed intermediate
+            // scopes along the path.
+            std::vector<ASR::symbol_t*> chain;
+            SymbolTable *cur = s;
+            while (cur && cur->asr_owner && ASR::is_a<ASR::symbol_t>(*cur->asr_owner)) {
+                ASR::symbol_t *owner_sym = ASR::down_cast<ASR::symbol_t>(cur->asr_owner);
+                chain.push_back(owner_sym);
+                if (ASR::is_a<ASR::Module_t>(*owner_sym) || ASR::is_a<ASR::Program_t>(*owner_sym)) {
+                    break;
+                }
+                cur = cur->parent;
+            }
+            if (!chain.empty()) {
+                ASR::symbol_t *top = chain.back();
+                if (sym_to_new_name.find(top) != sym_to_new_name.end()) {
+                    xx.m_module_name = s2c(al, sym_to_new_name[top]);
+                }
+                // Intermediate scopes are in reverse order of chain[0..chain.size()-2]
+                if (chain.size() >= 2 && chain.size() - 1 == x.n_scope_names) {
+                    for (size_t i = 0; i < x.n_scope_names; i++) {
+                        ASR::symbol_t *mid = chain[chain.size() - 2 - i];
+                        if (sym_to_new_name.find(mid) != sym_to_new_name.end()) {
+                            xx.m_scope_names[i] = s2c(al, sym_to_new_name[mid]);
+                        }
+                    }
+                }
+            }
+        } else if (sym_to_new_name.find(asr_owner) != sym_to_new_name.end()) {
             xx.m_module_name = s2c(al, sym_to_new_name[asr_owner]);
+        } else if (ASR::is_a<ASR::Struct_t>(*asr_owner)) {
+            ASR::symbol_t *struct_parent = ASRUtils::get_asr_owner(asr_owner);
+            if (struct_parent && ASR::is_a<ASR::Module_t>(*struct_parent) &&
+                    sym_to_new_name.find(struct_parent) != sym_to_new_name.end()) {
+                xx.m_module_name = s2c(al, sym_to_new_name[struct_parent]);
+            }
         }
     }
 
@@ -691,6 +735,30 @@ class UniqueSymbolVisitor: public ASR::BaseWalkVisitor<UniqueSymbolVisitor> {
 
     void visit_Enum(const ASR::Enum_t &x) {
         update_symbols_2(x);
+    }
+
+    void visit_TraitWitness(const ASR::TraitWitness_t &x) {
+        for (auto &a : x.m_symtab->get_scope()) {
+            visit_symbol(*a.second);
+        }
+    }
+
+    void visit_TraitDictionary(const ASR::TraitDictionary_t &x) {
+        for (auto &a : x.m_symtab->get_scope()) {
+            visit_symbol(*a.second);
+        }
+    }
+
+    void visit_TraitErasure(const ASR::TraitErasure_t &x) {
+        for (auto &a : x.m_symtab->get_scope()) {
+            visit_symbol(*a.second);
+        }
+    }
+
+    void visit_GenericTypeExtension(const ASR::GenericTypeExtension_t &x) {
+        for (auto &a : x.m_symtab->get_scope()) {
+            visit_symbol(*a.second);
+        }
     }
 
     void visit_Union(const ASR::Union_t &x) {

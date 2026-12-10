@@ -4733,7 +4733,18 @@ public:
         ASR::asr_t* result = generic_instance_struct_constructor(x);
         ASR::symbol_t* local_type = instantiated_local_type(
             ASRUtils::symbol_get_past_external(x->m_dt_sym));
-        return construct_local_type<ASR::StructConstructor_t>(al, result, local_type);
+        result = construct_local_type<ASR::StructConstructor_t>(al, result, local_type);
+        auto *copy = ASR::down_cast2<ASR::StructConstructor_t>(result);
+        ASR::symbol_t *dt_sym = visible_evidence(copy->m_dt_sym);
+        if (dt_sym != copy->m_dt_sym) {
+            copy->m_dt_sym = dt_sym;
+            if (copy->m_type && ASR::is_a<ASR::StructType_t>(*copy->m_type)) {
+                copy->m_type = ASRUtils::make_StructType_t_util(al,
+                    copy->base.base.loc, dt_sym,
+                    ASR::down_cast<ASR::StructType_t>(copy->m_type)->m_is_cstruct);
+            }
+        }
+        return result;
     }
 
     // The defined input/output procedures that a statement of the template
@@ -4763,7 +4774,18 @@ public:
             ::duplicate_StructConstant(x);
         ASR::symbol_t* local_type = instantiated_local_type(
             ASRUtils::symbol_get_past_external(x->m_dt_sym));
-        return construct_local_type<ASR::StructConstant_t>(al, result, local_type);
+        result = construct_local_type<ASR::StructConstant_t>(al, result, local_type);
+        auto *copy = ASR::down_cast2<ASR::StructConstant_t>(result);
+        ASR::symbol_t *dt_sym = visible_evidence(copy->m_dt_sym);
+        if (dt_sym != copy->m_dt_sym) {
+            copy->m_dt_sym = dt_sym;
+            if (copy->m_type && ASR::is_a<ASR::StructType_t>(*copy->m_type)) {
+                copy->m_type = ASRUtils::make_StructType_t_util(al,
+                    copy->base.base.loc, dt_sym,
+                    ASR::down_cast<ASR::StructType_t>(copy->m_type)->m_is_cstruct);
+            }
+        }
+        return result;
     }
 
     /* stmt */

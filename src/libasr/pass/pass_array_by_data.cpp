@@ -1185,7 +1185,9 @@ class EditProcedureCallsVisitor : public ASR::ASRPassBaseWalkVisitor<EditProcedu
                 return arg_expr;
             }
 
-            if( actual_struct_sym != formal_struct_sym ) {
+            if( !ASRUtils::is_same_derived_type(
+                    ASR::down_cast<ASR::Struct_t>(actual_struct_sym),
+                    ASR::down_cast<ASR::Struct_t>(formal_struct_sym)) ) {
                 return arg_expr;
             }
 

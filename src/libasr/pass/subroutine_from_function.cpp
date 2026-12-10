@@ -2074,13 +2074,18 @@ class ReplaceFunctionCallWithSubroutineCallVisitor:
             if (ASR::is_a<ASR::StructType_t>(*t)) {
                 ASR::symbol_t* t_sym = ASRUtils::get_struct_sym_from_struct_expr(target);
                 ASR::symbol_t* r_sym = ASRUtils::get_struct_sym_from_struct_expr(result);
-                return t_sym && r_sym &&
-                    ASRUtils::is_class_type(t) == ASRUtils::is_class_type(r) &&
+                if (!t_sym || !r_sym) return false;
+                ASR::symbol_t* t_past = ASRUtils::symbol_get_past_external(t_sym);
+                ASR::symbol_t* r_past = ASRUtils::symbol_get_past_external(r_sym);
+                bool same_struct = t_past == r_past ||
+                    (ASR::is_a<ASR::Struct_t>(*t_past) && ASR::is_a<ASR::Struct_t>(*r_past) &&
+                     ASRUtils::is_same_derived_type(
+                         ASR::down_cast<ASR::Struct_t>(t_past),
+                         ASR::down_cast<ASR::Struct_t>(r_past)));
+                return ASRUtils::is_class_type(t) == ASRUtils::is_class_type(r) &&
                     ASRUtils::is_unlimited_polymorphic_type(t) ==
                         ASRUtils::is_unlimited_polymorphic_type(r) &&
-                    (ASRUtils::is_unlimited_polymorphic_type(t) ||
-                     ASRUtils::symbol_get_past_external(t_sym) ==
-                        ASRUtils::symbol_get_past_external(r_sym));
+                    (ASRUtils::is_unlimited_polymorphic_type(t) || same_struct);
             }
             if (ASR::is_a<ASR::String_t>(*t)) {
                 return ASRUtils::is_deferredLength_string(t) &&

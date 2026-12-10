@@ -117,10 +117,10 @@ def nm_definitions(listing):
 
 
 def nm_procedure_definitions(listing):
-    """The code symbols an nm listing of one object defines, local ones too: a
-    procedure contained in a main program has internal linkage."""
+    """The code symbols an nm listing of one object defines, local and weak ODR
+    ones too: generic instance procedures use WeakODR linkage."""
     return [fields[-1] for fields in map(str.split, listing.splitlines())
-            if len(fields) >= 2 and fields[-2] in ("T", "t")]
+            if len(fields) >= 2 and fields[-2] in ("T", "t", "W", "w")]
 
 
 def node_end(text, start):
@@ -218,6 +218,8 @@ def implemented_type(symbols, witness):
 def simple_sum_evidence(name):
     """Whether a linker symbol is the witness, an entry or the lifecycle of
     SimpleSum's conformance, which simple_library owns."""
+    if "{" in name:
+        return False
     return ("implements_simplesum" in name or "trait_erasure_sum_" in name
             or re.search(r"trait_lifecycle\w*\D9_simplesum$", name) is not None)
 
@@ -264,7 +266,8 @@ def check_static(logs):
     definitions = [llvm_name(a or b) for a, b in LLVM_DEFINITION.findall(logs["main-llvm"])]
     provider = [name for name in definitions if simple_sum_evidence(name)]
     require(not provider, f"main defines evidence that simple_library owns: {provider}")
-    witnesses = [name for name in definitions if name.startswith("__trait_witness_4_main")]
+    witnesses = [name for name in definitions
+                 if name.startswith("__trait_witness_") and "{" in name]
     require(len(witnesses) == 3, f"main must define three witnesses, not {witnesses}")
     objects = nm_definitions(logs["library-symbols"])
     for package in ("pairwise_library.o", "averager_library.o"):
@@ -279,15 +282,19 @@ def check_static(logs):
                     for name in names]
     copied = [name for name in main_symbols if simple_sum_evidence(name)]
     require(not copied, f"main.o defines evidence that simple_library owns: {copied}")
-    require(len([name for name in main_symbols if "trait_witness_4_main" in name]) == 3,
+    require(len([name for name in main_symbols
+                 if "trait_witness_" in name and "{" in name]) == 3,
             "main.o must define the three witnesses of its instances")
-    for name in instances:
-        owned = f"4_main{len(name)}_{name}"
-        require(any(symbol.endswith(owned) and "trait_lifecycle" in symbol
+    for qualified in instances.values():
+        # Match the canonical prefix up through the outer argument's name
+        # (before any conformance bracket `[...]`).
+        prefix = qualified.rstrip("}")
+        require(any("trait_lifecycle" in symbol and prefix in symbol
                     for symbol in main_symbols),
-                f"main.o does not define the lifecycle of its instance {name}")
-        require(not any(owned in symbol for names in objects.values() for symbol in names),
-                f"the archive defines code of main's instance {name}")
+                f"main.o does not define the lifecycle of its instance {qualified}")
+        require(not any(prefix in symbol
+                        for names in objects.values() for symbol in names),
+                f"the archive defines code of main's instance {qualified}")
     return ("main owns the instances " + ", ".join(STATIC_INSTANCES) + " and one witness "
             "of each conformance, and makes 2 runtime calls; the packages hold their "
             "definitions only; simple_library alone defines its conformance's evidence")
@@ -416,12 +423,13 @@ def check_vector(logs):
         require(re.match(r"\(Variable\s+\d+\s+self\s+\[\]\s+InOut\s", receiver) is not None,
                 f"{append} must mutate its receiver (intent(inout))")
     definitions = [llvm_name(a or b) for a, b in LLVM_DEFINITION.findall(logs["test_vector-llvm"])]
-    procedures = [f"{instance}_{method}" for instance in instances
+    procedures = [(qualified, method) for qualified in sorted(instances.values())
                   for method in ("init", "append", "printout")]
-    # A procedure contained in the program is qualified with its name.
-    missing = [name for name in procedures if f"test_vector.{name}" not in definitions]
-    # With --fast the contained procedures, which have internal linkage, are
-    # inlined into the main program.
+    # Generic instance procedures are canonically mangled as __gi_<instance>__<method>.
+    missing = [f"{qualified}__{method}" for qualified, method in procedures
+               if not any(d.startswith(f"__gi_{qualified[:-1]}") and d.endswith(f"__{method}")
+                          for d in definitions)]
+    # With --fast the instance procedures may be inlined into the main program.
     require(logs["mode"] == "fast" or not missing, f"test_vector does not define {missing}")
     require(not [name for name in definitions if "trait_witness" in name or
                  "trait_erasure" in name or "trait_lifecycle" in name],
@@ -433,9 +441,11 @@ def check_vector(logs):
         require(not objects.get(library), f"{library} must define no symbols, not "
                                           f"{objects.get(library)}")
     main_symbols = nm_procedure_definitions(logs["test_vector-symbols"])
-    for name in procedures:
-        require(logs["mode"] == "fast" or any(symbol.endswith(name) for symbol in main_symbols),
-                f"test_vector.o does not define {name}")
+    for qualified, method in procedures:
+        require(logs["mode"] == "fast" or any(
+                    symbol.startswith(f"__gi_{qualified[:-1]}") and symbol.endswith(f"__{method}")
+                    for symbol in main_symbols),
+                f"test_vector.o does not define {qualified}__{method}")
     return ("test_vector owns the instances " + ", ".join(VECTOR_INSTANCES) +
             ", their procedures and their conformances to iappendable, whose append "
             "mutates its receiver; vector_library holds the definition only; no unit "

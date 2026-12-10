@@ -51,6 +51,13 @@ class ASRToLLVMVisitor;
         if (!name.empty() && name[0] == '~') return name; // global sentinels for UPoly 
 
         if(ASR::is_a<ASR::Struct_t>(*sym) || ASR::is_a<ASR::Union_t>(*sym)){
+            if (ASR::is_a<ASR::Struct_t>(*sym)) {
+                auto *st = ASR::down_cast<ASR::Struct_t>(sym);
+                if (ASRUtils::generic_type_instance(*st) &&
+                        !ASRUtils::is_symbolic_generic_instance(*st)) {
+                    return ASRUtils::generic_instance_canonical_name(*st);
+                }
+            }
             ASR::Module_t* mod = ASRUtils::get_sym_module(sym);
             if(mod) {
                 name = ASRUtils::symbol_name(&mod->base) + 

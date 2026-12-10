@@ -13761,6 +13761,24 @@ public:
             current_arena_alloc_count = saved_arena_alloc_count;
             return;
         }
+        if (ASRUtils::generic_instance_of_procedure(x) != nullptr) {
+            uint64_t h = get_hash((ASR::asr_t*)&x);
+            auto it = llvm_symtab_fn.find(h);
+            if (it != llvm_symtab_fn.end() && !it->second->isDeclaration()) {
+                // Identical canonical generic instance procedure was already
+                // emitted in this LLVM module by another unit; reuse it.
+                if (compiler_options.emit_debug_info) debug_current_scope = debug_current_scope_copy;
+                dict_api_lp->set_is_dict_present(is_dict_present_copy_lp);
+                dict_api_sc->set_is_dict_present(is_dict_present_copy_sc);
+                set_api_lp->set_is_set_present(is_set_present_copy_lp);
+                set_api_sc->set_is_set_present(is_set_present_copy_sc);
+                current_scope = current_scope_copy;
+                current_arena_mark = saved_arena_mark;
+                arena_used_in_function = saved_arena_used;
+                current_arena_alloc_count = saved_arena_alloc_count;
+                return;
+            }
+        }
         declare_frame_slots(x);
         visit_procedures(x);
         generate_function(x);
@@ -13869,10 +13887,13 @@ public:
             llvm::FunctionType* function_type = llvm_utils->get_function_type(x, module.get());
             // Compute the mangled function name using centralized logic
             ASR::FunctionType_t *ftype = ASRUtils::get_FunctionType(x);
-            std::string fn_name = compute_llvm_function_name(
-                sym_name, ftype, compiler_options,
-                tu_symbol_prefix(x.m_symtab->parent, mangle_prefix, sym_name), procedure_host
-            );
+            ASR::Struct_t *gi_owner = ASRUtils::generic_instance_of_procedure(x);
+            std::string fn_name = gi_owner
+                ? ASRUtils::generic_instance_procedure_canonical_name(*gi_owner, x)
+                : compute_llvm_function_name(
+                    sym_name, ftype, compiler_options,
+                    tu_symbol_prefix(x.m_symtab->parent, mangle_prefix, sym_name), procedure_host
+                );
             if (llvm_symtab_fn_names.find(fn_name) == llvm_symtab_fn_names.end()) {
                 bool is_impl = ftype->m_deftype == ASR::deftypeType::Implementation;
                 bool existed = module->getFunction(fn_name) != nullptr;
@@ -13922,7 +13943,8 @@ public:
             // An interface to the procedure, such as the one an OpenMP
             // outlined procedure is passed through, may have declared it
             // first under the same name.
-            if (((is_translation_unit_private(x.m_symtab->parent, x.m_access)
+            if (!gi_owner
+                    && ((is_translation_unit_private(x.m_symtab->parent, x.m_access)
                             && (ftype->m_abi == ASR::abiType::Source
                                 || ftype->m_abi == ASR::abiType::BindC))
                         || (is_internal_procedure(x)
@@ -13941,7 +13963,7 @@ public:
             if (intent_out_reset_procedures.count(&x)) {
                 F->setLinkage(llvm::Function::InternalLinkage);
             }
-            if (compiler_options.po.fast && !compiler_options.interactive &&
+            if (!gi_owner && compiler_options.po.fast && !compiler_options.interactive &&
                     !prototype_only &&
                     ftype->m_exec_space == ASR::exec_spaceType::Host &&
                     x.m_gpu == nullptr &&
@@ -14675,7 +14697,8 @@ public:
         // modules, such as ieee_arithmetic, are loaded as ordinary modules
         // and keep the Source ABI, so the module is checked as well.
         if (ASRUtils::get_FunctionType(x)->m_abi == ASR::abiType::Intrinsic
-                || ASRUtils::is_intrinsic_symbol(&x.base)) {
+                || ASRUtils::is_intrinsic_symbol(&x.base)
+                || ASRUtils::generic_instance_of_procedure(x) != nullptr) {
             F->setLinkage(llvm::Function::WeakODRLinkage);
             if (odr_definitions_use_comdat) {
                 F->setComdat(module->getOrInsertComdat(F->getName()));
@@ -35686,6 +35709,14 @@ public:
                 llvm::GlobalValue::ExternalLinkage, nullptr, name);
         }
         if (define && !table->hasInitializer()) {
+            if (ASRUtils::is_generic_instance_trait_witness(x)
+                    || x.m_abi == ASR::abiType::Intrinsic
+                    || ASRUtils::is_intrinsic_symbol(&x.base)) {
+                table->setLinkage(llvm::GlobalValue::WeakODRLinkage);
+                if (odr_definitions_use_comdat) {
+                    table->setComdat(module->getOrInsertComdat(table->getName()));
+                }
+            }
             std::vector<llvm::Constant*> entries;
             entries.push_back(llvm::ConstantExpr::getBitCast(x.m_lifecycle.m_polymorphic
                 ? struct_api->get_dynamic_trait_lifecycle(module.get())
@@ -36979,6 +37010,14 @@ public:
                 llvm::GlobalValue::ExternalLinkage, nullptr, name);
         }
         if (define && !table->hasInitializer()) {
+            if (ASRUtils::is_generic_instance_trait_dictionary(x)
+                    || x.m_abi == ASR::abiType::Intrinsic
+                    || ASRUtils::is_intrinsic_symbol(&x.base)) {
+                table->setLinkage(llvm::GlobalValue::WeakODRLinkage);
+                if (odr_definitions_use_comdat) {
+                    table->setComdat(module->getOrInsertComdat(table->getName()));
+                }
+            }
             auto *implementation = ASR::down_cast<ASR::TraitImplementation_t>(
                 ASRUtils::symbol_get_past_external(x.m_implementation));
             ASR::ttype_t *concrete = implementation->m_implementing_type;

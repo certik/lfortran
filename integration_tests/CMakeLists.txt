@@ -6227,6 +6227,10 @@ RUN(NAME traits_class_char_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-pas
 RUN(NAME traits_containers_list_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
 RUN(NAME traits_containers_set_dict_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
 RUN(NAME traits_conditional_conformance_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
+RUN(NAME traits_c3_cross_unit_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
+RUN(NAME traits_c3_cross_unit_02 LABELS llvm llvm2 NO_STD_F23 ISOLATE_MODULES
+    EXTRA_ARGS --verify-all-passes
+    EXTRAFILES traits_c3_cross_unit_02_mod_a.f90 traits_c3_cross_unit_02_mod_b.f90)
 RUN(NAME template_instantiate_rename_03 LABELS llvm llvm_wasm llvm_wasm_emcc)
 RUN(NAME template_instantiate_rename_04 LABELS llvm llvm_wasm llvm_wasm_emcc EXTRAFILES template_instantiate_rename_04_mod.f90)
 RUN(NAME template_instantiate_rename_05 LABELS llvm llvm_wasm llvm_wasm_emcc EXTRAFILES template_instantiate_rename_05_mod.f90)

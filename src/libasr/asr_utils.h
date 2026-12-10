@@ -6487,6 +6487,21 @@ std::string generic_type_spelling(const ASR::Struct_t &x);
 // Whether `procedure` (or the method Template of its function) is one of the
 // procedure copies the instance `x` records.
 bool generic_instance_procedure(const ASR::GenericTypeInstance_t &x, ASR::symbol_t *procedure);
+// Canonical, unit-independent identity name of a concrete generic type
+// instance, determined by its definition, type arguments and selected
+// conformances.
+std::string generic_instance_canonical_name(const ASR::Struct_t &x);
+// The concrete generic type instance that owns `x` as one of its procedure
+// copies, or nullptr.
+ASR::Struct_t *generic_instance_of_procedure(const ASR::Function_t &x);
+// Canonical, unit-independent LLVM symbol name for a procedure copy `x` owned
+// by the concrete generic type instance `instance`.
+std::string generic_instance_procedure_canonical_name(
+    const ASR::Struct_t &instance, const ASR::Function_t &x);
+// Whether a TraitWitness or TraitDictionary belongs to a concrete generic type
+// instance (and therefore needs canonical naming and mergeable ODR linkage).
+bool is_generic_instance_trait_witness(const ASR::TraitWitness_t &x);
+bool is_generic_instance_trait_dictionary(const ASR::TraitDictionary_t &x);
 // The symbols of `scope` that make up its generic type instances: each
 // instance, its procedure copies, a generic procedure of only such copies
 // (the instance's initializers) and its conformances.

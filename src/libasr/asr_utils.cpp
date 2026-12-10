@@ -9393,6 +9393,44 @@ bool runtime_trait_method_supported(const ASR::Function_t &method)
 std::string nominal_symbol_name(const ASR::symbol_t *symbol)
 {
     symbol = symbol_get_past_external(const_cast<ASR::symbol_t*>(symbol));
+    if (symbol && ASR::is_a<ASR::Struct_t>(*symbol)) {
+        auto *st = ASR::down_cast<ASR::Struct_t>(symbol);
+        if (generic_type_instance(*st) && !is_symbolic_generic_instance(*st)) {
+            std::string canon = generic_instance_canonical_name(*st);
+            return std::to_string(canon.size()) + "_" + canon;
+        }
+    }
+    if (symbol && ASR::is_a<ASR::TraitWitness_t>(*symbol)) {
+        auto *witness = ASR::down_cast<ASR::TraitWitness_t>(symbol);
+        if (is_generic_instance_trait_witness(*witness)) {
+            auto *impl = ASR::down_cast<ASR::TraitImplementation_t>(
+                symbol_get_past_external(witness->m_implementation));
+            auto *st = ASR::down_cast<ASR::Struct_t>(
+                symbol_get_past_external(impl->m_type_declaration));
+            auto *contract = ASR::down_cast<ASR::TraitRuntimeContract_t>(
+                symbol_get_past_external(witness->m_contract));
+            std::string trait_name = type_argument_name(nullptr, contract->m_trait, true);
+            for (char &c : trait_name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            std::string canon = trait_name + ":" + generic_instance_canonical_name(*st) +
+                (witness->m_lifecycle.m_polymorphic ? ":poly" : "");
+            return std::to_string(canon.size()) + "_" + canon;
+        }
+    }
+    if (symbol && ASR::is_a<ASR::TraitDictionary_t>(*symbol)) {
+        auto *dict = ASR::down_cast<ASR::TraitDictionary_t>(symbol);
+        if (is_generic_instance_trait_dictionary(*dict)) {
+            auto *impl = ASR::down_cast<ASR::TraitImplementation_t>(
+                symbol_get_past_external(dict->m_implementation));
+            auto *st = ASR::down_cast<ASR::Struct_t>(
+                symbol_get_past_external(impl->m_type_declaration));
+            auto *contract = ASR::down_cast<ASR::TraitDictionaryContract_t>(
+                symbol_get_past_external(dict->m_contract));
+            std::string trait_name = type_argument_name(nullptr, contract->m_trait, true);
+            for (char &c : trait_name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            std::string canon = trait_name + ":" + generic_instance_canonical_name(*st);
+            return std::to_string(canon.size()) + "_" + canon;
+        }
+    }
     std::vector<std::string> components;
     while (symbol) {
         components.push_back(symbol_name(symbol));
@@ -11475,6 +11513,162 @@ bool generic_instance_procedure(const ASR::GenericTypeInstance_t &x, ASR::symbol
         if (copy == procedure || (generic && copy == generic)) return true;
     }
     return false;
+}
+
+static std::string canonical_lower_no_spaces(std::string s)
+{
+    std::string out;
+    out.reserve(s.size());
+    for (char c : s) {
+        if (c == ' ') continue;
+        out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    }
+    return out;
+}
+
+static std::string canonical_conformance_key(const ASR::TraitImplementation_t &impl)
+{
+    std::string trait_name = canonical_lower_no_spaces(
+        type_argument_name(nullptr, impl.m_trait, true));
+    ASR::symbol_t *decl = impl.m_type_declaration
+        ? symbol_get_past_external(impl.m_type_declaration) : nullptr;
+    if (decl && ASR::is_a<ASR::Struct_t>(*decl)) {
+        auto *st = ASR::down_cast<ASR::Struct_t>(decl);
+        if (generic_type_instance(*st) && !is_symbolic_generic_instance(*st)) {
+            return trait_name + "@" + generic_instance_canonical_name(*st);
+        }
+    }
+    ASR::Module_t *mod = get_sym_module0(const_cast<ASR::symbol_t*>(&impl.base));
+    if (mod && mod->m_intrinsic) {
+        size_t sep = trait_name.rfind("::");
+        std::string mod_prefix = (sep != std::string::npos)
+            ? trait_name.substr(0, sep) : std::string("__intrinsic");
+        return trait_name + "@" + mod_prefix + "::" + impl.m_name;
+    }
+    return trait_name + "@" + nominal_symbol_name(&impl.base);
+}
+
+std::string generic_instance_canonical_name(const ASR::Struct_t &x)
+{
+    auto *meta = generic_type_instance(x);
+    LCOMPILERS_ASSERT(meta != nullptr);
+    ASR::Struct_t *def = generic_instance_definition(*meta);
+    std::string name = canonical_lower_no_spaces(
+        type_argument_name(nullptr, &def->base, true)) + "{";
+    for (size_t i = 0; i < meta->n_arguments; i++) {
+        if (i > 0) name += ",";
+        const auto &arg = meta->m_arguments[i];
+        ASR::symbol_t *decl = arg.m_type_declaration
+            ? symbol_get_past_external(arg.m_type_declaration) : nullptr;
+        if (decl && ASR::is_a<ASR::Struct_t>(*decl)) {
+            auto *st = ASR::down_cast<ASR::Struct_t>(decl);
+            if (generic_type_instance(*st) && !is_symbolic_generic_instance(*st)) {
+                name += generic_instance_canonical_name(*st);
+            } else {
+                name += canonical_lower_no_spaces(type_argument_name(nullptr, decl, true));
+            }
+        } else if (decl) {
+            name += canonical_lower_no_spaces(type_argument_name(nullptr, decl, true));
+        } else if (arg.m_type && ASR::is_a<ASR::TraitDescriptorType_t>(*arg.m_type)) {
+            name += "~erased_trait";
+        } else if (arg.m_type && ASR::is_a<ASR::TraitObjectType_t>(*extract_type(arg.m_type))) {
+            name += "class(" + canonical_lower_no_spaces(
+                type_argument_name(arg.m_type, nullptr, true)) + ")";
+        } else {
+            name += canonical_lower_no_spaces(
+                type_argument_name(arg.m_type, nullptr, true));
+        }
+        if (arg.n_evidence > 0) {
+            name += "[";
+            for (size_t j = 0; j < arg.n_evidence; j++) {
+                if (j > 0) name += ";";
+                ASR::symbol_t *ev = symbol_get_past_external(arg.m_evidence[j]);
+                if (ev && ASR::is_a<ASR::TraitImplementation_t>(*ev)) {
+                    name += canonical_conformance_key(
+                        *ASR::down_cast<ASR::TraitImplementation_t>(ev));
+                } else if (ev) {
+                    name += nominal_symbol_name(ev);
+                }
+            }
+            name += "]";
+        }
+    }
+    name += "}";
+    return name;
+}
+
+ASR::Struct_t *generic_instance_of_procedure(const ASR::Function_t &x)
+{
+    SymbolTable *scope = x.m_symtab ? x.m_symtab->parent : nullptr;
+    if (!scope) return nullptr;
+    ASR::Template_t *method = trait_method_template(x);
+    if (method && method->m_symtab && method->m_symtab->parent) {
+        scope = method->m_symtab->parent;
+    }
+    if (!scope->asr_owner || !ASR::is_a<ASR::symbol_t>(*scope->asr_owner)) {
+        return nullptr;
+    }
+    ASR::symbol_t *owner = ASR::down_cast<ASR::symbol_t>(scope->asr_owner);
+    if (!ASR::is_a<ASR::Module_t>(*owner) && !ASR::is_a<ASR::Program_t>(*owner)) {
+        return nullptr;
+    }
+    for (const auto &entry : scope->get_scope()) {
+        if (!ASR::is_a<ASR::Struct_t>(*entry.second)) continue;
+        auto *st = ASR::down_cast<ASR::Struct_t>(entry.second);
+        auto *meta = generic_type_instance(*st);
+        if (!meta || is_symbolic_generic_instance(*st)) continue;
+        if (generic_instance_procedure(*meta, const_cast<ASR::symbol_t*>(&x.base))) {
+            return st;
+        }
+    }
+    return nullptr;
+}
+
+std::string generic_instance_procedure_canonical_name(
+    const ASR::Struct_t &instance, const ASR::Function_t &x)
+{
+    std::string prefix = std::string(instance.m_name) + "_";
+    std::string member_name;
+    if (ASR::Template_t *method = trait_method_template(x)) {
+        std::string mname = method->m_name;
+        if (mname.rfind(prefix, 0) == 0) {
+            mname = mname.substr(prefix.size());
+        }
+        member_name = mname + "__" + std::string(x.m_name);
+    } else {
+        std::string fname = x.m_name;
+        if (fname.rfind(prefix, 0) == 0) {
+            fname = fname.substr(prefix.size());
+        }
+        member_name = fname;
+    }
+    return "__gi_" + generic_instance_canonical_name(instance) + "__" + member_name;
+}
+
+bool is_generic_instance_trait_witness(const ASR::TraitWitness_t &x)
+{
+    ASR::symbol_t *impl_sym = x.m_implementation
+        ? symbol_get_past_external(x.m_implementation) : nullptr;
+    if (!impl_sym || !ASR::is_a<ASR::TraitImplementation_t>(*impl_sym)) return false;
+    auto *impl = ASR::down_cast<ASR::TraitImplementation_t>(impl_sym);
+    ASR::symbol_t *decl = impl->m_type_declaration
+        ? symbol_get_past_external(impl->m_type_declaration) : nullptr;
+    if (!decl || !ASR::is_a<ASR::Struct_t>(*decl)) return false;
+    auto *st = ASR::down_cast<ASR::Struct_t>(decl);
+    return generic_type_instance(*st) != nullptr && !is_symbolic_generic_instance(*st);
+}
+
+bool is_generic_instance_trait_dictionary(const ASR::TraitDictionary_t &x)
+{
+    ASR::symbol_t *impl_sym = x.m_implementation
+        ? symbol_get_past_external(x.m_implementation) : nullptr;
+    if (!impl_sym || !ASR::is_a<ASR::TraitImplementation_t>(*impl_sym)) return false;
+    auto *impl = ASR::down_cast<ASR::TraitImplementation_t>(impl_sym);
+    ASR::symbol_t *decl = impl->m_type_declaration
+        ? symbol_get_past_external(impl->m_type_declaration) : nullptr;
+    if (!decl || !ASR::is_a<ASR::Struct_t>(*decl)) return false;
+    auto *st = ASR::down_cast<ASR::Struct_t>(decl);
+    return generic_type_instance(*st) != nullptr && !is_symbolic_generic_instance(*st);
 }
 
 std::set<ASR::symbol_t*> generic_instance_entities(SymbolTable &scope)
