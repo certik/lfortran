@@ -23684,17 +23684,19 @@ public:
                 || !ASR::is_a<ASR::Struct_t>(*ASR::down_cast<ASR::symbol_t>(owner))) {
             return;
         }
-        // A specialization of a parameterized type has the accessibility of
-        // the type it is a specialization of.
+        // A specialization of a parameterized type or an instance of a generic
+        // type has the accessibility of the type it is an instance of (TD-37).
         ASR::Struct_t *type = ASRUtils::get_kind_template(
             ASR::down_cast<ASR::Struct_t>(ASR::down_cast<ASR::symbol_t>(owner)));
-        ASR::Module_t *mod = ASRUtils::get_sym_module0(&type->base);
+        ASR::GenericTypeInstance_t *instance = ASRUtils::generic_type_instance(*type);
+        ASR::Module_t *mod = ASRUtils::get_sym_module0(instance
+            ? &ASRUtils::generic_instance_definition(*instance)->base : &type->base);
         if (mod == nullptr || is_scope_in_module(current_scope, mod->m_name)) {
             return;
         }
         diag.add(Diagnostic("component '"
             + std::string(ASRUtils::symbol_name(c)) + "' of derived type '"
-            + std::string(type->m_name)
+            + ASRUtils::generic_type_spelling(*type)
             + "' is private and cannot be accessed outside module '"
             + std::string(mod->m_name) + "'",
             Level::Error, Stage::Semantic, {Label("", {loc})}));
@@ -29030,6 +29032,13 @@ public:
     // context: it must be definable. The target of a pointer is definable
     // even when the pointer is not.
     void check_definable_actual(ASR::expr_t *object) {
+        if (parenthesized_designators.count(object)) {
+            diag.add(diag::Diagnostic("Non-variable expression in variable definition "
+                "context (actual argument to INTENT = OUT/INOUT)",
+                diag::Level::Error, diag::Stage::Semantic,
+                {diag::Label("", {object->base.loc})}));
+            throw SemanticAbort();
+        }
         bool through_pointer = designator_traverses_pointer(object, true);
         ASR::symbol_t *base = extract_assignment_base_symbol(object);
         ASR::symbol_t *variable = base ? ASRUtils::symbol_get_past_external(base) : nullptr;
