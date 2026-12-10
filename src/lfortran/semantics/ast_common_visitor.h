@@ -21838,6 +21838,7 @@ public:
                 nullptr, passed_object, current_scope, current_function_dependencies,
                 compiler_options.implicit_argument_casting);
         } else {
+            final_sym = make_operator_proc_visible(final_sym, "generic", current_scope);
             if (ASRUtils::symbol_parent_symtab(final_sym)->get_counter() != current_scope->get_counter()) {
                 ADD_ASR_DEPENDENCIES(current_scope, final_sym, current_function_dependencies);
             }
