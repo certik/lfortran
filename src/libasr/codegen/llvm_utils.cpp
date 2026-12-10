@@ -11170,7 +11170,7 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
         llvm::Type* i8 = llvm::Type::getInt8Ty(context);
         llvm::Type* i64 = llvm::Type::getInt64Ty(context);
         llvm::StructType* view_type = llvm::cast<llvm::StructType>(
-            array_type->getStructElementType(9));
+            array_type->getStructElementType(10));
         uint64_t ptr_size_val = llvm::DataLayout(module->getDataLayout()).getPointerSize();
         llvm::Value* ptr_size = llvm::ConstantInt::get(i64, ptr_size_val);
 
@@ -11282,7 +11282,7 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
         llvm::Type* index_type = arr_api->get_index_type();
         llvm::Type* descriptor_type = array_type->getPointerTo();
         llvm::StructType* view_type = llvm::cast<llvm::StructType>(
-            array_type->getStructElementType(9));
+            array_type->getStructElementType(10));
         uint64_t ptr_size_val = llvm::DataLayout(module->getDataLayout()).getPointerSize();
         llvm::Value* ptr_size = llvm::ConstantInt::get(i64, ptr_size_val);
         auto release = [&]() {
@@ -11360,7 +11360,7 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
         llvm::Type* i64 = llvm::Type::getInt64Ty(context);
         llvm::Type* index_type = arr_api->get_index_type();
         llvm::StructType* view_type = llvm::cast<llvm::StructType>(
-            array_type->getStructElementType(9));
+            array_type->getStructElementType(10));
         uint64_t ptr_size_val = llvm::DataLayout(module->getDataLayout()).getPointerSize();
         llvm::Value* ptr_size = llvm::ConstantInt::get(i64, ptr_size_val);
 
