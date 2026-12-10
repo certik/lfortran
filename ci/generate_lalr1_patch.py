@@ -26,19 +26,22 @@ patch_path = 'ci/parser.yy.patch'
 with open(file_path, 'r') as f:
     lines = f.readlines()
 
-# Modify id section
-for j in range(len(lines) - 1):
-    if lines[j].strip() == 'id' and \
-       ': TK_NAME { $$ = SYMBOL($1, @$); }' in lines[j+1]:
+# Modify id and id_non_decl_kw sections
+j = 0
+while j < len(lines) - 1:
+    if (lines[j].strip() == 'id' and
+        ': id_non_decl_kw { $$ = $1; }' in lines[j+1]) or \
+       (lines[j].strip() == 'id_non_decl_kw' and
+        ': TK_NAME { $$ = SYMBOL($1, @$); }' in lines[j+1]):
         # Delete all subsequent | KW_* lines until ;
         k = j + 2
         while k < len(lines) and lines[k].strip() != ';':
             stripped_line = lines[k].strip()
             if not stripped_line.startswith('| KW'):
-                raise ValueError(f"Unexpected line in id section: {stripped_line}")
+                raise ValueError(f"Unexpected line in {lines[j].strip()} section: {stripped_line}")
             del lines[k]
             # No k += 1, as del shifts the list
-        break
+    j += 1
 
 # Write modified lines back to the file
 with open(file_path, 'w') as f:

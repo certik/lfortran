@@ -1,14 +1,14 @@
-syntax error: Token '::' is unexpected here
-  --> tests/errors/continue_compilation_3.f90:64:9
-   |
-64 |     rea :: test_real(12)
-   |         ^^ 
-
 syntax error: Token ')' is unexpected here
   --> tests/errors/continue_compilation_3.f90:65:21
    |
 65 |     real :: test_re()
    |                     ^ 
+
+syntax error: Newline is unexpected here
+  --> tests/errors/continue_compilation_3.f90:66:11
+   |
+66 |     int ::
+   |           ^ 
 
 syntax error: The LFortran pragma !LF$ must be followed by a space
    --> tests/errors/continue_compilation_3.f90:173:9
@@ -33,6 +33,12 @@ semantic error: Module 'continue_compilation_3_fake_module' modfile was not foun
    |
 55 |     use continue_compilation_3_fake_module
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
+
+semantic error: Derived type `rea` is not defined
+  --> tests/errors/continue_compilation_3.f90:64:5
+   |
+64 |     rea :: test_real(12)
+   |     ^^^ Type used here is not defined in any scope
 
 semantic error: the variable 'a' is local to this scoping unit, so it cannot appear in a specification expression
   --> tests/errors/continue_compilation_3.f90:76:34
