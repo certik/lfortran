@@ -198,7 +198,7 @@ class ASRToLLVMVisitor;
             const std::vector<llvm::Value*> &args)
     {
         llvm::Function *fn = LLVM::get_or_declare_function(
-            module, "print_stacktrace_addresses",
+            module, "_lfortran_print_stacktrace_addresses",
             llvm::Type::getVoidTy(context), {
                 llvm::Type::getInt8Ty(context)->getPointerTo(),
                 llvm::Type::getInt1Ty(context)
@@ -404,6 +404,12 @@ class ASRToLLVMVisitor;
             llvm::StructType *complex_type_4_ptr, *complex_type_8_ptr;
             llvm::PointerType *character_type;
             llvm::Type* string_descriptor; /* { i8* --DATA-- , i64 --LENGTH-- } */
+            // A rank-0 C descriptor (CFI_cdesc_t without dimensions):
+            // { i8* base_addr, i64 elem_len, i32 version, i8 rank, i8 type,
+            //   i8 attribute, i8 extra }, the fields
+            // SimpleCMODescriptor::CFI_FIELD_*. A C descriptor of rank n
+            // (SimpleCMODescriptor::get_cfi_type) appends its dimensions.
+            llvm::StructType* cfi_scalar_descriptor;
             llvm::Type* vptr_type;
             llvm::Type* dim_descr_type_; // dimension_descriptor type (used with descriptorArrays)
             llvm::FunctionType* struct_copy_functype;
@@ -523,6 +529,26 @@ class ASRToLLVMVisitor;
             llvm::Function* _Deallocate();
 
             void start_new_block(llvm::BasicBlock *bb);
+
+            /*
+             * Set while an ALLOCATE statement is lowered: the block that
+             * handles a failed allocation of the storage of one of its
+             * allocate-objects (it assigns STAT= or initiates error
+             * termination), and the variable that holds the requested
+             * number of bytes. `allocate_failure_bb` is nullptr elsewhere.
+             */
+            llvm::BasicBlock* allocate_failure_bb = nullptr;
+            llvm::Value* allocate_failure_size = nullptr;
+
+            /*
+             * Branches to `allocate_failure_bb` when `ptr`, the result of
+             * an allocation of `size` bytes, is null although `size` is not
+             * zero. Does nothing outside an ALLOCATE statement.
+             * `on_failure`, if given, is emitted on the failure path before
+             * that branch, to undo what was stored before the allocation.
+             */
+            void check_allocation(llvm::Value* ptr, llvm::Value* size,
+                const std::function<void()>& on_failure = nullptr);
 
             llvm::Value* lfortran_str_cmp(llvm::Value* left_arg, llvm::Value* right_arg,
                                           std::string runtime_func_name, llvm::Module& module);
@@ -757,7 +783,8 @@ class ASRToLLVMVisitor;
             llvm::Value* lfortran_str_copy(
                 llvm::Value* dest, llvm::Value *src,
                 ASR::String_t* dest_str_type, ASR::String_t* src_str_type,
-                bool is_dest_allocatable);
+                bool is_dest_allocatable,
+                bool dest_always_nonnull = false);
 
             /*
                 Copies every element of a fixed-size `PointerArray` array of
@@ -778,7 +805,12 @@ class ASRToLLVMVisitor;
                 llvm::Value* lhs_data, llvm::Value *lhs_len,
                 llvm::Value* rhs_data, llvm::Value *rhs_len,
                 bool is_dest_deferred, bool is_dest_allocatable,
-                llvm::Value* char_kind = nullptr);
+                llvm::Value* char_kind = nullptr,
+                bool dest_always_nonnull = false);
+
+            llvm::Value* lfortran_str_convert_kind(
+                llvm::Value* src_data, llvm::Value* src_len,
+                int32_t src_kind, int32_t dest_kind);
 
             // Handles string literals ==> e.g. `print *, "HelloWorld"`
             llvm::Value* declare_string_constant(const ASR::StringConstant_t* str_const, bool is_const = true);
@@ -790,7 +822,9 @@ class ASRToLLVMVisitor;
             */
             llvm::Value* declare_global_string(ASR::String_t* str, std::string initial_data, bool is_const, std::string name = "",
                 llvm::GlobalValue::LinkageTypes linkage = llvm::GlobalValue::PrivateLinkage,
-                std::string data_name = "");
+                std::string data_name = "",
+                bool is_allocatable_or_pointer = false,
+                bool is_external_data = false);
             
             /*
                 * Sets up the global array of strings that's not allocatable.
@@ -800,7 +834,8 @@ class ASRToLLVMVisitor;
             llvm::Value* handle_global_nonallocatable_stringArray(Allocator& al, ASR::Array_t* array_t,
                 ASR::ArrayConstant_t* arrayConst_t, std::string name,
                 std::string data_name="_data",
-                llvm::GlobalValue::LinkageTypes data_linkage=llvm::GlobalValue::PrivateLinkage);
+                llvm::GlobalValue::LinkageTypes data_linkage=llvm::GlobalValue::PrivateLinkage,
+                bool is_external_data = false);
 
             llvm::Value* is_equal_pointer_string(llvm::Value* left, llvm::Value* right);
 
@@ -866,7 +901,8 @@ class ASRToLLVMVisitor;
             void init_mold_upoly_array_data(
                 llvm::Value* wrapper, llvm::Value* mold_vptr_or_wrapper,
                 llvm::Type* class_type, llvm::Value* num_elements,
-                bool mold_is_static_vptr = false);
+                bool mold_is_static_vptr = false,
+                const std::function<void()>& on_allocation_failure = nullptr);
 
             // Initialize string descriptors in a pre-allocated data buffer.
             // Allocates contiguous char data (filled with spaces) and sets
@@ -981,7 +1017,7 @@ class ASRToLLVMVisitor;
                 }, [&]() {
                     llvm::Value* offset = builder->CreateMul(CreateLoad2(i64, index), size);
                     element(create_ptr_gep2(llvm::Type::getInt8Ty(context), data, offset),
-                        create_gep2(array_type, descriptor, 9));
+                        create_gep2(array_type, descriptor, 10));
                 });
             }
             void retain_trait_owner(llvm::Value* storage, llvm::Value* owner);
@@ -1026,8 +1062,8 @@ class ASRToLLVMVisitor;
             // parameters, returning the explicit result type or void. The
             // result is lowered as `get_function_type` lowers it, so that a
             // procedure declared with the opaque type has this type; a
-            // result returned through a pointer (complex(8) on Windows)
-            // becomes the only parameter.
+            // result returned through a pointer (complex(8) on Windows, a
+            // derived type) becomes the only parameter.
             llvm::PointerType* get_opaque_procedure_ptr_type(const ASR::FunctionType_t &x,
                 llvm::Module* module);
 
@@ -1297,6 +1333,62 @@ class ASRToLLVMVisitor;
             return false;
         }
 
+        static bool is_stack_allocated_fixed_string(const ASR::Variable_t* v) {
+            if (v->m_intent != ASR::intentType::Local ||
+                v->m_storage != ASR::storage_typeType::Default) {
+                return false;
+            }
+            if (!ASRUtils::is_string_only(v->m_type) ||
+                !ASRUtils::is_descriptorString(v->m_type) ||
+                ASRUtils::is_allocatable_or_pointer(v->m_type)) {
+                return false;
+            }
+            if (!v->m_parent_symtab || !v->m_parent_symtab->asr_owner ||
+                !ASR::is_a<ASR::symbol_t>(*v->m_parent_symtab->asr_owner) ||
+                !ASR::is_a<ASR::Function_t>(*ASR::down_cast<ASR::symbol_t>(v->m_parent_symtab->asr_owner))) {
+                return false;
+            }
+            ASR::String_t* st = ASRUtils::get_string_type(v->m_type);
+            if (st->m_len_kind != ASR::string_length_kindType::ExpressionLength ||
+                !st->m_len || !ASRUtils::is_value_constant(st->m_len)) {
+                return false;
+            }
+            int64_t len = 0;
+            if (!ASRUtils::extract_value(st->m_len, len) || len < 0 || st->m_kind <= 0) {
+                return false;
+            }
+            return len <= 4096 / st->m_kind;
+        }
+
+        static bool is_arena_allocated_variable(const ASR::Variable_t* v,
+                const CompilerOptions &co) {
+            if (co.po.stack_arrays || LLVM::use_memory_debug()) {
+                return false;
+            }
+            if (v->m_storage != ASR::storage_typeType::Default ||
+                v->m_intent != ASR::intentType::Local ||
+                !ASRUtils::has_own_storage(*v)) {
+                return false;
+            }
+            if (!v->m_parent_symtab || !v->m_parent_symtab->asr_owner) {
+                return false;
+            }
+            ASR::symbol_t *owner = ASR::down_cast<ASR::symbol_t>(
+                v->m_parent_symtab->asr_owner);
+            if (!ASR::is_a<ASR::Function_t>(*owner) &&
+                !ASR::is_a<ASR::Program_t>(*owner) &&
+                !ASR::is_a<ASR::Block_t>(*owner) &&
+                !ASR::is_a<ASR::AssociateBlock_t>(*owner)) {
+                return false;
+            }
+            if (!ASR::is_a<ASR::Array_t>(*v->m_type)) {
+                return false;
+            }
+            ASR::ttype_t* element = ASRUtils::extract_type(v->m_type);
+            return ASRUtils::is_integer(*element) || ASRUtils::is_real(*element) ||
+                   ASRUtils::is_complex(*element) || ASRUtils::is_logical(*element);
+        }
+
     private:
 
 
@@ -1322,6 +1414,8 @@ class ASRToLLVMVisitor;
 
         void finalize_variable(ASR::Variable_t* const v){
             if(not_finalizable_variable(v)) return;
+            if (is_stack_allocated_fixed_string(v)) return;
+            if (is_arena_allocated_variable(v, llvm_utils_->compiler_options)) return;
             if (llvm_utils_->compiler_options.po.stack_arrays &&
                     ASR::is_a<ASR::Array_t>(*v->m_type)) {
                 ASR::ttype_t* element = ASRUtils::extract_type(v->m_type);
@@ -1381,6 +1475,37 @@ class ASRToLLVMVisitor;
                     }
                 }
             }
+        }
+
+        /**
+         * An unsaved allocated allocatable local of a procedure or BLOCK
+         * construct is deallocated when the scope ends (F2018 9.7.3.2), and
+         * a deallocated entity is finalized (F2018 7.5.6.3), so call its
+         * FINAL procedures before the memory is freed. Main program
+         * variables are not finalized when execution terminates (7.5.6.4).
+         * Polymorphic variables are finalized through their vtable.
+         */
+        void call_final_of_allocatable_local(ASR::Variable_t* const v,
+                llvm::Value* const llvm_var, ASR::Struct_t* const struct_sym){
+            // `llvm_var` is the loaded pointer to the allocated struct.
+            // Allocatable arrays finalize each type level and its components
+            // in finalize_array().
+            if (!invoke_user_finalizers_ || struct_sym == nullptr || !chain_has_final_procedure(struct_sym)) { return; }
+            if (v->m_intent != ASR::Local || !ASRUtils::is_allocatable(v->m_type)) { return; }
+            ASR::ttype_t* const t_past = ASRUtils::type_get_past_allocatable(v->m_type);
+            if (!ASR::is_a<ASR::StructType_t>(*t_past)
+                    || ASRUtils::is_class_type(t_past)) { return; }
+            ASR::symbol_t* const owner = ASR::down_cast<ASR::symbol_t>(v->m_parent_symtab->asr_owner);
+            if (!ASR::is_a<ASR::Function_t>(*owner) && !ASR::is_a<ASR::Block_t>(*owner)) { return; }
+            check_if_allocated_then_finalize(llvm_var, v->m_type, struct_sym, [&]() {
+                // A scalar entity is finalized by the FINAL procedure with
+                // a scalar dummy argument, elemental or not (7.5.6.2).
+                ASR::Function_t* const final_fn = select_final_procedure(struct_sym, 0);
+                if (final_fn == nullptr) { return; }
+                uint64_t const fh = get_hash((ASR::asr_t*)final_fn);
+                LCOMPILERS_ASSERT(llvm_symtab_fn_.find(fh) != llvm_symtab_fn_.end());
+                builder_->CreateCall(llvm_symtab_fn_[fh], {llvm_var});
+            });
         }
 
         /**
@@ -1492,8 +1617,10 @@ class ASRToLLVMVisitor;
                         call_final_procedure(select_final_procedure(level, rank),
                             ptr, arr_type, struct_sym, level);
                     }
-                    free_array_structs(data, ASR::down_cast<ASR::StructType_t>(arr->m_type),
-                        struct_sym, size, level);
+                    if (has_finalizable_own_components(level)) {
+                        free_array_structs(data, ASR::down_cast<ASR::StructType_t>(arr->m_type),
+                            struct_sym, size, level);
+                    }
                 }
             }, [](){});
         }
@@ -2027,7 +2154,9 @@ class ASRToLLVMVisitor;
 
             finalize_struct_components(ptr, struct_sym);
 
-            // Finalize Parent (F2018 7.5.6.2 step 3).
+            // Finalize Parent (F2018 7.5.6.2 step 3): the parent component is
+            // finalized as an entity of the parent type, which starts with
+            // the final subroutine of the parent type.
             if(struct_sym->m_parent){
                 ASR::Struct_t* const parent_struct = get_parent_struct(struct_sym);
                 if(is_finalizable_type(parent_struct->m_struct_signature, parent_struct, false)) {
@@ -2039,8 +2168,26 @@ class ASRToLLVMVisitor;
                     }
                     finalize_struct(parent_ptr, parent_struct->m_struct_signature, parent_struct, array_element);
                 }
+                /// Parent is inlined -- Not allocated separately.
             }
             END_CACHE(checkPoint_BB);
+        }
+
+        bool has_finalizable_own_components(ASR::Struct_t* const struct_sym) {
+            bool is_bindc = (struct_sym->m_abi == ASR::abiType::BindC) || struct_sym->m_is_sequence;
+            for (int i = 0; i < (int)struct_sym->n_members; i++) {
+                auto const member_variable = ASR::down_cast<ASR::Variable_t>(
+                    struct_sym->m_symtab->get_symbol(struct_sym->m_members[i]));
+                if (is_bindc &&
+                    !ASR::is_a<ASR::Allocatable_t>(*member_variable->m_type) &&
+                    ASR::is_a<ASR::String_t>(*ASRUtils::type_get_past_array(member_variable->m_type))) {
+                    continue;
+                }
+                if (is_finalizable_type(member_variable->m_type, struct_sym, true)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         void finalize_struct_components(llvm::Value* const ptr, ASR::Struct_t* const struct_sym) {
@@ -2063,7 +2210,6 @@ class ASRToLLVMVisitor;
                 auto* member_struct_sym = get_struct_sym(member_variable);
                 check_userDefinedFinalizer_then_finalize(member_ptr, member_asr_type, member_struct_sym, true);
             }
-
         }
 
         void finalize_list(llvm::Value* const ptr, ASR::ttype_t* const t, ASR::Struct_t* const struct_sym){
@@ -2859,29 +3005,34 @@ class ASRToLLVMVisitor;
             }
             if (v->m_storage == ASR::Save) {
                 // Save variables in functions persist across calls and must not
-                // be finalized at function exit.  In the main Program, however,
-                // save struct variables have string members whose data is
-                // heap-allocated during struct initialization.  These must be
-                // finalized at program exit to avoid leaking that memory.
-                // (Plain save strings have static data and must NOT be freed.)
+                // be finalized at function exit.  In the main Program and in
+                // Modules, finalize_symtab only runs at program exit (and for
+                // Modules, only when --detect-leaks is enabled).
                 ASR::symbol_t* owner = ASR::down_cast<ASR::symbol_t>(
                     v->m_parent_symtab->asr_owner);
-                if (ASR::is_a<ASR::Program_t>(*owner)) {
+                if (ASR::is_a<ASR::Module_t>(*owner)) {
+                    // A module variable lives until the program ends whether or
+                    // not it has SAVE, so it is released at program exit like
+                    // the module's other variables, below, except the class
+                    // wrapper of a scalar class pointer with SAVE: that wrapper
+                    // is static storage (get_static_class_wrapper in
+                    // asr_to_llvm.cpp).
+                    bool static_class_wrapper = ASRUtils::is_pointer(v->m_type)
+                        && !ASRUtils::is_array(v->m_type)
+                        && ASRUtils::is_class_type(ASRUtils::extract_type(v->m_type));
+                    if (static_class_wrapper) {
+                        return true;
+                    }
+                } else if (ASR::is_a<ASR::Program_t>(*owner)) {
+                    if (ASRUtils::is_allocatable(v->m_type)) {
+                        return false;
+                    }
                     ASR::ttype_t* t = ASRUtils::type_get_past_array(v->m_type);
                     if (ASR::is_a<ASR::StructType_t>(*t)) {
                         return false;
                     }
-                }
-                // A module variable lives until the program ends whether or
-                // not it has SAVE, so it is released at program exit like
-                // the module's other variables, below, except the class
-                // wrapper of a scalar class pointer with SAVE: that wrapper
-                // is static storage (get_static_class_wrapper in
-                // asr_to_llvm.cpp).
-                bool static_class_wrapper = ASRUtils::is_pointer(v->m_type)
-                    && !ASRUtils::is_array(v->m_type)
-                    && ASRUtils::is_class_type(ASRUtils::extract_type(v->m_type));
-                if (!ASR::is_a<ASR::Module_t>(*owner) || static_class_wrapper) {
+                    return true;
+                } else {
                     return true;
                 }
             }
@@ -3230,6 +3381,16 @@ class ASRToLLVMVisitor;
         }
 
         /**
+         * F2018 7.5.6.2 steps 1-3 for a nonpolymorphic derived-type array
+         * `ptr` being explicitly deallocated: see finalize_array_entity().
+         */
+        void finalize_array_before_deallocate(llvm::Value* const ptr,
+                ASR::ttype_t* const arr_type, ASR::Struct_t* const struct_sym) {
+            finalize_array_entity(ptr, arr_type, struct_sym,
+                ASRUtils::extract_n_dims_from_ttype(arr_type));
+        }
+
+        /**
          * F2018 7.5.6.3 p7: a nonpointer, nonallocatable INTENT(OUT) array
          * dummy argument `ptr` is finalized when the procedure is invoked.
          * The intent_out_deallocate pass handles component cleanup.
@@ -3316,6 +3477,33 @@ class ASRToLLVMVisitor;
             (void)in_struct;  // May be used in future for dimension descriptor handling
         }
 
+        /**
+         * Finalize (when `call_final_subroutines` is true) and free an
+         * allocatable derived-type or polymorphic component `ptr` (already
+         * loaded from its enclosing struct). Does nothing if `ptr` is null.
+         */
+        void finalize_allocatable_component(llvm::Value* const ptr,
+                ASR::ttype_t* const t, ASR::Struct_t* const struct_sym,
+                llvm::Value* const call_final_subroutines) {
+            LCOMPILERS_ASSERT(ASRUtils::is_allocatable(t))
+            if (!is_finalizable_type(t, struct_sym, true)) { return; }
+            if (llvm::ConstantInt* c = llvm::dyn_cast<llvm::ConstantInt>(call_final_subroutines)) {
+                with_final_subroutines(c->isOne(), [&]() {
+                    check_userDefinedFinalizer_then_finalize(ptr, t, struct_sym, true);
+                });
+                return;
+            }
+            llvm_utils_->create_if_else(call_final_subroutines, [&]() {
+                with_final_subroutines(true, [&]() {
+                    check_userDefinedFinalizer_then_finalize(ptr, t, struct_sym, true);
+                });
+            }, [&]() {
+                with_final_subroutines(false, [&]() {
+                    check_userDefinedFinalizer_then_finalize(ptr, t, struct_sym, true);
+                });
+            });
+        }
+
 
         /**
          * @param call_final_subroutines False when the program terminates:
@@ -3385,6 +3573,35 @@ class ASRToLLVMVisitor;
             // (F2018 7.5.6.4): only its memory is freed.
             with_final_subroutines(false, [&]() {
                 check_userDefinedFinalizer_then_finalize(array_desc, v->m_type, struct_sym, false);
+            });
+        }
+
+        /**
+         * Free a SAVE allocatable scalar of a procedure or block at program exit.
+         *
+         * Like `finalize_saved_struct_variable` and
+         * `finalize_saved_allocatable_array`: the variable outlives every call
+         * to its procedure, so only the program can free what it holds. Its
+         * global is zero-initialized (null pointer or null string descriptor),
+         * so finalizing it when the procedure was never called is a safe no-op.
+         *
+         * @param v the save variable
+         * @param ptr llvm global holding the variable (or pointer to it)
+         */
+        void finalize_saved_allocatable_scalar(ASR::Variable_t* const v, llvm::Value* const ptr){
+            LCOMPILERS_ASSERT(ASRUtils::is_allocatable(v->m_type) && !ASRUtils::is_array(v->m_type))
+            ASR::Struct_t* const struct_sym = get_struct_sym(v);
+            if(!is_finalizable_type(v->m_type, struct_sym, false)) { return; }
+            insert_BB_for_readability((std::string("Finalize_Saved_Variable_") + v->m_name).c_str());
+            llvm::Value* llvm_var = ptr;
+            if (LLVM::is_llvm_pointer(*v->m_type)) {
+                llvm_var = llvm_utils_->CreateLoad2(
+                    get_llvm_type(v->m_type, struct_sym), ptr);
+            }
+            // The program is terminating, so the variable is not finalized
+            // (F2018 7.5.6.4): only its memory is freed.
+            with_final_subroutines(false, [&]() {
+                check_userDefinedFinalizer_then_finalize(llvm_var, v->m_type, struct_sym, false);
             });
         }
 
@@ -3739,6 +3956,13 @@ class ASRToLLVMVisitor;
             // call_struct_finalize_fn if the i1 `cond` is true.
             void call_struct_finalize_fn_if(llvm::Value* cond, llvm::Value* ptr,
                 ASR::ttype_t* ty, ASR::Struct_t* struct_sym);
+
+            // Finalize an allocated derived-type array descriptor's elements
+            // (calling FINAL procedures when `finalize_dest` is true), free
+            // nested allocatable members, and free `data`.
+            void destroy_allocated_struct_array_data(llvm::Value* desc,
+                llvm::Value* data, ASR::ttype_t* arr_ty,
+                ASR::Struct_t* struct_sym, llvm::Value* finalize_dest);
     };
 
     class LLVMTuple {

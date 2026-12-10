@@ -1,73 +1,88 @@
-! Inlined explicit-shape dummies retain their bounds over an element sequence.
-module legacy_array_sections_37_m
+module legacy_array_sections_37_mod
     implicit none
-    integer :: calls = 0
+    integer, parameter :: dp = kind(1.0d0)
+    type :: rism_type
+        integer :: nr, nsite
+        real(dp), pointer :: hr(:,:) => null()
+        real(dp), pointer :: gr(:,:) => null()
+    end type rism_type
 contains
-    integer function counted(n)
-        integer, intent(in) :: n
-        calls = calls + 1
-        counted = n
-    end function counted
-end module legacy_array_sections_37_m
+    subroutine from_assumed_shape(nr, a, out_sum)
+        integer, intent(in) :: nr
+        real(dp), intent(in) :: a(:,:)
+        real(dp), intent(out) :: out_sum
+        call las37_site_sum(nr, a(1, 2), out_sum)
+    end subroutine from_assumed_shape
+end module legacy_array_sections_37_mod
+
+subroutine las37_run_rism(rismt)
+    use legacy_array_sections_37_mod, only: rism_type, dp
+    implicit none
+    type(rism_type), intent(inout) :: rismt
+    integer :: isite, mr
+    real(dp) :: res(2)
+
+    do isite = 1, rismt%nsite
+        call las37_site_sum(rismt%nr, rismt%hr(1, isite), res(isite))
+    end do
+    if (abs(res(1) - 6.0_dp) > 1.0e-12_dp) error stop 1
+    if (abs(res(2) - 15.0_dp) > 1.0e-12_dp) error stop 2
+
+    mr = rismt%nr * rismt%nsite
+    call las37_copy_all(mr, rismt%hr(1, 1), rismt%gr(1, 1))
+end subroutine las37_run_rism
+
+subroutine las37_site_sum(nr, hr, s)
+    use legacy_array_sections_37_mod, only: dp
+    implicit none
+    integer, intent(in) :: nr
+    real(dp), intent(in) :: hr(1:*)
+    real(dp), intent(out) :: s
+    integer :: ir
+    s = 0.0_dp
+    do ir = 1, nr
+        s = s + hr(ir)
+    end do
+end subroutine las37_site_sum
+
+subroutine las37_copy_all(nr, hr, gr)
+    use legacy_array_sections_37_mod, only: dp
+    implicit none
+    integer, intent(in) :: nr
+    real(dp), intent(in) :: hr(nr)
+    real(dp), intent(out) :: gr(nr)
+    integer :: ir
+    do ir = 1, nr
+        gr(ir) = 2.0_dp * hr(ir)
+    end do
+end subroutine las37_copy_all
 
 program legacy_array_sections_37
-    use legacy_array_sections_37_m
+    use legacy_array_sections_37_mod, only: rism_type, dp, from_assumed_shape
     implicit none
-    real :: a(4, 3), total
-    integer :: i, j
+    type(rism_type) :: rismt
+    real(dp), pointer :: p(:,:)
+    real(dp) :: arr(3, 2), s
+    integer :: i
 
-    a = reshape([(real(i), i = 1, 12)], [4, 3])
-    if (sum3(a(2, 1)) /= 9) error stop 1
-    if (sumn(5, a(3, 2)) /= 45) error stop 2
-    i = 2
-    if (sumn(i + 1, a(1, 3)) /= 30) error stop 3
-    if (tail(a(2, 2), 4) /= 24) error stop 4
-    total = 0
-    do j = 1, 3
-        total = total + sumn(4, a(1, j))
-    end do
-    if (total /= 78) error stop 5
-    calls = 0
-    if (sumn(counted(2), a(2, 2)) /= 13) error stop 6
-    if (calls /= 1) error stop 7
-    if (shifted(a(3, 1)) /= 25) error stop 8
-    print '(a)', 'legacy_array_sections_37 ok'
-contains
-    pure real function sum3(x)
-        real, intent(in) :: x(3)
-        integer :: k
-        sum3 = 0
-        do k = 1, 3
-            sum3 = sum3 + x(k)
-        end do
-    end function sum3
+    rismt%nr = 3
+    rismt%nsite = 2
+    allocate(rismt%hr(3, 2), rismt%gr(3, 2))
+    rismt%hr = reshape([(real(i, dp), i = 1, 6)], [3, 2])
+    rismt%gr = 0.0_dp
+    call las37_run_rism(rismt)
+    if (any(abs(rismt%gr - 2.0_dp * rismt%hr) > 1.0e-12_dp)) error stop 3
+    deallocate(rismt%hr, rismt%gr)
 
-    pure real function sumn(n, x)
-        integer, intent(in) :: n
-        real, intent(in) :: x(n)
-        integer :: k
-        sumn = 0
-        do k = 1, n
-            sumn = sumn + x(k)
-        end do
-    end function sumn
+    allocate(p(3, 2))
+    p = reshape([(real(i * 10, dp), i = 1, 6)], [3, 2])
+    call las37_site_sum(3, p(1, 2), s)
+    if (abs(s - 150.0_dp) > 1.0e-12_dp) error stop 4
+    deallocate(p)
 
-    pure real function tail(x, n)
-        integer, intent(in) :: n
-        real, intent(in) :: x(n)
-        integer :: k
-        tail = 0
-        do k = 2, size(x)
-            tail = tail + x(k)
-        end do
-    end function tail
+    arr = reshape([(real(i * 100, dp), i = 1, 6)], [3, 2])
+    call from_assumed_shape(3, arr, s)
+    if (abs(s - 1500.0_dp) > 1.0e-12_dp) error stop 5
 
-    pure real function shifted(x)
-        real, intent(in) :: x(-2:2)
-        integer :: k
-        shifted = 0
-        do k = lbound(x, 1), ubound(x, 1)
-            shifted = shifted + x(k)
-        end do
-    end function shifted
+    print *, "ok"
 end program legacy_array_sections_37

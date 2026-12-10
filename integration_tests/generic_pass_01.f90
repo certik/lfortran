@@ -18,10 +18,13 @@ module generic_pass_01_m
         procedure :: visit_cell
         procedure, nopass :: note_value
         procedure, pass(self) :: repeat_after
+        procedure :: touch_self
+        procedure, nopass :: touch_other
         generic :: after => after_cell, after_scaled
         generic :: count => count_after, count_fixed
         generic :: mixed => visit_cell, note_value
         generic :: repeat => repeat_after
+        generic :: touch => touch_self, touch_other
     end type Visitor
 contains
     subroutine after_cell(item, self)
@@ -67,12 +70,34 @@ contains
         integer :: r(item%n)
         r = self%seen
     end function repeat_after
+
+    subroutine touch_self(self)
+        class(Visitor), intent(inout) :: self
+        self%seen = self%seen + 1
+    end subroutine touch_self
+
+    subroutine touch_other(other)
+        type(Visitor), intent(inout) :: other
+        other%seen = other%seen + 50
+    end subroutine touch_other
+
+    subroutine exercise_poly(v, c)
+        class(Visitor), intent(inout) :: v
+        type(Cell), intent(in) :: c
+        call v%after(c)
+        if (v%seen /= 216) error stop 17
+        call v%after(item=c)
+        if (v%seen /= 219) error stop 18
+        if (v%count(c) /= 249) error stop 19
+        if (v%count(item=c) /= 249) error stop 20
+        if (v%count(k=6) /= 1006) error stop 21
+    end subroutine exercise_poly
 end module generic_pass_01_m
 
 program generic_pass_01
     use generic_pass_01_m
     implicit none
-    type(Visitor) :: v
+    type(Visitor) :: v, w
     type(Cell) :: c
     integer :: n
 
@@ -101,5 +126,10 @@ program generic_pass_01
     c%n = 3
     if (size(v%repeat(c)) /= 3) error stop 13
     if (any(v%repeat(item=c) /= 212)) error stop 14
+    call v%touch()
+    if (v%seen /= 213) error stop 15
+    call v%touch(other=w)
+    if (w%seen /= 50 .or. v%seen /= 213) error stop 16
+    call exercise_poly(v, c)
     print '(a)', 'generic_pass_01: passed objects placed'
 end program generic_pass_01

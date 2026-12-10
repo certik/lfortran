@@ -5,10 +5,10 @@
 #include <set>
 #include <tuple>
 
-#include <libasr/config.h>
 #include <libasr/bwriter.h>
 #include <libasr/serialization.h>
 #include <lfortran/ast_serialization.h>
+#include <lfortran/ast_to_src.h>
 #include <libasr/modfile.h>
 #include <lfortran/pickle.h>
 #include <libasr/pickle.h>
@@ -241,6 +241,19 @@ end program
     REQUIRE(reparsed.ok);
     CHECK(LCompilers::LFortran::pickle(*parsed.result) ==
         LCompilers::LFortran::pickle(*reparsed.result));
+    LCompilers::diag::Diagnostics asr_diag;
+    LCompilers::LocationManager lm;
+    LCompilers::SymbolTable::reset_global_counter();
+    auto asr_res = LCompilers::LFortran::ast_to_asr(
+        al, *parsed.result, asr_diag, nullptr, false, options, lm);
+    REQUIRE(asr_res.ok);
+    // 4 `:=` constructs: `do i :=`, `tmp :=`, `b :=`, and `j :=`.
+    CHECK(asr_diag.diagnostics.size() == 4);
+    auto *prog = LCompilers::ASR::down_cast<LCompilers::ASR::Program_t>(
+        asr_res.result->m_symtab->get_symbol("inferred_loops"));
+    REQUIRE(prog != nullptr);
+    CHECK(prog->m_symtab->get_symbol("lfortran_inferred_idl_j") != nullptr);
+    CHECK(prog->m_symtab->get_symbol("lfortran_inferred_idl_j1") == nullptr);
 }
 
 TEST_CASE("Generic procedure values preserve syntax and serialize references") {

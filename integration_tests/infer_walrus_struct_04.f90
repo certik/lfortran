@@ -1,6 +1,6 @@
-! `:=` declares arrays of derived types from array constructors, also with
-! inferred implied-DO indices and a constructor that is a generic interface
-! of a type whose components are private.
+! `:=` declares arrays of derived types from array constructors, including
+! implied-DO constructors and a constructor that is a generic interface of a
+! type whose components are private.
 module infer_walrus_struct_04_m
     implicit none
     private
@@ -36,9 +36,10 @@ end module infer_walrus_struct_04_m
 program infer_walrus_struct_04
     use infer_walrus_struct_04_m, only: point, tagged, tag_of
     implicit none
+    integer :: i
     a := [point(1), point(2), point(3)]
-    b := [(point(i), i := 1, 4)]
-    c := [(tagged(i), i := 1, 3)]
+    b := [(point(i), i = 1, 4)]
+    c := [(tagged(i), i = 1, 3)]
     if (size(a) /= 3 .or. a(3)%x /= 3) error stop 1
     if (size(b) /= 4 .or. b(4)%x /= 4 .or. sum(b%x) /= 10) error stop 2
     if (size(c) /= 3 .or. tag_of(c(2)) /= 20 .or. tag_of(c(3)) /= 30) error stop 3
@@ -47,7 +48,8 @@ program infer_walrus_struct_04
 contains
     subroutine check(points)
         type(point), intent(in) :: points(:)
-        d := [(point(2 * j), j := 1, 4)]
+        integer :: j
+        d := [(point(2 * j), j = 1, 4)]
         if (any(d%x /= 2 * points%x)) error stop 4
     end subroutine check
 end program infer_walrus_struct_04

@@ -307,7 +307,7 @@
                                     []
                                     (Var 5 character_string)
                                     Public
-                                    .true.
+                                    .false.
                                     .true.
                                     ()
                                 ),
@@ -411,7 +411,7 @@
                                     []
                                     (Var 4 length)
                                     Public
-                                    .true.
+                                    .false.
                                     .true.
                                     ()
                                 ),
@@ -621,7 +621,7 @@
                                     []
                                     (Var 7 lps_array)
                                     Public
-                                    .true.
+                                    .false.
                                     .true.
                                     ()
                                 ),
@@ -1045,7 +1045,7 @@
                                     )]
                                     (Var 12 res)
                                     Public
-                                    .true.
+                                    .false.
                                     .true.
                                     ()
                                 ),
@@ -1241,7 +1241,7 @@
                                     []
                                     (Var 13 res)
                                     Public
-                                    .true.
+                                    .false.
                                     .true.
                                     ()
                                 ),
@@ -1461,7 +1461,7 @@
                                     )]
                                     (Var 10 res)
                                     Public
-                                    .true.
+                                    .false.
                                     .true.
                                     ()
                                 ),
@@ -1706,7 +1706,7 @@
                                     )]
                                     (Var 11 res)
                                     Public
-                                    .true.
+                                    .false.
                                     .true.
                                     ()
                                 ),

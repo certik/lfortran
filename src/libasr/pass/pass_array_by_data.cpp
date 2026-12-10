@@ -75,6 +75,28 @@ public:
             }
         }
     }
+
+    void visit_FileRead(const ASR::FileRead_t& x) {
+        ASR::FileRead_t& xx = const_cast<ASR::FileRead_t&>(x);
+        if (xx.m_nml && ASR::is_a<ASR::Namelist_t>(*xx.m_nml)) {
+            std::string nml_name = ASR::down_cast<ASR::Namelist_t>(xx.m_nml)->m_group_name;
+            ASR::symbol_t* new_nml = new_symtab->get_symbol(nml_name);
+            if (new_nml) {
+                xx.m_nml = new_nml;
+            }
+        }
+    }
+
+    void visit_FileWrite(const ASR::FileWrite_t& x) {
+        ASR::FileWrite_t& xx = const_cast<ASR::FileWrite_t&>(x);
+        if (xx.m_nml && ASR::is_a<ASR::Namelist_t>(*xx.m_nml)) {
+            std::string nml_name = ASR::down_cast<ASR::Namelist_t>(xx.m_nml)->m_group_name;
+            ASR::symbol_t* new_nml = new_symtab->get_symbol(nml_name);
+            if (new_nml) {
+                xx.m_nml = new_nml;
+            }
+        }
+    }
 };
 
 static void remap_block_calls(Vec<ASR::stmt_t*>& body,
@@ -1244,7 +1266,14 @@ class EditProcedureCallsVisitor : public ASR::ASRPassBaseWalkVisitor<EditProcedu
                         Vec<ASR::dimension_t> cast_dims;
                         ASR::ttype_t* cast_type = nullptr;
                         if ((size_t) n_formal_dims == array_t->n_dims) {
-                            cast_dims.from_pointer_n_copy(al, formal_dims, n_formal_dims);
+                            cast_dims.reserve(al, n_formal_dims);
+                            for (int di = 0; di < n_formal_dims; di++) {
+                                ASR::dimension_t dim;
+                                dim.loc = formal_dims[di].loc;
+                                dim.m_start = nullptr;
+                                dim.m_length = nullptr;
+                                cast_dims.push_back(al, dim);
+                            }
                             cast_type = ASRUtils::duplicate_type(al, orig_arg_type,
                                 &cast_dims, ASR::array_physical_typeType::PointerArray, true);
                         } else {
@@ -1352,7 +1381,12 @@ class EditProcedureCallsVisitor : public ASR::ASRPassBaseWalkVisitor<EditProcedu
                     size_t rank = ASRUtils::extract_dimensions_from_ttype(arg->m_type, dims);
                     bool assumed_shape = true;
                     for (size_t j = 0; j < rank; j++) assumed_shape &= !dims[j].m_length;
-                    if (arg->m_intent != ASRUtils::intent_in || !assumed_shape ||
+                    bool supported_intent =
+                        arg->m_intent == ASRUtils::intent_in ||
+                        arg->m_intent == ASRUtils::intent_out ||
+                        arg->m_intent == ASRUtils::intent_inout ||
+                        arg->m_intent == ASRUtils::intent_unspecified;
+                    if (!supported_intent || !assumed_shape ||
                             !(ASRUtils::is_integer(*element) || ASRUtils::is_real(*element) ||
                               ASRUtils::is_complex(*element)) ||
                             std::find(entry.second.second.begin(), entry.second.second.end(), i)

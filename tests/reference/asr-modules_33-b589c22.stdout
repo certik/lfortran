@@ -241,8 +241,8 @@
                                     []
                                     ()
                                     Public
-                                    .true.
-                                    .true.
+                                    .false.
+                                    .false.
                                     ()
                                 ),
                             add_project_dependencies:
@@ -468,8 +468,8 @@
                                     []
                                     ()
                                     Public
-                                    .true.
-                                    .true.
+                                    .false.
+                                    .false.
                                     ()
                                 ),
                             dependency_config_t:
@@ -1342,8 +1342,8 @@
                                     []
                                     ()
                                     Public
-                                    .true.
-                                    .true.
+                                    .false.
+                                    .false.
                                     ()
                                 )
                         })
@@ -1757,8 +1757,8 @@
                                                     5
                                                     1_add
                                                     10 add
-                                                    1_dependency_tree_t
-                                                    []
+                                                    fpm_dependency_modules_33
+                                                    [dependency_tree_t]
                                                     add
                                                     Private
                                                 ),
@@ -2120,8 +2120,8 @@
                                     )]
                                     ()
                                     Public
-                                    .true.
-                                    .true.
+                                    .false.
+                                    .false.
                                     ()
                                 ),
                             error_t:

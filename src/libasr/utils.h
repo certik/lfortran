@@ -29,6 +29,18 @@ int get_c_pointer_kind(const std::string &target_triple);
 void set_active_c_long_double_kind(int kind);
 int get_active_c_long_double_kind();
 
+// A real kind with its decimal precision and decimal exponent range
+struct RealKindSpec {
+    int kind;
+    int64_t precision;
+    int64_t range;
+};
+// The real kinds of a target whose C long double has the given kind, in the
+// order selected_real_kind searches them: increasing precision, then range,
+// then kind. Kind 10 (x87 extended precision) is present only when the
+// C long double is that type.
+std::vector<RealKindSpec> get_supported_real_kinds(int c_long_double_kind);
+
 std::string get_unique_ID();
 int visualize_json(std::string &astr_data_json, LCompilers::Platform os);
 std::string generate_visualize_html(std::string &astr_data_json);
@@ -176,6 +188,13 @@ struct PassOptions {
     }
 };
 
+// A `-D` or `-U` command line option of the C preprocessor
+struct CPreprocessorMacroOption {
+    // `-U text` if true, `-D text` otherwise
+    bool undefine = false;
+    std::string text;
+};
+
 struct CompilerOptions {
     std::vector<std::string> runtime_linker_paths;
 
@@ -189,7 +208,9 @@ struct CompilerOptions {
     // doc/src/interactive_evaluation.md).
     bool cell_interrupts = false;
     bool c_preprocessor = false;
-    std::vector<std::string> c_preprocessor_defines;
+    // The -D and -U options, applied in command line order: `-DX -UX`
+    // leaves X undefined and `-UX -DX` defines it
+    std::vector<CPreprocessorMacroOption> c_preprocessor_macro_options;
     bool prescan = true;
     bool disable_main = false;
     bool symtab_only = false;

@@ -1,5 +1,7 @@
 # Possible tests:
 # tokens ... run the Lexer and output tokens, compare against reference version
+# prescan ... run the C preprocessor (with --cpp) and the prescanner, output the
+#             resulting source, compare against reference version
 # ast ... run the Parser and output AST, compare against reference version
 # asr ... run the Semantics and output ASR, compare against reference version
 # bin ... run the CodeGen and output bin, compare against reference bin
@@ -540,6 +542,11 @@ filename = "errors/cpp8.f90"
 asr_preprocess = true
 
 [[test]]
+filename = "errors/cpp9.f90"
+options = "--cpp"
+continue_compilation = true
+
+[[test]]
 filename = "errors/cpp_err1.f90"
 asr_preprocess = true
 
@@ -596,7 +603,244 @@ filename = "errors/cpp_err14.f90"
 asr_preprocess = true
 
 [[test]]
+filename = "errors/cpp_err15.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err16.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err17.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err18.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err19.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err20.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err21.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err22.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err23.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err24.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err25.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err26.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err27.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err28.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err29.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err30.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err31.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err32.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err33.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err34.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err35.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err36.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err55.f90"
+options = "--cpp"
+continue_compilation = true
+
+[[test]]
+filename = "errors/cpp_err56.f90"
+run = true
+options = "--cpp"
+
+[[test]]
+filename = "errors/cpp_err70.f90"
+asr_preprocess = true
+options = "-D'F(1)=x' -D'G(a,a)=a' -D'H(a=1' -D'K(a,)=a' -D'1X'"
+
+[[test]]
+filename = "errors/cpp_err75.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err76.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err77.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err78.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err79.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err80.f90"
+asr_preprocess = true
+options = "-U1X -U '' -U'/* c */' -U'(X)'"
+
+[[test]]
+filename = "errors/cpp_err105.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err106.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err50.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err45.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err40.f90"
+asr_preprocess = true
+
+# A directive line produced by macro expansion is ignored by the tokenizer
+# without suggesting --cpp, which is already on.
+[[test]]
+filename = "errors/cpp_err110.F90"
+asr = true
+tokens = true
+options = "--cpp"
+
+# Without --cpp an ignored directive line suggests --cpp.
+[[test]]
+filename = "errors/cpp_err111.f90"
+asr = true
+
+# A directive line produced by macro expansion between continuation lines is
+# skipped by the prescanner without suggesting --cpp.
+[[test]]
+filename = "errors/cpp_err112.F90"
+asr = true
+options = "--cpp"
+
+# Without --cpp a directive line skipped by the prescanner suggests --cpp.
+[[test]]
+filename = "errors/cpp_err113.f90"
+asr = true
+
+# With --cpp, directive lines in a file read by Fortran INCLUDE, also between
+# continuation lines, are ignored without suggesting --cpp.
+[[test]]
+filename = "errors/cpp_err114.F90"
+asr = true
+options = "--cpp"
+
+# The same in fixed form, for a directive line produced by macro expansion
+# between continuation lines and for directive lines in an INCLUDE file.
+[[test]]
+filename = "errors/cpp_err115.F"
+asr = true
+options = "--cpp --fixed-form"
+
+[[test]]
+filename = "errors/line_directive_01.f90"
+asr = true
+asr_preprocess = true
+
+[[test]]
+filename = "errors/line_directive_02.f90"
+options = "--continue-compilation"
+asr = true
+asr_preprocess = true
+
+[[test]]
+filename = "errors/line_directive_03.f90"
+run = true
+
+[[test]]
+filename = "errors/line_directive_04.f90"
+run = true
+
+[[test]]
+filename = "errors/line_directive_05.f90"
+run_with_dbg = true
+
+[[test]]
+filename = "errors/line_directive_06.f90"
+asr = true
+asr_preprocess = true
+
+[[test]]
+filename = "errors/line_directive_07.f90"
+asr = true
+asr_preprocess = true
+
+[[test]]
 filename = "warnings/cpp_warn1.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "warnings/cpp_warn2.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "warnings/cpp_warn3.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "warnings/cpp_warn4.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "../integration_tests/cpp_pre_100.f90"
+ast = true
 asr_preprocess = true
 
 [[test]]
@@ -620,7 +864,68 @@ filename = "errors/cpp_include_err5.f90"
 asr_preprocess = true
 
 [[test]]
+filename = "errors/cpp_err100.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err101.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_err102.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/cpp_preprocess_only_err1.f90"
+run = true
+options = "-E"
+
+[[test]]
+filename = "warnings/cpp_preprocess_only_warn1.f90"
+run = true
+options = "-E"
+
+[[test]]
+filename = "warnings/cpp_preprocess_only_warn2.f90"
+run = true
+options = "-E --no-warnings"
+
+[[test]]
+filename = "cpp_preprocess_only_lines1.F90"
+run = true
+options = "-E"
+
+[[test]]
+filename = "cpp_preprocess_only_lines2.F90"
+run = true
+options = "-E"
+
+[[test]]
+filename = "cpp_preprocess_only_lines3.F"
+run = true
+options = "--fixed-form -E"
+
+[[test]]
+filename = "cpp_preprocess_only_crlf1.f90"
+run = true
+options = "--cpp -E"
+
+[[test]]
+filename = "cpp_preprocess_only_lines4.F90"
+run = true
+options = "-E"
+
+[[test]]
 filename = "warnings/cpp_include_warn1.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "warnings/cpp_include_warn2.f"
+asr_preprocess = true
+options = "--fixed-form"
+
+[[test]]
+filename = "warnings/cpp_include_warn3.f90"
 asr_preprocess = true
 
 [[test]]
@@ -673,6 +978,10 @@ asr = true
 
 [[test]]
 filename = "warnings/preprocess_01.f90"
+asr = true
+
+[[test]]
+filename = "warnings/preprocess_02.f90"
 asr = true
 
 [[test]]
@@ -776,6 +1085,22 @@ asr_preprocess = true
 filename = "preprocessor24.F90"
 asr_preprocess = true
 cpp_infer = true
+
+[[test]]
+filename = "preprocessor25.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "preprocessor26.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "preprocessor27.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "preprocessor28.f90"
+asr_preprocess = true
 
 [[test]]
 filename = "expr1.f90"
@@ -925,6 +1250,10 @@ filename = "../integration_tests/write_22.f90"
 run = true
 
 [[test]]
+filename = "../integration_tests/write_56.f90"
+llvm = true
+
+[[test]]
 filename = "../integration_tests/derived_types_177.f90"
 run = true
 
@@ -1052,6 +1381,11 @@ pass = "array_struct_temporary"
 
 [[test]]
 filename = "../integration_tests/pointer_intent_in_04.f90"
+fortran = true
+pass = "array_struct_temporary"
+
+[[test]]
+filename = "../integration_tests/derived_types_array_section_member_01.f90"
 fortran = true
 pass = "array_struct_temporary"
 
@@ -1601,6 +1935,35 @@ tokens = true
 [[test]]
 filename = "show_tokens_01.f90"
 tokens = true
+
+# A #ifdef/#endif on the last lines: the warnings point at the original lines.
+[[test]]
+filename = "show_tokens_02.f90"
+tokens = true
+
+# A warning after a Fortran include points at the original line.
+[[test]]
+filename = "show_tokens_03.f90"
+tokens = true
+
+# --show-tokens and --show-prescan preprocess with --cpp, like --show-ast.
+[[test]]
+filename = "show_tokens_cpp_01.F90"
+tokens = true
+prescan = true
+options = "--cpp"
+
+[[test]]
+filename = "show_tokens_cpp_02.F"
+tokens = true
+prescan = true
+options = "--fixed-form --cpp"
+
+# The error after macro expansion points at the original line and column.
+[[test]]
+filename = "show_tokens_cpp_03.F90"
+tokens = true
+options = "--cpp"
 
 [[test]]
 filename = "derived_type1.f90"
@@ -2392,6 +2755,15 @@ run = true
 [[test]]
 filename = "../integration_tests/print_logical_c_01.f90"
 c = true
+
+[[test]]
+filename = "../integration_tests/print_logical_cpp_01.f90"
+cpp = true
+
+[[test]]
+filename = "../integration_tests/print_18.f90"
+c = true
+cpp = true
 
 [[test]]
 filename = "../integration_tests/read_40.f90"
@@ -3428,6 +3800,14 @@ filename = "fixed_form_line_limit.f"
 ast = true
 
 [[test]]
+filename = "fixed_form_directive1.f"
+ast = true
+
+[[test]]
+filename = "../integration_tests/fixed_form_directive_02.f90"
+ast_fixed_form = true
+
+[[test]]
 filename = "../integration_tests/format_03.f"
 ast = true
 
@@ -3738,6 +4118,15 @@ filename = "errors/write_array_pointer_item_c.f90"
 c = true
 
 [[test]]
+filename = "errors/inquire_save_c.f90"
+c = true
+
+[[test]]
+filename = "errors/inquire_substring_c.f90"
+c = true
+cpp = true
+
+[[test]]
 filename = "errors/continue_compilation_1.f90"
 semantics_only_cc = true
 
@@ -3831,7 +4220,7 @@ options = "--implicit-interface --implicit-typing"
 [[test]]
 filename = "errors/implicit_none_host_01.f90"
 semantics_only_cc = true
-options = "--implicit-typing"
+options = "--std=f23"
 
 [[test]]
 filename = "errors/namelist_implicit_type_01.f90"
@@ -6045,6 +6434,39 @@ filename = "errors/array_bounds_check_30.f90"
 run = true
 
 [[test]]
+filename = "errors/array_bounds_check_31.f90"
+run = true
+
+[[test]]
+filename = "errors/array_bounds_check_32.f90"
+run = true
+
+[[test]]
+filename = "errors/array_bounds_check_33.f90"
+run = true
+options = "--legacy-array-sections"
+
+[[test]]
+filename = "errors/array_bounds_check_34.f90"
+run = true
+
+[[test]]
+filename = "errors/array_bounds_check_35.f90"
+run = true
+
+[[test]]
+filename = "errors/array_bounds_check_36.f90"
+run = true
+
+[[test]]
+filename = "errors/array_bounds_check_37.f90"
+run = true
+
+[[test]]
+filename = "errors/array_bounds_check_38.f90"
+run = true
+
+[[test]]
 filename = "../integration_tests/statement_01.f90"
 asr_implicit_interface_and_typing = true
 
@@ -6199,6 +6621,11 @@ semantics_only_cc = true
 options = "--implicit-typing --implicit-interface"
 
 [[test]]
+filename = "errors/implicit_typing8.f90"
+semantics_only_cc = true
+options = "--implicit-typing"
+
+[[test]]
 filename = "external2.f90"
 asr_implicit_interface_and_typing = true
 
@@ -6339,6 +6766,10 @@ asr = true
 [[test]]
 filename = "errors/parameter_01.f90"
 asr = true
+
+[[test]]
+filename = "errors/parameter_02.f90"
+continue_compilation = true
 
 [[test]]
 filename = "errors/float1.f90"
@@ -6666,6 +7097,26 @@ filename = "errors/coarray_02.f90"
 asr = true
 
 [[test]]
+filename = "errors/get_team_01.f90"
+asr = true
+options = "--coarray=true"
+
+[[test]]
+filename = "errors/get_team_02.f90"
+asr = true
+options = "--coarray=true"
+
+[[test]]
+filename = "errors/get_team_03.f90"
+asr = true
+options = "--coarray=true"
+
+[[test]]
+filename = "errors/get_team_04.f90"
+asr = true
+options = "--coarray=true"
+
+[[test]]
 filename = "errors/coarray_component_01.f90"
 asr = true
 
@@ -6742,6 +7193,43 @@ options = "--openmp"
 filename = "errors/openmp_simd_04.f90"
 llvm = true
 options = "--openmp"
+
+[[test]]
+filename = "errors/openmp_flush_01.f90"
+asr_openmp = true
+options = "--continue-compilation"
+
+[[test]]
+filename = "errors/openmp_if_01.f90"
+asr_openmp = true
+
+[[test]]
+filename = "errors/openmp_if_02.f90"
+asr_openmp = true
+
+[[test]]
+filename = "errors/openmp_if_03.f90"
+asr_openmp = true
+
+[[test]]
+filename = "errors/openmp_if_04.f90"
+asr_openmp = true
+
+[[test]]
+filename = "errors/openmp_if_05.f90"
+asr_openmp = true
+
+[[test]]
+filename = "errors/openmp_if_06.f90"
+asr_openmp = true
+
+[[test]]
+filename = "errors/openmp_if_07.f90"
+asr_openmp = true
+
+[[test]]
+filename = "errors/openmp_if_08.f90"
+asr_openmp = true
 
 [[test]]
 filename = "errors/intrinsics3.f90"
@@ -6902,6 +7390,12 @@ line = 3
 column = 15
 options = "--fixed-form"
 
+[[test]]
+filename = "collect_occurence7.f90"
+rename_symbol = true
+line = 1
+column = 43
+
 
 [[test]]
 filename = "../integration_tests/multiple_objects_args.f90"
@@ -6971,6 +7465,29 @@ line = 22
 column = 18
 
 [[test]]
+filename = "lookup_name5.F90"
+lookup_name = true
+rename_symbol = true
+line = 7
+column = 10
+options = "--cpp"
+
+[[test]]
+filename = "lookup_name6.F90"
+lookup_name = true
+rename_symbol = true
+line = 5
+column = 10
+options = "--cpp"
+
+[[test]]
+filename = "lookup_name7.F90"
+lookup_name = true
+line = 4
+column = 11
+options = "--cpp -DYY=y"
+
+[[test]]
 filename = "errors/func_parameter_type.f90"
 asr = true
 
@@ -7009,10 +7526,6 @@ run = true
 
 [[test]]
 filename = "errors/string_assignment_02.f90"
-run = true
-
-[[test]]
-filename = "errors/string_allocation_01.f90"
 run = true
 
 [[test]]
@@ -7113,6 +7626,22 @@ filename = "errors/unterminated_comment_01.f90"
 asr_preprocess = true
 
 [[test]]
+filename = "errors/unterminated_comment_02.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/unterminated_comment_03.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/unterminated_comment_04.f90"
+asr_preprocess = true
+
+[[test]]
+filename = "errors/unterminated_comment_05.f90"
+asr_preprocess = true
+
+[[test]]
 filename = "errors/unterminated_ifndef_01.f90"
 asr_preprocess = true
 
@@ -7210,6 +7739,22 @@ filename = "../integration_tests/modules_96_m2.f90"
 llvm = true
 options = "-c --separate-compilation"
 extrafiles = "../integration_tests/modules_96_m1.f90"
+
+# The same for the bind(c) procedures of a used module, which are loaded as
+# interfaces that keep their bodies (#19707).
+[[test]]
+filename = "../integration_tests/modules_100_m2.f90"
+llvm = true
+options = "-c --separate-compilation"
+extrafiles = "../integration_tests/modules_100_m1.f90"
+
+# A module that uses another without calling its procedures defines none of
+# the intrinsics or helpers that their declarations call (#19708).
+[[test]]
+filename = "../integration_tests/modules_99_m2.f90"
+llvm = true
+options = "-c --separate-compilation"
+extrafiles = "../integration_tests/modules_99_m1.f90"
 
 [[test]]
 filename = "../integration_tests/operator_overloading_12.f90"
@@ -7857,6 +8402,12 @@ pass = "coarray"
 options = "--coarray=true"
 
 [[test]]
+filename = "coarray_image_queries_01.f90"
+fortran = true
+pass = "coarray"
+options = "--coarray=true"
+
+[[test]]
 filename = "../integration_tests/logical_short_circuit_01.f90"
 run = true
 
@@ -7932,6 +8483,14 @@ asr = true
 
 [[test]]
 filename = "asr/verify/unary_op_assumed_rank_operand.asr"
+asr = true
+
+[[test]]
+filename = "asr/verify/array_item_allocatable_type.asr"
+asr = true
+
+[[test]]
+filename = "asr/verify/array_item_pointer_type.asr"
 asr = true
 
 [[test]]
@@ -8336,6 +8895,10 @@ filename = "errors/realloc_lhs_fn_result_05.f90"
 run = true
 
 [[test]]
+filename = "errors/realloc_lhs_fn_result_06.f90"
+run = true
+
+[[test]]
 filename = "../integration_tests/global_init_01.f90"
 # Both halves, so the reference output documents the whole shape in one
 # place: the run-once guard, the dependency call, the initialization and the
@@ -8482,6 +9045,13 @@ semantics_only_cc = true
 # The rank-mismatch warning for an array passed to a scalar dummy.
 [[test]]
 filename = "../integration_tests/legacy_array_sections_26.f90"
+semantics_only_cc = true
+options = "--legacy-array-sections"
+
+# The portability warning for an element of a pointer or assumed-shape array
+# passed to an implicit-interface explicit-shape or assumed-size dummy.
+[[test]]
+filename = "../integration_tests/legacy_array_sections_37.f90"
 semantics_only_cc = true
 options = "--legacy-array-sections"
 
@@ -8691,3 +9261,9 @@ semantics_only_cc = true
 [[test]]
 filename = "read_implied_do_impure_subscript_01.f90"
 asr = true
+
+# A same-file external named `dble` must not satisfy `procedure(dble)` in
+# another program unit (#19472).
+[[test]]
+filename = "errors/procedure_dble_external_01.f90"
+semantics_only_cc = true

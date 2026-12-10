@@ -120,14 +120,24 @@ uint64_t parse_int(const unsigned char *s)
     }
 }
 
+static const unsigned char *strip_trailing_cr(const unsigned char *start,
+        const unsigned char *end)
+{
+    while (end > start && end[-1] == '\r') end--;
+    return end;
+}
+
 #define KW(x) token(yylval.string); RET(KW_##x);
 #define RET(x) token_loc(loc); last_token=yytokentype::x; return yytokentype::x;
 #define WARN_REL(x) add_rel_warning(diagnostics, fixed_form, yytokentype::TK_##x);
 
 #define TK_TRIVIA(X) {                              \
     line_num++; cur_line=cur;                       \
-    token(yylval.string);                           \
-    token_loc(loc);                                 \
+    const unsigned char *end = strip_trailing_cr(tok, cur); \
+    yylval.string.p = (char*)tok;                   \
+    yylval.string.n = end - tok;                    \
+    loc.first = source_offset(tok-string_start+loc_offset); \
+    loc.last = source_offset(end-string_start-1+loc_offset); \
     if (last_token == yytokentype::TK_NEWLINE) {    \
         return yytokentype::X;                      \
     } else {                                        \
@@ -186,34 +196,82 @@ static bool is_omp_comment_line(const unsigned char *p)
     return !(p[1] == 'L' && p[2] == 'F' && p[3] == '$');
 }
 
+// Scans a physical line slice `[scan_start, eol)` of a free-form OpenMP
+// directive, updating `in_quote` (`'\''`, `'"'`, or `0` outside string
+// literals, handling Fortran doubled quotes `''` and `""`). Returns a
+// pointer to the first `!` outside a string literal (starting a trailing
+// comment), or `eol` if none.
+static const unsigned char *find_omp_comment_start(
+        const unsigned char *scan_start, const unsigned char *eol,
+        unsigned char &in_quote)
+{
+    const unsigned char *q = scan_start;
+    while (q < eol) {
+        unsigned char c = *q;
+        if (in_quote != 0) {
+            if (c == in_quote) {
+                if (q + 1 < eol && q[1] == in_quote) {
+                    q += 2;
+                    continue;
+                }
+                in_quote = 0;
+            }
+            q++;
+        } else {
+            if (c == '\'' || c == '"') {
+                in_quote = c;
+                q++;
+            } else if (c == '!') {
+                return q;
+            } else {
+                q++;
+            }
+        }
+    }
+    return eol;
+}
+
 int Tokenizer::lex_omp_directive(Allocator &al, YYSTYPE &yylval,
         Location &loc, int directive_token)
 {
     if (last_token != yytokentype::TK_NEWLINE) {
         // A directive after a statement on the same line is a comment
         line_num++; cur_line=cur;
-        token(yylval.string);
-        token_loc(loc);
+        const unsigned char *end = strip_trailing_cr(tok, cur);
+        yylval.string.p = (char*)tok;
+        yylval.string.n = end - tok;
+        loc.first = source_offset(tok - string_start + loc_offset);
+        loc.last = source_offset(end - string_start - 1 + loc_offset);
         last_token=yytokentype::TK_NEWLINE;
         return yytokentype::TK_EOLCOMMENT;
     }
-    // Free-form continuation: if the last nonblank character of a line is
-    // `&`, the directive continues on the next line, which must start with
-    // the `!$omp` sentinel, optionally followed by `&`. With the `&` the text
-    // continues right after it, otherwise after the following blanks. Blank
-    // lines and comment lines may appear between the continued lines.
+    // Free-form continuation: if the last nonblank character of a line
+    // (before any trailing `!` comment outside string literals) is `&`, the
+    // directive continues on the next line, which must start with the `!$omp`
+    // sentinel, optionally followed by `&`. With the `&` the text continues
+    // right after it, otherwise after the following blanks. Blank lines,
+    // comment lines and line markers may appear between the continued lines.
     std::string joined;
     bool continued = false;
     const unsigned char *line_start = tok;
-    while (*cur == '\n') {
-        const unsigned char *e = cur;
+    // Skip the `!$omp` sentinel on the initial line so its leading `!` is not
+    // mistaken for a trailing comment.
+    const unsigned char *scan_start = (cur - tok >= 5) ? tok + 5 : cur;
+    unsigned char in_quote = 0;
+    const unsigned char *final_end = cur;
+    while (true) {
+        const unsigned char *line_end = find_omp_comment_start(
+            scan_start, cur, in_quote);
+        const unsigned char *e = line_end;
         while (e > line_start && is_omp_blank(e[-1])) e--;
-        if (e == line_start || e[-1] != '&') break;
+        final_end = (line_end < cur) ? e : line_end;
+        if (*cur != '\n' || e == line_start || e[-1] != '&') break;
         const unsigned char *p = cur + 1;
         unsigned int skipped_lines = 0;
         while (true) {
             while (is_omp_blank(*p)) p++;
-            if (*p != '\n' && !is_omp_comment_line(p)) break;
+            if (*p != '\n' && !is_omp_comment_line(p)
+                    && !is_line_marker(p)) break;
             while (*p != '\n' && *p != '\0') p++;
             if (*p != '\n') break;
             p++;
@@ -232,18 +290,23 @@ int Tokenizer::lex_omp_directive(Allocator &al, YYSTYPE &yylval,
         joined.append((const char*)line_start, (const char*)(e - 1));
         if (*p != '&') joined += ' ';
         line_start = next_start;
+        scan_start = next_start;
         cur = (unsigned char*)eol;
         line_num += skipped_lines + 1;
         continued = true;
     }
+    const unsigned char *end = strip_trailing_cr(line_start, final_end);
+    const unsigned char *loc_end = strip_trailing_cr(tok, cur);
     line_num++; cur_line=cur;
     if (continued) {
-        joined.append((const char*)line_start, (const char*)cur);
+        joined.append((const char*)line_start, (const char*)end);
         yylval.string.from_str(al, joined);
     } else {
-        token(yylval.string);
+        yylval.string.p = (char*)tok;
+        yylval.string.n = end - tok;
     }
-    token_loc(loc);
+    loc.first = source_offset(tok - string_start + loc_offset);
+    loc.last = source_offset(loc_end - string_start - 1 + loc_offset);
     return directive_token;
 }
 
@@ -829,6 +892,10 @@ int Tokenizer::lex(Allocator &al, YYSTYPE &yylval, Location &loc, diag::Diagnost
                 line_num++; cur_line=cur;
                 token(yylval.string);
                 yylval.string.n--;
+                while (yylval.string.n > 0 &&
+                        yylval.string.p[yylval.string.n - 1] == '\r') {
+                    yylval.string.n--;
+                }
                 token_loc(loc);
                 if (last_token == yytokentype::TK_NEWLINE) {
                     return yytokentype::TK_COMMENT;
@@ -840,46 +907,48 @@ int Tokenizer::lex(Allocator &al, YYSTYPE &yylval, Location &loc, diag::Diagnost
             }
 
             "#" whitespace? "line" whitespace ignore_till_newline { line_num++; cur_line=cur; continue; }
+            // cpp line marker: `# N "file" flags` or `# N`
+            "#" whitespace? digit+ (whitespace ignore_till_newline | newline) { line_num++; cur_line=cur; continue; }
             "#" whitespace? "ifdef" whitespace ignore_till_newline {
                 Location loc; token_loc(loc);
                 diagnostics.tokenizer_warning_label(
                     "#ifdef ignored", {loc},
-                    "help: use the '--cpp' command line option to preprocess it");
+                    ignored_directive_label());
                 line_num++; cur_line=cur; continue;
             }
             "#" whitespace? "elif" whitespace ignore_till_newline {
                 Location loc; token_loc(loc);
                 diagnostics.tokenizer_warning_label(
                     "#elif ignored", {loc},
-                    "help: use the '--cpp' command line option to preprocess it");
+                    ignored_directive_label());
                 line_num++; cur_line=cur; continue;
             }
             "#" whitespace? "else" whitespace? newline {
                 Location loc; token_loc(loc);
                 diagnostics.tokenizer_warning_label(
                     "#else ignored", {loc},
-                    "help: use the '--cpp' command line option to preprocess it");
+                    ignored_directive_label());
                 line_num++; cur_line=cur; continue;
             }
             "#" whitespace? "endif" whitespace? newline {
                 Location loc; token_loc(loc);
                 diagnostics.tokenizer_warning_label(
                     "#endif ignored", {loc},
-                    "help: use the '--cpp' command line option to preprocess it");
+                    ignored_directive_label());
                 line_num++; cur_line=cur; continue;
             }
             "#" whitespace? "define" whitespace ignore_till_newline {
                 Location loc; token_loc(loc);
                 diagnostics.tokenizer_warning_label(
                     "#define ignored", {loc},
-                    "help: use the '--cpp' command line option to preprocess it");
+                    ignored_directive_label());
                 line_num++; cur_line=cur; continue;
             }
             "#" whitespace? "include" whitespace ignore_till_newline {
                 Location loc; token_loc(loc);
                 diagnostics.tokenizer_warning_label(
                     "#include ignored", {loc},
-                    "help: use the '--cpp' command line option to preprocess it");
+                    ignored_directive_label());
                 line_num++; cur_line=cur; continue;
             }
             // Rest of the Macros are ignored with warning:
@@ -972,11 +1041,16 @@ void lex_format(unsigned char *&cur, Location &loc,
                 = 'B' whitespace? ('N' | 'Z')
                 ;
 
+            decimal_edit_desc
+                = 'D' whitespace? ('C' | 'P')
+                ;
+
             control_edit_desc
                 = position_edit_desc
                 | sign_edit_desc
                 | rounding_mode_desc
                 | blank_interp_edit_desc
+                | decimal_edit_desc
                 | (int)? '/'
                 | ':'
                 | '$'

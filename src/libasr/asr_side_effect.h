@@ -82,6 +82,11 @@ public:
         description = desc;
     }
 
+    void visit_stmt(const stmt_t &x) {
+        if (found) return;
+        BaseWalkVisitor<SideEffectFinder>::visit_stmt(x);
+    }
+
     // A value of a type owning runtime trait objects, other than a designator
     // or a function result, is a temporary whose destruction runs dynamic
     // lifecycle code, e.g. the result of PACK applied to such an array. The
@@ -206,10 +211,12 @@ public:
         }
         std::string proc_name;
         if (is_a<Function_t>(*sym)) {
-            if (down_cast<Function_t>(sym)->m_side_effect_free) {
+            Function_t *fn = down_cast<Function_t>(sym);
+            FunctionType_t *ft = ASRUtils::get_FunctionType(*fn);
+            if (fn->m_side_effect_free || ft->m_pure || ft->m_elemental) {
                 return false;
             }
-            proc_name = down_cast<Function_t>(sym)->m_name;
+            proc_name = fn->m_name;
         } else {
             if (implicit_interface_procedures == nullptr) {
                 return false;

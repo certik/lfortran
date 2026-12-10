@@ -89,6 +89,7 @@ LFORTRAN_API lfortran_allocator_t* _lfortran_get_default_allocator(void);
 LFORTRAN_API lfortran_allocator_t* _lfortran_get_compiler_mem_dbg_allocator(void);
 LFORTRAN_API void _lcompilers_init_checked_allocator(
     lfortran_allocator_t* proxy, lfortran_allocator_t* base);
+LFORTRAN_API void _lfortran_dbg_report(void);
 
 /* Convenience macros for calling through an allocator */
 #define ALLOCATOR_ALLOC(a, size)          ((a)->alloc((a)->context, (size)))
@@ -97,6 +98,27 @@ LFORTRAN_API void _lcompilers_init_checked_allocator(
 
 LFORTRAN_API void _lfortran_enable_fpe_traps(int32_t trap_mask);
 LFORTRAN_API void _lfortran_internal_alloc_finalize(void);
+
+/*
+ * Per-thread chunked bump-pointer arena for automatic and large local arrays.
+ * LIFO scoped via save/restore marks; 64-byte aligned for AVX-512.
+ */
+typedef struct lfortran_arena_chunk {
+    struct lfortran_arena_chunk *prev;
+    char *base;
+    char *top;
+    char *end;
+    size_t capacity;
+} lfortran_arena_chunk_t;
+
+typedef struct lfortran_arena_mark {
+    lfortran_arena_chunk_t *chunk;
+    char *top;
+} lfortran_arena_mark_t;
+
+LFORTRAN_API void  _lfortran_arena_save(lfortran_arena_mark_t *mark);
+LFORTRAN_API void* _lfortran_arena_alloc(int64_t size);
+LFORTRAN_API void  _lfortran_arena_restore(const lfortran_arena_mark_t *mark);
 
 /* CFI allocation helpers — used by ISO_Fortran_binding.h so that
    CFI_allocate/CFI_deallocate go through the same allocator as Fortran
@@ -221,7 +243,8 @@ LFORTRAN_API float _lfortran_sfix(float x);
 LFORTRAN_API double _lfortran_dfix(double x);
 LFORTRAN_API float _lfortran_cphase(float_complex_t x);
 LFORTRAN_API double _lfortran_zphase(double_complex_t x);
-LFORTRAN_API int str_compare(char *s1, int64_t s1_len, char *s2, int64_t s2_len);
+LFORTRAN_API int _lfortran_str_compare(char *s1, int64_t s1_len, char *s2, int64_t s2_len);
+LFORTRAN_API int _lfortran_str_compare_c(const char *s1, const char *s2);
 LFORTRAN_API char* _lfortran_float_to_str8_alloc(lfortran_allocator_t* al, double num);
 LFORTRAN_API char* _lfortran_float_to_str4_alloc(lfortran_allocator_t* al, float num);
 LFORTRAN_API char* _lfortran_int_to_str1_alloc(lfortran_allocator_t* al, int8_t num);
@@ -236,10 +259,17 @@ LFORTRAN_API void _lfortran_strrepeat_alloc(lfortran_allocator_t* al, char* s, i
 LFORTRAN_API char* _lfortran_strrepeat_c_alloc(lfortran_allocator_t* al, char* s, int32_t n);
 LFORTRAN_API char* _lfortran_strcat_alloc(lfortran_allocator_t* al, char* s1, int64_t s1_len, char* s2, int64_t s2_len);
 LFORTRAN_API void _lfortran_strcpy_alloc(lfortran_allocator_t* al, char** lhs, int64_t* lhs_len, bool is_lhs_allocatable, bool is_lhs_deferred, char* rhs, int64_t rhs_len, int32_t char_kind);
+LFORTRAN_API void _lfortran_strcpy_c_alloc(lfortran_allocator_t* al, char** lhs, int64_t lhs_len, bool is_deferred, const char* rhs);
+LFORTRAN_API void _lfortran_str_slice_assign_c_alloc(lfortran_allocator_t* al, char** lhs, int64_t lhs_len, int64_t left, int64_t right, const char* rhs);
+LFORTRAN_API char* _lfortran_str_convert_kind(lfortran_allocator_t* al, const char* src, int64_t src_len, int32_t src_kind, int32_t dest_kind);
 LFORTRAN_API int32_t _lfortran_getcwd(char* buffer, int64_t length);
 LFORTRAN_API int32_t _lfortran_chdir(char* name, int64_t length);
+LFORTRAN_API int32_t _lfortran_getpid(void);
 LFORTRAN_API void _lfortran_copy_str_and_pad(char* lhs, int64_t lhs_len, char* rhs, int64_t rhs_len, int32_t char_kind);
 LFORTRAN_API int64_t _lfortran_str_len(char* s);
+static inline int64_t _lfortran_str_len_clamp(int64_t len) {
+    return len > 0 ? len : 0;
+}
 LFORTRAN_API int _lfortran_str_ord(char** s);
 LFORTRAN_API int _lfortran_str_ord_c(char* s);
 LFORTRAN_API char* _lfortran_str_chr_alloc(lfortran_allocator_t* al, uint8_t c);
@@ -251,8 +281,12 @@ LFORTRAN_API int8_t* _lfortran_realloc_alloc(lfortran_allocator_t* al, int8_t* p
 LFORTRAN_API int8_t* _lfortran_calloc_alloc(lfortran_allocator_t* al, int64_t count, int64_t size);
 LFORTRAN_API void _lfortran_free_alloc(lfortran_allocator_t* al, char* ptr);
 LFORTRAN_API char* _lfortran_str_item_alloc(lfortran_allocator_t* al, char* s, int64_t s_len, int64_t idx);
+LFORTRAN_API char* _lfortran_str_item_c_alloc(lfortran_allocator_t* al, char* s, int64_t idx);
 LFORTRAN_API char* _lfortran_str_slice_fortran_alloc(lfortran_allocator_t* al, char* s, int64_t start, int64_t end);
 LFORTRAN_API char* _lfortran_str_slice_alloc(lfortran_allocator_t* al, char* s, int64_t s_len,
+                        int64_t idx1, int64_t idx2, int64_t step,
+                        bool idx1_present, bool idx2_present);
+LFORTRAN_API char* _lfortran_str_slice_c_alloc(lfortran_allocator_t* al, char* s,
                         int64_t idx1, int64_t idx2, int64_t step,
                         bool idx1_present, bool idx2_present);
 LFORTRAN_API char* _lfortran_str_slice_assign_alloc(lfortran_allocator_t* al, char* s, int64_t s_len,
@@ -266,6 +300,7 @@ LFORTRAN_API int32_t _lfortran_ibits32(int32_t i, int32_t pos, int32_t len);
 LFORTRAN_API int64_t _lfortran_ibits64(int64_t i, int32_t pos, int32_t len);
 LFORTRAN_API double _lfortran_d_cpu_time();
 LFORTRAN_API float _lfortran_s_cpu_time();
+LFORTRAN_API float _lfortran_etime(float *user_time, float *sys_time);
 LFORTRAN_API void _lfortran_i32sys_clock(
         int32_t *count, int32_t *rate, int32_t *max);
 LFORTRAN_API void _lfortran_i64sys_clock(
@@ -433,7 +468,7 @@ LFORTRAN_API void lfortran_clear_output(void);
 LFORTRAN_API int32_t _lpython_get_argc();
 LFORTRAN_API char *_lpython_get_argv(int32_t index);
 LFORTRAN_API void _lpython_call_initial_functions(int32_t argc_1, char *argv_1[]);
-LFORTRAN_API void print_stacktrace_addresses(char *filename, bool use_colors);
+LFORTRAN_API void _lfortran_print_stacktrace_addresses(char *filename, bool use_colors);
 LFORTRAN_API char *_lfortran_get_env_variable(char *name);
 LFORTRAN_API void _lfortran_get_environment_variable(fchar *name, int32_t name_len, char* receiver);
 LFORTRAN_API int32_t _lfortran_get_environment_variable_status(fchar *name, int32_t name_len);
@@ -541,6 +576,10 @@ typedef struct Span {
     const char *filename;
     uint32_t start_l, start_c;
     uint32_t last_l, last_c;
+    // The file and line of the code that was compiled, whose text is shown.
+    // After a line directive, `filename` and `start_l` are the logical ones.
+    const char *source_filename;
+    uint32_t source_l;
 } Span;
 
 typedef struct lfortran_runtime_error_label {
@@ -591,7 +630,6 @@ typedef void (*lfortran_dtio_write_fn)(void *dtv, int32_t *unit,
 // INT32_MIN when the parent statement writes to an internal file.
 LFORTRAN_API char* _lcompilers_string_format_fortran(lfortran_allocator_t* al, const char* format, int64_t format_len, const char* serialization_string, int64_t *result_size, int32_t array_sizes_cnt, int32_t string_lengths_cnt, int32_t decimal_mode, int32_t sign_mode, int32_t round_mode, int32_t leading_blank, int32_t dtio_unit, int32_t n_dtio, lfortran_dtio_write_fn *dtio_procs, ...);
 LFORTRAN_API char* _lfortran_alloc_copy_free(lfortran_allocator_t* al, char* malloc_buf, int64_t size);
-void lfortran_error(const char *message);
 
 
 typedef struct type_info {

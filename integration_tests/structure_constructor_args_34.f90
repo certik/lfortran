@@ -1,212 +1,151 @@
-! A structure constructor may give a value to a private component only inside
-! the module that defines the component and its descendants (F2018 7.5.4.8,
-! 7.5.10 C7102). Each constructor here gives values only to accessible
-! components: private components inside their module, its procedures, an
-! internal procedure, a BLOCK construct and submodules, omitted private
-! components that are default initialized or allocatable, public components
-! of a type that also has private ones, the parent component of a public
-! parent type, and components of a type in a module that is private by
-! default. A public generic interface named like the type overloads its
-! structure constructor with a private specific procedure.
+! Omitting a nonallocatable derived-type component whose own type has
+! allocatable components (directly or recursively) in a structure constructor
+! leaves those allocatable components unallocated and deallocates any prior
+! allocation on assignment (#13304).
 module structure_constructor_args_34_m
     implicit none
-    private
-    public :: point_t, settings_t, mixed_t, base_t, open_t, counter_t, segment_t
-    public :: origin, make_point, scaled_point, point_sum, settings_level
-    public :: make_base, base_value, counter_value
 
-    type :: point_t
-        private
-        integer :: x
-        integer :: y = 2
-    end type
+    type :: inner_t
+        integer, allocatable :: ia(:)
+    end type inner_t
 
-    type :: settings_t
-        private
-        integer :: level = 1
-        real, allocatable :: weights(:)
-    end type
+    type :: outer_t
+        type(inner_t) :: c
+        integer :: x = 1
+    end type outer_t
 
-    type :: mixed_t
-        integer :: p
-        integer, private :: q = 3
-    end type
-
-    type :: base_t
-        private
-        integer :: v = 5
-    end type
-
-    type :: open_t
-        integer :: a
-    end type
-
-    type :: counter_t
-        private
-        integer :: n
-    end type
-
-    interface counter_t
-        procedure :: new_counter
-    end interface
-
-    type :: segment_t
-        type(point_t) :: first = point_t(x=1, y=1)
-    end type
-
-    type(point_t), parameter :: origin = point_t(0, 0)
-
-    interface
-        module function scaled_point(p, k) result(r)
-            type(point_t), intent(in) :: p
-            integer, intent(in) :: k
-            type(point_t) :: r
-        end function
-        module function shifted_point(p) result(r)
-            type(point_t), intent(in) :: p
-            type(point_t) :: r
-        end function
-    end interface
-
-contains
-
-    function make_point(x) result(r)
-        integer, intent(in) :: x
-        type(point_t) :: r
-        r = point_t(x)
-        block
-            r = point_t(x=r%x, y=r%y + offset(1))
-        end block
-    contains
-        integer function offset(k)
-            integer, intent(in) :: k
-            type(point_t) :: d
-            d = point_t(k, k)
-            offset = d%y
-        end function
-    end function
-
-    integer function point_sum(p)
-        type(point_t), intent(in) :: p
-        point_sum = 100*p%x + p%y
-    end function
-
-    integer function settings_level(s)
-        type(settings_t), intent(in) :: s
-        settings_level = s%level
-        if (allocated(s%weights)) settings_level = -1
-    end function
-
-    function make_base(v) result(r)
-        integer, intent(in) :: v
-        type(base_t) :: r
-        r = base_t(v)
-    end function
-
-    integer function base_value(b)
-        class(base_t), intent(in) :: b
-        base_value = b%v
-    end function
-
-    function new_counter(n) result(r)
-        integer, intent(in) :: n
-        type(counter_t) :: r
-        r%n = 10*n
-    end function
-
-    integer function counter_value(c)
-        type(counter_t), intent(in) :: c
-        counter_value = c%n
-    end function
-
-end module
-
-submodule (structure_constructor_args_34_m) structure_constructor_args_34_s
-    implicit none
-contains
-    module function scaled_point(p, k) result(r)
-        type(point_t), intent(in) :: p
-        integer, intent(in) :: k
-        type(point_t) :: r
-        r = shifted_point(point_t(p%x*k, y=p%y*k))
-    end function
-end submodule
-
-submodule (structure_constructor_args_34_m:structure_constructor_args_34_s) &
-        structure_constructor_args_34_t
-    implicit none
-contains
-    module function shifted_point(p) result(r)
-        type(point_t), intent(in) :: p
-        type(point_t) :: r
-        r = point_t(y=p%y, x=p%x + 1)
-    end function
-end submodule
-
-module structure_constructor_args_34_ext
-    use structure_constructor_args_34_m, only: base_t, make_base
-    implicit none
-    private
-    public :: ext_t, make_ext
-
-    type, extends(base_t) :: ext_t
-        integer :: w
-    end type
-
-contains
-
-    function make_ext(w) result(r)
-        integer, intent(in) :: w
-        type(ext_t) :: r
-        r = ext_t(w=w)
-        r = ext_t(base_t=make_base(r%w + 10), w=r%w)
-    end function
-
-end module
+    type :: wrapper_t
+        type(outer_t) :: o = outer_t(x=42)
+    end type wrapper_t
+end module structure_constructor_args_34_m
 
 program structure_constructor_args_34
-    use structure_constructor_args_34_m
-    use structure_constructor_args_34_ext
+    use structure_constructor_args_34_m, only: outer_t, wrapper_t
     implicit none
-    type(point_t) :: pt
-    type(settings_t) :: s
-    type(mixed_t) :: m
-    type(open_t) :: o
-    type(counter_t) :: c
-    type(segment_t) :: seg
-    type(ext_t) :: e
 
-    pt = make_point(3)
-    if (point_sum(pt) /= 303) error stop 1
-    if (point_sum(origin) /= 0) error stop 2
-    pt = scaled_point(pt, 2)
-    if (point_sum(pt) /= 706) error stop 3
-    if (point_sum(seg%first) /= 101) error stop 4
+    type :: leaf_t
+        integer, allocatable :: ia(:)
+    end type leaf_t
 
-    s = settings_t()
-    if (settings_level(s) /= 1) error stop 5
+    type :: mid_t
+        type(leaf_t) :: l
+    end type mid_t
 
-    m = mixed_t(7)
-    if (m%p /= 7) error stop 6
-    m = mixed_t(p=8)
-    if (m%p /= 8) error stop 7
+    type :: deep_outer_t
+        type(mid_t) :: m
+        integer :: k = 10
+    end type deep_outer_t
 
-    o = open_t(4)
-    if (o%a /= 4) error stop 8
-    o = open_t(a=5)
-    if (o%a /= 5) error stop 9
+    type :: mixed_inner_t
+        integer, allocatable :: ia(:)
+        integer :: undef_val
+        integer :: def_val = 7
+    end type mixed_inner_t
 
-    c = counter_t(6)
-    if (counter_value(c) /= 60) error stop 10
-    c = counter_t(n=7)
-    if (counter_value(c) /= 70) error stop 11
+    type :: mixed_outer_t
+        type(mixed_inner_t) :: c
+    end type mixed_outer_t
 
-    e = ext_t(w=2)
-    if (base_value(e) /= 5 .or. e%w /= 2) error stop 12
-    e = ext_t(base_t=make_base(9), w=3)
-    if (base_value(e) /= 9 .or. e%w /= 3) error stop 13
-    e = make_ext(4)
-    if (base_value(e) /= 14 .or. e%w /= 4) error stop 14
+    type :: scalar_alloc_inner_t
+        integer, allocatable :: s
+    end type scalar_alloc_inner_t
 
-    print *, point_sum(pt), counter_value(c), base_value(e)
-end program
+    type :: scalar_alloc_outer_t
+        type(scalar_alloc_inner_t) :: c
+    end type scalar_alloc_outer_t
+
+    type :: arr_outer_t
+        type(leaf_t) :: c(2)
+    end type arr_outer_t
+
+    type :: base_alloc_t
+        integer, allocatable :: ia(:)
+    end type base_alloc_t
+
+    type, extends(base_alloc_t) :: child_alloc_t
+        integer :: tag = 3
+    end type child_alloc_t
+
+    type :: ext_outer_t
+        type(child_alloc_t) :: c
+    end type ext_outer_t
+
+    type(outer_t), parameter :: p_outer = outer_t(x=9)
+    type(outer_t) :: o
+    type(wrapper_t) :: w
+    type(deep_outer_t) :: d
+    type(mixed_outer_t) :: mx
+    type(scalar_alloc_outer_t) :: so
+    type(arr_outer_t) :: ao
+    type(ext_outer_t) :: eo
+
+    ! 1. Executable structure constructor must deallocate prior allocation
+    allocate(o%c%ia(3))
+    o%c%ia = [1, 2, 3]
+    o = outer_t(x=5)
+    if (o%x /= 5) error stop 1
+    if (allocated(o%c%ia)) error stop 2
+
+    allocate(o%c%ia(2))
+    o = outer_t()
+    if (o%x /= 1) error stop 3
+    if (allocated(o%c%ia)) error stop 4
+
+    ! 2. Component default initializer (module wrapper_t without importing inner_t)
+    if (w%o%x /= 42) error stop 5
+    if (allocated(w%o%c%ia)) error stop 6
+
+    ! 3. Parameter initializer
+    if (p_outer%x /= 9) error stop 7
+    allocate(o%c%ia(2))
+    o = p_outer
+    if (o%x /= 9) error stop 8
+    if (allocated(o%c%ia)) error stop 20
+
+    ! 4. Recursive nested derived types (outer -> mid -> leaf)
+    allocate(d%m%l%ia(4))
+    d%m%l%ia = [10, 20, 30, 40]
+    d = deep_outer_t()
+    if (d%k /= 10) error stop 9
+    if (allocated(d%m%l%ia)) error stop 10
+
+    ! 5. Mixed allocatable + default-initialized + uninitialized components
+    allocate(mx%c%ia(2))
+    mx = mixed_outer_t()
+    if (mx%c%def_val /= 7) error stop 11
+    if (allocated(mx%c%ia)) error stop 12
+
+    ! 6. Allocatable scalar component in inner type
+    allocate(so%c%s)
+    so%c%s = 99
+    so = scalar_alloc_outer_t()
+    if (allocated(so%c%s)) error stop 13
+
+    ! 7. Array component of allocatable-only inner type
+    allocate(ao%c(1)%ia(2))
+    allocate(ao%c(2)%ia(3))
+    ao = arr_outer_t()
+    if (allocated(ao%c(1)%ia)) error stop 14
+    if (allocated(ao%c(2)%ia)) error stop 15
+
+    ! 8. Extended derived type whose parent has an allocatable component
+    allocate(eo%c%ia(2))
+    eo = ext_outer_t()
+    if (eo%c%tag /= 3) error stop 16
+    if (allocated(eo%c%ia)) error stop 17
+
+    ! 9. Passing structure constructor directly to a procedure
+    call check_outer(outer_t(x=7), 7)
+
+    print *, "ok"
+
+contains
+
+    subroutine check_outer(val, expected_x)
+        type(outer_t), intent(in) :: val
+        integer, intent(in) :: expected_x
+        if (val%x /= expected_x) error stop 18
+        if (allocated(val%c%ia)) error stop 19
+    end subroutine check_outer
+
+end program structure_constructor_args_34

@@ -10,6 +10,8 @@
 #include <libasr/pass/gpu_loop_utils.h>
 #include <libasr/pass/gpu_kernel_abi.h>
 #include <libasr/pass/gpu_offload_array_reduction.h>
+#include <unordered_map>
+#include <unordered_set>
 #include <libasr/pass/gpu_offload_rewrite.h>
 
 #include <algorithm>
@@ -160,6 +162,7 @@ private:
     // requirement procedures.
     std::map<std::pair<ASR::symbol_t*, std::string>,
         std::vector<std::pair<ASR::symbol_t*, ASR::symbol_t*>>> trait_callables;
+    std::unordered_map<const SymbolTable*, std::unordered_set<const StructType_t*>> visited_struct_types;
 
     // checks whether we've visited any `Var`, which isn't a global `Variable`
     bool non_global_symbol_visited;
@@ -200,10 +203,10 @@ public:
         diagnostics{diagnostics}, non_global_symbol_visited{false}, _is_return_type_string{false} {}
 
     // Requires the condition `cond` to be true. Raise an exception otherwise.
-    #define require(cond, error_msg) ASRUtils::require_impl((cond), (error_msg), x.base.base.loc, diagnostics);
-    #define require_with_loc(cond, error_msg, loc) ASRUtils::require_impl((cond), (error_msg), loc, diagnostics);
-    #define require_id(cond, error_code, error_msg) ASRUtils::require_impl((cond), (error_code), (error_msg), x.base.base.loc, diagnostics);
-    #define require_with_loc_id(cond, error_code, error_msg, loc) ASRUtils::require_impl((cond), (error_code), (error_msg), loc, diagnostics);
+    #define require(cond, error_msg) do { if (!(cond)) ASRUtils::require_impl(false, (error_msg), x.base.base.loc, diagnostics); } while (0);
+    #define require_with_loc(cond, error_msg, loc) do { if (!(cond)) ASRUtils::require_impl(false, (error_msg), (loc), diagnostics); } while (0);
+    #define require_id(cond, error_code, error_msg) do { if (!(cond)) ASRUtils::require_impl(false, (error_code), (error_msg), x.base.base.loc, diagnostics); } while (0);
+    #define require_with_loc_id(cond, error_code, error_msg, loc) do { if (!(cond)) ASRUtils::require_impl(false, (error_code), (error_msg), (loc), diagnostics); } while (0);
     // Type equality uses the expression only to resolve the struct symbol it
     // refers to, which requires dereferencing ExternalSymbol. Before externals
     // are resolved that is not possible, so drop the expression context and
@@ -5246,6 +5249,31 @@ public:
         }
     }
 
+    // An assumed-length or deferred-length character scalar dummy, or an
+    // assumed-length explicit-shape or assumed-size character array dummy,
+    // of a BIND(C) procedure is passed as a C descriptor, which carries its
+    // length, so its characters are not plain C characters of length 1.
+    void verify_bindc_string_descriptor_dummies(const Function_t &x) {
+        ASR::FunctionType_t *ftype = ASRUtils::get_FunctionType(x);
+        for (size_t i = 0; i < x.n_args; i++) {
+            if (!ASR::is_a<ASR::Var_t>(*x.m_args[i])) continue;
+            ASR::symbol_t *arg_sym = ASRUtils::symbol_get_past_external(
+                ASR::down_cast<ASR::Var_t>(x.m_args[i])->m_v);
+            if (!ASR::is_a<ASR::Variable_t>(*arg_sym)) continue;
+            ASR::Variable_t *v = ASR::down_cast<ASR::Variable_t>(arg_sym);
+            if (!ASRUtils::is_bindc_string_dummy_with_descriptor(*ftype, *v)) {
+                continue;
+            }
+            require_with_loc(ASRUtils::get_string_type(v->m_type)
+                    ->m_physical_type == ASR::DescriptorString,
+                "Assumed-length or deferred-length character dummy `" +
+                std::string(v->m_name) +
+                "` of bind(c) procedure `" + std::string(x.m_name) +
+                "` must have string physical type \"DescriptorString\"",
+                x.m_args[i]->base.loc);
+        }
+    }
+
     // The number of character dummies of `fn` that are passed with a hidden
     // length (ASRUtils::is_string_dummy_with_hidden_length). Their hidden
     // lengths are its last that many dummies.
@@ -5387,10 +5415,191 @@ public:
         }
     }
 
+    static bool is_symtab_inside(const SymbolTable *st,
+            const SymbolTable *root) {
+        while (st != nullptr) {
+            if (st == root) return true;
+            st = st->parent;
+        }
+        return false;
+    }
+
+    static bool is_mutable_nonlocal(const ASR::Variable_t *v,
+            const SymbolTable *fn_symtab) {
+        if (v->m_storage == ASR::storage_typeType::Parameter) {
+            return false;
+        }
+        return !is_symtab_inside(v->m_parent_symtab, fn_symtab) ||
+            v->m_storage == ASR::storage_typeType::Save ||
+            v->m_storage == ASR::storage_typeType::Threadprivate ||
+            v->m_common_block != nullptr;
+    }
+
+    static const ASR::Var_t *unwrap_assignment_root_var(const ASR::expr_t *e) {
+        while (e != nullptr) {
+            switch (e->type) {
+                case ASR::exprType::Var:
+                    return ASR::down_cast<ASR::Var_t>(e);
+                case ASR::exprType::ArrayItem:
+                    e = ASR::down_cast<ASR::ArrayItem_t>(e)->m_v;
+                    break;
+                case ASR::exprType::ArraySection:
+                    e = ASR::down_cast<ASR::ArraySection_t>(e)->m_v;
+                    break;
+                case ASR::exprType::ArrayPhysicalCast:
+                    e = ASR::down_cast<ASR::ArrayPhysicalCast_t>(e)->m_arg;
+                    break;
+                case ASR::exprType::StructInstanceMember:
+                    e = ASR::down_cast<ASR::StructInstanceMember_t>(e)->m_v;
+                    break;
+                case ASR::exprType::UnionInstanceMember:
+                    e = ASR::down_cast<ASR::UnionInstanceMember_t>(e)->m_v;
+                    break;
+                case ASR::exprType::StringSection:
+                    e = ASR::down_cast<ASR::StringSection_t>(e)->m_arg;
+                    break;
+                case ASR::exprType::StringItem:
+                    e = ASR::down_cast<ASR::StringItem_t>(e)->m_arg;
+                    break;
+                case ASR::exprType::ComplexRe:
+                    e = ASR::down_cast<ASR::ComplexRe_t>(e)->m_arg;
+                    break;
+                case ASR::exprType::ComplexIm:
+                    e = ASR::down_cast<ASR::ComplexIm_t>(e)->m_arg;
+                    break;
+                default:
+                    return nullptr;
+            }
+        }
+        return nullptr;
+    }
+
+    void verify_purity_symtab(const SymbolTable *st, const std::string &func_name) {
+        if (st == nullptr) return;
+        for (auto &item : st->get_scope()) {
+            if (ASR::is_a<ASR::Variable_t>(*item.second)) {
+                ASR::Variable_t *v = ASR::down_cast<ASR::Variable_t>(item.second);
+                require_with_loc_id(
+                    v->m_storage != ASR::storage_typeType::Save &&
+                    v->m_storage != ASR::storage_typeType::Threadprivate &&
+                    v->m_common_block == nullptr,
+                    "asr.verify.function.purity_persistent_var",
+                    "Function '" + func_name + "' marked deterministic or "
+                    "side_effect_free cannot contain SAVE, THREADPRIVATE, or "
+                    "COMMON variable '" + std::string(v->m_name) + "'",
+                    v->base.base.loc);
+            } else if (ASR::is_a<ASR::Block_t>(*item.second)) {
+                verify_purity_symtab(
+                    ASR::down_cast<ASR::Block_t>(item.second)->m_symtab,
+                    func_name);
+            } else if (ASR::is_a<ASR::AssociateBlock_t>(*item.second)) {
+                verify_purity_symtab(
+                    ASR::down_cast<ASR::AssociateBlock_t>(item.second)->m_symtab,
+                    func_name);
+            }
+        }
+    }
+
+    void verify_purity_flags(const Function_t &x) {
+        if (!x.m_deterministic && !x.m_side_effect_free) return;
+        if (ASRUtils::is_defined_elsewhere(x) || x.n_body == 0) return;
+        if (is_in_template(x.m_symtab)) return;
+        ASR::FunctionType_t *ftype = ASRUtils::get_FunctionType(x);
+        if (ftype->m_deftype != ASR::deftypeType::Implementation ||
+                ftype->m_abi != ASR::abiType::Source) {
+            return;
+        }
+        std::string func_name = x.m_name;
+        verify_purity_symtab(x.m_symtab, func_name);
+
+        struct PurityVerifier : ASRUtils::BlockBodyWalkVisitor<PurityVerifier> {
+            VerifyVisitor &verifier;
+            const Function_t &fn;
+            std::string func_name;
+            PurityVerifier(VerifyVisitor &v, const Function_t &f)
+                : verifier(v), fn(f), func_name(f.m_name) {}
+
+            void fail_stmt(const Location &loc, const char *kind) {
+                ASRUtils::require_impl(false,
+                    "asr.verify.function.purity_forbidden_stmt",
+                    "Function '" + func_name + "' marked deterministic or "
+                    "side_effect_free cannot contain " + std::string(kind),
+                    loc, verifier.diagnostics);
+            }
+
+            void visit_Print(const ASR::Print_t &s) { fail_stmt(s.base.base.loc, "Print"); }
+            void visit_FileOpen(const ASR::FileOpen_t &s) { fail_stmt(s.base.base.loc, "FileOpen"); }
+            void visit_FileClose(const ASR::FileClose_t &s) { fail_stmt(s.base.base.loc, "FileClose"); }
+            void visit_FileRead(const ASR::FileRead_t &s) { fail_stmt(s.base.base.loc, "FileRead"); }
+            void visit_FileWrite(const ASR::FileWrite_t &s) { fail_stmt(s.base.base.loc, "FileWrite"); }
+            void visit_FileBackspace(const ASR::FileBackspace_t &s) { fail_stmt(s.base.base.loc, "FileBackspace"); }
+            void visit_FileRewind(const ASR::FileRewind_t &s) { fail_stmt(s.base.base.loc, "FileRewind"); }
+            void visit_FileEndfile(const ASR::FileEndfile_t &s) { fail_stmt(s.base.base.loc, "FileEndfile"); }
+            void visit_FileInquire(const ASR::FileInquire_t &s) { fail_stmt(s.base.base.loc, "FileInquire"); }
+            void visit_Flush(const ASR::Flush_t &s) { fail_stmt(s.base.base.loc, "Flush"); }
+            void visit_Stop(const ASR::Stop_t &s) { fail_stmt(s.base.base.loc, "Stop"); }
+
+            void visit_ArraySize(const ASR::ArraySize_t &s) {
+                if (s.m_value != nullptr) return;
+                BlockBodyWalkVisitor::visit_ArraySize(s);
+            }
+            void visit_ArrayBound(const ASR::ArrayBound_t &s) {
+                if (s.m_value != nullptr) return;
+                BlockBodyWalkVisitor::visit_ArrayBound(s);
+            }
+            void visit_StringLen(const ASR::StringLen_t &s) {
+                if (s.m_value != nullptr) return;
+                BlockBodyWalkVisitor::visit_StringLen(s);
+            }
+
+            void visit_Var(const ASR::Var_t &s) {
+                if (!fn.m_deterministic) return;
+                ASR::symbol_t *sym = ASRUtils::symbol_get_past_external(s.m_v);
+                if (sym && ASR::is_a<ASR::Variable_t>(*sym)) {
+                    ASR::Variable_t *v = ASR::down_cast<ASR::Variable_t>(sym);
+                    if (is_mutable_nonlocal(v, fn.m_symtab)) {
+                        ASRUtils::require_impl(false,
+                            "asr.verify.function.deterministic_nonlocal_var",
+                            "Function '" + func_name + "' marked deterministic "
+                            "cannot reference mutable non-local variable '" +
+                            std::string(v->m_name) + "'",
+                            s.base.base.loc, verifier.diagnostics);
+                    }
+                }
+            }
+
+            void visit_Assignment(const ASR::Assignment_t &s) {
+                if (fn.m_side_effect_free) {
+                    if (const ASR::Var_t *rv = unwrap_assignment_root_var(s.m_target)) {
+                        ASR::symbol_t *sym = ASRUtils::symbol_get_past_external(rv->m_v);
+                        if (sym && ASR::is_a<ASR::Variable_t>(*sym)) {
+                            ASR::Variable_t *v = ASR::down_cast<ASR::Variable_t>(sym);
+                            if (is_mutable_nonlocal(v, fn.m_symtab)) {
+                                ASRUtils::require_impl(false,
+                                    "asr.verify.function.side_effect_free_nonlocal_write",
+                                    "Function '" + func_name + "' marked side_effect_free "
+                                    "cannot assign to mutable non-local variable '" +
+                                    std::string(v->m_name) + "'",
+                                    s.base.base.loc, verifier.diagnostics);
+                            }
+                        }
+                    }
+                }
+                BlockBodyWalkVisitor::visit_Assignment(s);
+            }
+        };
+
+        PurityVerifier pv(*this, x);
+        for (size_t i = 0; i < x.n_body; i++) {
+            pv.visit_stmt(*x.m_body[i]);
+        }
+    }
+
     void visit_Function(const Function_t &x) {
         bool check_intrinsic_function_copy = check_intrinsic_function;
-        if (skip_bodies_defined_elsewhere
-                && ASRUtils::is_defined_elsewhere(x)) {
+        bool skip_body = skip_bodies_defined_elsewhere
+                && ASRUtils::is_defined_elsewhere(x);
+        if (skip_body) {
             check_intrinsic_function = false;
         }
         std::vector<std::string> function_dependencies_copy = function_dependencies;
@@ -5450,15 +5659,23 @@ public:
                 "A type-set restriction must have an explicit capability proof");
         }
         id_symtab_map[x.m_symtab->counter] = x.m_symtab;
-        for (auto &a : x.m_symtab->get_scope()) {
-            LCOMPILERS_ASSERT(a.second);
-            this->visit_symbol(*a.second);
+        if (!skip_body) {
+            for (auto &a : x.m_symtab->get_scope()) {
+                LCOMPILERS_ASSERT(a.second);
+                this->visit_symbol(*a.second);
+            }
         }
         visit_ttype(*x.m_function_signature);
         for (size_t i=0; i<x.n_args; i++) {
             LCOMPILERS_ASSERT(x.m_args[i]);
             require_own_symbol(x.m_args[i], func_name,
                 "dummy argument " + std::to_string(i + 1));
+            if (skip_body && ASR::is_a<ASR::Var_t>(*x.m_args[i])) {
+                ASR::symbol_t *arg_sym = ASR::down_cast<ASR::Var_t>(x.m_args[i])->m_v;
+                if (arg_sym != nullptr && ASRUtils::symbol_parent_symtab(arg_sym) == current_symtab) {
+                    this->visit_symbol(*arg_sym);
+                }
+            }
             visit_expr(*x.m_args[i]);
         }
         if (ASRUtils::has_trait_out_cleanup(x) ||
@@ -5468,9 +5685,11 @@ public:
                 "asr.verify.trait_component.cleanup_effects",
                 "Trait ownership cleanup must retain its unchecked dynamic lifecycle effects");
         }
-        for (size_t i=0; i<x.n_body; i++) {
-            LCOMPILERS_ASSERT(x.m_body[i]);
-            visit_stmt(*x.m_body[i]);
+        if (!skip_body) {
+            for (size_t i=0; i<x.n_body; i++) {
+                LCOMPILERS_ASSERT(x.m_body[i]);
+                visit_stmt(*x.m_body[i]);
+            }
         }
         if (check_external && (x.m_side_effect_free || x.m_deterministic)) {
             bool own_effects = ASR::has_trait_lifecycle_effects(x.m_body, x.n_body);
@@ -5486,6 +5705,12 @@ public:
         }
         if (x.m_return_var) {
             require_own_symbol(x.m_return_var, func_name, "result variable");
+            if (skip_body && ASR::is_a<ASR::Var_t>(*x.m_return_var)) {
+                ASR::symbol_t *ret_sym = ASR::down_cast<ASR::Var_t>(x.m_return_var)->m_v;
+                if (ret_sym != nullptr && ASRUtils::symbol_parent_symtab(ret_sym) == current_symtab) {
+                    this->visit_symbol(*ret_sym);
+                }
+            }
             visit_expr(*x.m_return_var);
         }
         // A function has a result variable, which code generators lower its
@@ -5500,7 +5725,11 @@ public:
                                    x.m_name, x.base.base.loc);
         verify_elemental_arguments(x);
         verify_argument_memory_spaces(x);
-        verify_frames_bound(x.m_symtab, x.m_body, x.n_body);
+        verify_bindc_string_descriptor_dummies(x);
+        if (!skip_body) {
+            verify_frames_bound(x.m_symtab, x.m_body, x.n_body);
+            verify_purity_flags(x);
+        }
         if (check_string_length_arguments) verify_hidden_string_lengths(x);
         if (x.m_gpu) verify_gpu_kernel_layout(x);
         require_id(!x.m_interface_body
@@ -5523,21 +5752,23 @@ public:
             require(dep_sym != nullptr,
                             "Dependency " + found_dep +  " is inside symbol table " + std::string(x.m_name));
         }
-        // Check if there are unnecessary dependencies
-        // present in the dependency list of the function
-        for( size_t i = 0; i < x.n_dependencies; i++ ) {
-            std::string found_dep = x.m_dependencies[i];
-            require(std::find(function_dependencies.begin(), function_dependencies.end(), found_dep) != function_dependencies.end(),
-                    "Function " + std::string(x.m_name) + " doesn't depend on " + found_dep +
-                    " but is found in its dependency list.");
-        }
+        if (!skip_body) {
+            // Check if there are unnecessary dependencies
+            // present in the dependency list of the function
+            for( size_t i = 0; i < x.n_dependencies; i++ ) {
+                std::string found_dep = x.m_dependencies[i];
+                require(std::find(function_dependencies.begin(), function_dependencies.end(), found_dep) != function_dependencies.end(),
+                        "Function " + std::string(x.m_name) + " doesn't depend on " + found_dep +
+                        " but is found in its dependency list.");
+            }
 
-        // Check if all the dependencies found are
-        // present in the dependency list of the function
-        for( auto& found_dep: function_dependencies ) {
-            require(present(x.m_dependencies, x.n_dependencies, found_dep),
-                    "Function " + std::string(x.m_name) + " depends on " + found_dep +
-                    " but isn't found in its dependency list.");
+            // Check if all the dependencies found are
+            // present in the dependency list of the function
+            for( auto& found_dep: function_dependencies ) {
+                require(present(x.m_dependencies, x.n_dependencies, found_dep),
+                        "Function " + std::string(x.m_name) + " depends on " + found_dep +
+                        " but isn't found in its dependency list.");
+            }
         }
 
         ASR::FunctionType_t *function_type =
@@ -7242,6 +7473,8 @@ public:
                     "AssumedLength-string variable should be a dummy variable (intent IN or OUT or INOUT) or a function return variable.");
             }
         }
+        std::unordered_set<const StructType_t*> saved_visited_struct_types;
+        saved_visited_struct_types.swap(visited_struct_types[current_symtab]);
         if (x.m_symbolic_value)
             visit_expr(*x.m_symbolic_value);
         if (x.m_value)
@@ -7264,6 +7497,7 @@ public:
                 visit_expr(*x.m_codims[i].m_end);
             }
         }
+        visited_struct_types[current_symtab].swap(saved_visited_struct_types);
 
         verify_unique_dependencies(x.m_dependencies, x.n_dependencies,
                                    x.m_name, x.base.base.loc);
@@ -8306,6 +8540,12 @@ public:
     }
 
     void visit_ArrayItem(const ArrayItem_t &x) {
+        if (x.m_type != nullptr) {
+            require_id(!ASRUtils::is_allocatable(x.m_type) &&
+                !ASRUtils::is_pointer(x.m_type),
+                "asr.verify.array_item.allocatable_or_pointer",
+                "ArrayItem::m_type must not be Allocatable or Pointer");
+        }
         require_id(!x.m_in_bounds || !ASRUtils::is_array(x.m_type),
             "asr.verify.array_item.in_bounds_array",
             "only a reference to a single element can be known to be in bounds");
@@ -10625,6 +10865,9 @@ public:
     size_t struct_signature_depth = 0;
 
     void visit_StructType(const StructType_t& x) {
+        if (!visited_struct_types[current_symtab].insert(&x).second) {
+            return;
+        }
         struct_signature_depth++;
         for (size_t i = 0; i < x.n_data_member_types; i++) {
             visit_member_type(*x.m_data_member_types[i]);
@@ -11430,6 +11673,17 @@ public:
                     " \"StringArraySinglePointer\" must have string physical"
                     " type \"CChar\", not \"DescriptorString\"")
             }
+            // A descriptor-backed array holds its elements' length in the
+            // descriptor, which plain C characters cannot carry.
+            if(x.m_physical_type == ASR::DescriptorArray ||
+                    x.m_physical_type == ASR::AssumedRankArray){
+                ASR::String_t* str = ASR::down_cast<ASR::String_t>(
+                    ASRUtils::extract_type(x.m_type));
+                require(str->m_physical_type == ASR::DescriptorString,
+                    "Array of strings with physical type \"DescriptorArray\""
+                    " or \"AssumedRankArray\" must have string physical type"
+                    " \"DescriptorString\", not \"CChar\"")
+            }
         }
         if(ASRUtils::is_class_type(x.m_type)){
             require(x.m_physical_type != ASR::FixedSizeArray,
@@ -11647,9 +11901,14 @@ public:
         // array of derived-type objects, is an array of the same rank.
         require(ASR::is_a<ASR::String_t>(*ASRUtils::type_get_past_array(x.m_type)),
             "StringSection return type must be a string")
-        require(ASRUtils::extract_n_dims_from_ttype(x.m_type) ==
-                ASRUtils::extract_n_dims_from_ttype(ASRUtils::expr_type(x.m_arg)),
-            "StringSection must have the rank of its string")
+        // x.m_arg may reference an ExternalSymbol, which cannot be
+        // dereferenced before externals are resolved (e.g. during modfile
+        // deserialization), so only check its rank when check_external is set.
+        if (check_external) {
+            require(ASRUtils::extract_n_dims_from_ttype(x.m_type) ==
+                    ASRUtils::extract_n_dims_from_ttype(ASRUtils::expr_type(x.m_arg)),
+                "StringSection must have the rank of its string")
+        }
         require(ASRUtils::get_string_type(x.m_type)->m_len, "StringSection's string-return node must have length expression (NOT nullptr)")
         BaseWalkVisitor<VerifyVisitor>::visit_StringSection(x);
     }
@@ -11828,6 +12087,15 @@ public:
         // unformatted output.
         require(!x.m_is_formatted || x.m_overloaded == nullptr,
             "FileWrite::m_overloaded must be nil for formatted output");
+        // Unformatted output has no record terminator. On an unformatted
+        // FileWrite, `end` can only be the empty string: the statement writes
+        // a part of a record that a later FileWrite to the same unit
+        // completes.
+        require(x.m_is_formatted || x.m_end == nullptr ||
+            (is_a<StringConstant_t>(*x.m_end) &&
+                down_cast<StringConstant_t>(x.m_end)->m_s[0] == '\0'),
+            "FileWrite::m_end of unformatted output must be nil or an empty "
+            "StringConstant");
         if (check_string_format_array_args && !x.m_overloaded && !x.m_nml) {
             verify_transfer_arrays(x.m_unit, x.m_values, x.n_values, false);
         }
@@ -11903,6 +12171,10 @@ public:
 
     void verify_sync_stat_list(const std::string &stmt_name, const Location &loc, ASR::expr_t *stat, ASR::expr_t *errmsg,
             const std::string &stat_name="m_stat", const std::string &errmsg_name="m_errmsg") {
+        // stat/errmsg may reference an ExternalSymbol, which cannot be
+        // dereferenced before externals are resolved (e.g. during modfile
+        // deserialization), so only check their types when check_external is set.
+        if (!check_external) return;
         if (stat) {
             ASR::ttype_t *stat_type = ASRUtils::expr_type(stat);
             require_with_loc(!ASRUtils::is_array(stat_type),
@@ -11933,7 +12205,7 @@ public:
     }
 
     void visit_SyncImages(const SyncImages_t &x) {
-        if (x.m_image_set) {
+        if (check_external && x.m_image_set) {
             ASR::ttype_t *image_set_type = ASRUtils::expr_type(x.m_image_set);
             require(!ASRUtils::is_array(image_set_type) || ASRUtils::extract_n_dims_from_ttype(image_set_type) == 1,
                 "SyncImages::m_image_set must be a scalar");
@@ -11961,18 +12233,20 @@ public:
     }
 
     void visit_FormTeam(const FormTeam_t &x) {
-        ASR::ttype_t *team_number_type = ASRUtils::expr_type(x.m_team_number);
-        require(!ASRUtils::is_array(team_number_type),
-            "FormTeam::m_team_number must be a scalar");
-        require(ASRUtils::is_integer(*team_number_type),
-            "FormTeam::m_team_number must be of integer type");
+        if (check_external) {
+            ASR::ttype_t *team_number_type = ASRUtils::expr_type(x.m_team_number);
+            require(!ASRUtils::is_array(team_number_type),
+                "FormTeam::m_team_number must be a scalar");
+            require(ASRUtils::is_integer(*team_number_type),
+                "FormTeam::m_team_number must be of integer type");
 
-        if (x.m_new_index) {
-            ASR::ttype_t *new_index_type = ASRUtils::expr_type(x.m_new_index);
-            require(!ASRUtils::is_array(new_index_type),
-                "FormTeam::m_new_index must be a scalar");
-            require(ASRUtils::is_integer(*new_index_type),
-                "FormTeam::m_new_index must be of integer type");
+            if (x.m_new_index) {
+                ASR::ttype_t *new_index_type = ASRUtils::expr_type(x.m_new_index);
+                require(!ASRUtils::is_array(new_index_type),
+                    "FormTeam::m_new_index must be a scalar");
+                require(ASRUtils::is_integer(*new_index_type),
+                    "FormTeam::m_new_index must be of integer type");
+            }
         }
         verify_sync_stat_list("FormTeam", x.base.base.loc, x.m_stat, x.m_errmsg);
         BaseWalkVisitor<VerifyVisitor>::visit_FormTeam(x);
@@ -12055,6 +12329,19 @@ public:
                     vars = c->m_vars; n_vars = c->n_vars;
                     break;
                 }
+                case ASR::omp_clauseType::OMPIf: {
+                    ASR::OMPIf_t *c =
+                        ASR::down_cast<ASR::OMPIf_t>(x.m_clauses[i]);
+                    require(c->m_condition != nullptr,
+                        "the condition of an OMPIf clause must not be null");
+                    ASR::ttype_t *t = ASRUtils::type_get_past_allocatable_pointer(
+                        ASRUtils::expr_type(c->m_condition));
+                    require(ASR::is_a<ASR::Logical_t>(*t)
+                        && !ASRUtils::is_array(t),
+                        "the condition of an OMPIf clause must be a "
+                        "scalar logical");
+                    break;
+                }
                 case ASR::omp_clauseType::OMPOverwrite: {
                     ASR::OMPOverwrite_t *c =
                         ASR::down_cast<ASR::OMPOverwrite_t>(x.m_clauses[i]);
@@ -12075,6 +12362,30 @@ public:
                         && !ASRUtils::is_array(t),
                         "the condition of an OMPOverwrite clause must be a "
                         "scalar logical");
+                    break;
+                }
+                case ASR::omp_clauseType::OMPNumThreads: {
+                    ASR::OMPNumThreads_t *c =
+                        ASR::down_cast<ASR::OMPNumThreads_t>(x.m_clauses[i]);
+                    require(c->m_num_threads != nullptr,
+                        "OMPNumThreads::m_num_threads must not be null");
+                    ASR::ttype_t *t = ASRUtils::type_get_past_allocatable_pointer(
+                        ASRUtils::expr_type(c->m_num_threads));
+                    require(ASR::is_a<ASR::Integer_t>(*t)
+                        && !ASRUtils::is_array(t),
+                        "OMPNumThreads::m_num_threads must be a scalar integer");
+                    break;
+                }
+                case ASR::omp_clauseType::OMPSchedule: {
+                    ASR::OMPSchedule_t *c =
+                        ASR::down_cast<ASR::OMPSchedule_t>(x.m_clauses[i]);
+                    if (c->m_chunk_size != nullptr) {
+                        ASR::ttype_t *t = ASRUtils::type_get_past_allocatable_pointer(
+                            ASRUtils::expr_type(c->m_chunk_size));
+                        require(ASR::is_a<ASR::Integer_t>(*t)
+                            && !ASRUtils::is_array(t),
+                            "OMPSchedule::m_chunk_size must be a scalar integer");
+                    }
                     break;
                 }
                 default: break;

@@ -87,8 +87,9 @@
                                                     7
                                                     1_intvector_push_back
                                                     8 push_back
-                                                    intvector
-                                                    []
+                                                    template_vector_m
+                                                    [main
+                                                    intvector]
                                                     push_back
                                                     Public
                                                 ),
@@ -314,8 +315,8 @@
                                                     )]
                                                     ()
                                                     Private
-                                                    .true.
-                                                    .true.
+                                                    .false.
+                                                    .false.
                                                     ()
                                                 ),
                                             __asr_resize:
@@ -696,8 +697,8 @@
                                                     )]
                                                     ()
                                                     Private
-                                                    .true.
-                                                    .true.
+                                                    .false.
+                                                    .false.
                                                     ()
                                                 ),
                                             intvector:
@@ -914,8 +915,8 @@
                                     )]
                                     ()
                                     Public
-                                    .true.
-                                    .true.
+                                    .false.
+                                    .false.
                                     ()
                                 ),
                             vector_t:
@@ -933,8 +934,9 @@
                                                                     5
                                                                     1_vector_resize
                                                                     4 resize
-                                                                    vector
-                                                                    []
+                                                                    template_vector_m
+                                                                    [vector_t
+                                                                    vector]
                                                                     resize
                                                                     Public
                                                                 ),
@@ -1164,8 +1166,8 @@
                                                     )]
                                                     ()
                                                     Private
-                                                    .true.
-                                                    .true.
+                                                    .false.
+                                                    .false.
                                                     ()
                                                 ),
                                             resize:
@@ -1586,8 +1588,8 @@
                                                     )]
                                                     ()
                                                     Private
-                                                    .true.
-                                                    .true.
+                                                    .false.
+                                                    .false.
                                                     ()
                                                 ),
                                             t:

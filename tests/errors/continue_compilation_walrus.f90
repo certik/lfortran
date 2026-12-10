@@ -6,6 +6,12 @@ program continue_compilation_walrus
     y := 10
 end program
 
+subroutine check_char_array(a)
+    implicit none
+    character(*), intent(in) :: a(2)
+    b := a
+end subroutine
+
 subroutine inferred_loop_redeclaration
     implicit none
     integer :: i
@@ -52,6 +58,12 @@ end subroutine
 subroutine inferred_implied_nested_index
     implicit none
     arr := [((i, i := 1, 2), i := 1, 2)]
+end subroutine
+
+subroutine inferred_implied_mixed_nested_index
+    implicit none
+    integer :: i
+    arr := [((i, i := 1, 2), i = 1, 2)]
 end subroutine
 
 subroutine inferred_implied_unknown_shape(n)

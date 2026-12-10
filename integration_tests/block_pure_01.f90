@@ -16,6 +16,7 @@ contains
             end do
         end block
     end function
+
     pure integer function twice(value)
         integer, intent(in) :: value
         twice = 2 * value

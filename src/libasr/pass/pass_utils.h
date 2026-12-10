@@ -10,6 +10,7 @@
 #include <cctype>
 #include <deque>
 #include <functional>
+#include <unordered_set>
 
 namespace LCompilers {
 
@@ -210,14 +211,30 @@ namespace LCompilers {
     class LocalSymbolFinder: public ASR::BaseWalkVisitor<LocalSymbolFinder> {
         public:
             bool found = false;
+            SymbolTable* target_scope = nullptr;
+            bool is_invisible_in_target(ASR::symbol_t* sym) {
+                if( !only_locally_visible(sym) ) return false;
+                if( target_scope != nullptr ) {
+                    ASR::symbol_t* past = ASRUtils::symbol_get_past_external(sym);
+                    SymbolTable* sym_scope = past ? ASRUtils::symbol_parent_symtab(past) : nullptr;
+                    for( SymbolTable* s = target_scope; s != nullptr; s = s->parent ) {
+                        if( s == sym_scope ) return false;
+                    }
+                }
+                return true;
+            }
             void visit_Var(const ASR::Var_t& x) {
-                if( only_locally_visible(x.m_v) ) found = true;
+                if( is_invisible_in_target(x.m_v) ) found = true;
                 ASR::symbol_t* v = ASRUtils::symbol_get_past_external(x.m_v);
                 if( v != nullptr && ASR::is_a<ASR::Variable_t>(*v) &&
-                    only_locally_visible(ASR::down_cast<ASR::Variable_t>(
+                    is_invisible_in_target(ASR::down_cast<ASR::Variable_t>(
                         v)->m_type_declaration) ) {
                     found = true;
                 }
+            }
+            void visit_FunctionCall(const ASR::FunctionCall_t& x) {
+                if( is_invisible_in_target(x.m_name) ) found = true;
+                ASR::BaseWalkVisitor<LocalSymbolFinder>::visit_FunctionCall(x);
             }
     };
 
@@ -246,6 +263,7 @@ namespace LCompilers {
             ASR::expr_t* expr) {
         if( caller_scope == nullptr || expr == nullptr ) return global_scope;
         LocalSymbolFinder finder;
+        finder.target_scope = global_scope;
         finder.visit_expr(*expr);
         return finder.found ? caller_scope : global_scope;
     }
@@ -320,6 +338,17 @@ namespace LCompilers {
     // helpers must not clash at link time.
     void make_new_tu_functions_private(ASR::TranslationUnit_t &unit,
         const std::function<void()> &instantiate);
+
+    // The procedures defined in another translation unit
+    // (`ASRUtils::is_defined_elsewhere`) whose dummy argument and result
+    // declarations the code compiled in this one can evaluate: those it
+    // calls or otherwise names, those named in the declarations of such a
+    // procedure, and, conservatively, every procedure bound to a derived
+    // type, which code a pass creates can call. A code generator that only
+    // declares the procedures defined elsewhere needs the declarations of
+    // no others lowered.
+    std::set<const ASR::Function_t*> procedures_defined_elsewhere_used(
+        ASR::TranslationUnit_t &unit);
 
 
         ASR::asr_t* make_Assignment_t_util(Allocator &al, const Location &a_loc,
@@ -457,6 +486,11 @@ namespace LCompilers {
         // while the object is allocated. An object of rank 0 never differs.
         ASR::expr_t* make_shape_differs(Allocator &al, const Location &loc,
             const ASR::alloc_arg_t& alloc_arg, ASR::ttype_t* idx_type);
+
+        // The variable whose dynamic type a polymorphic array `value` has,
+        // or nullptr when the value is not polymorphic or that variable is
+        // not known. A section of an array has the dynamic type of the array.
+        ASR::expr_t* get_polymorphic_array_mold(Allocator &al, ASR::expr_t* value);
 
         ASR::stmt_t* create_do_loop_helper_unpack(Allocator &al, const Location &loc,
             std::vector<ASR::expr_t*> do_loop_variables, ASR::expr_t* vector, ASR::expr_t* mask,
@@ -808,6 +842,7 @@ namespace LCompilers {
                 bool _return_var_or_intent_out = false;
                 SymbolTable* current_scope;
                 std::string current_name;
+                std::unordered_set<const ASR::StructType_t*> visited_struct_types_;
 
             public:
 
@@ -832,7 +867,10 @@ namespace LCompilers {
                     function_dependencies.reserve(al, 1);
                     bool fill_function_dependencies_copy = fill_function_dependencies;
                     fill_function_dependencies = true;
+                    std::unordered_set<const ASR::StructType_t*> saved_struct_types;
+                    saved_struct_types.swap(this->visited_struct_types_);
                     BaseWalkVisitor<UpdateDependenciesVisitor>::visit_Function(x);
+                    this->visited_struct_types_.swap(saved_struct_types);
                     xx.m_dependencies = function_dependencies.p;
                     xx.n_dependencies = function_dependencies.size();
                     fill_function_dependencies = fill_function_dependencies_copy;
@@ -846,8 +884,16 @@ namespace LCompilers {
                 void visit_Program(const ASR::Program_t& x){
                     SymbolTable* current_scope_copy = current_scope;
                     current_scope = x.m_symtab;
+                    std::unordered_set<const ASR::StructType_t*> saved_struct_types;
+                    saved_struct_types.swap(this->visited_struct_types_);
                     BaseWalkVisitor::visit_Program(x);
+                    this->visited_struct_types_.swap(saved_struct_types);
                     current_scope = current_scope_copy;
+                }
+
+                void visit_StructType(const ASR::StructType_t& x) {
+                    if (!this->visited_struct_types_.insert(&x).second) return;
+                    BaseWalkVisitor<UpdateDependenciesVisitor>::visit_StructType(x);
                 }
 
                 void visit_Module(const ASR::Module_t& x) {
@@ -858,7 +904,10 @@ namespace LCompilers {
                     module_dependencies.reserve(al, 1);
                     bool fill_module_dependencies_copy = fill_module_dependencies;
                     fill_module_dependencies = true;
+                    std::unordered_set<const ASR::StructType_t*> saved_struct_types;
+                    saved_struct_types.swap(this->visited_struct_types_);
                     BaseWalkVisitor<UpdateDependenciesVisitor>::visit_Module(x);
+                    this->visited_struct_types_.swap(saved_struct_types);
                     for( size_t i = 0; i < xx.n_dependencies; i++ ) {
                         module_dependencies.push_back(al, xx.m_dependencies[i]);
                     }
@@ -879,7 +928,10 @@ namespace LCompilers {
                     _return_var_or_intent_out = (x.m_intent == ASR::intentType::Out ||
                                                 x.m_intent == ASR::intentType::ReturnVar ||
                                                 x.m_intent == ASR::intentType::InOut);
+                    std::unordered_set<const ASR::StructType_t*> saved_struct_types;
+                    saved_struct_types.swap(this->visited_struct_types_);
                     BaseWalkVisitor<UpdateDependenciesVisitor>::visit_Variable(x);
+                    this->visited_struct_types_.swap(saved_struct_types);
                     _return_var_or_intent_out = false;
                     xx.n_dependencies = variable_dependencies.size();
                     xx.m_dependencies = variable_dependencies.p;
@@ -1210,10 +1262,11 @@ namespace LCompilers {
                     // there is no previous value to reset there. A component
                     // that is not allocatable reaches this lowering with a
                     // value: the frontend requires a data source or a default
-                    // for it (a pointer component's `=> null()` counts) and
-                    // fills the default in. See #13304 — a derived-type
-                    // component whose own components are all allocatable would
-                    // need this guard revisited.
+                    // for it (a pointer component's `=> null()` counts, and an
+                    // omitted derived-type component whose type has default
+                    // initialization or allocatable components is filled in as
+                    // a nested StructConstructor whose own omitted allocatable
+                    // components are deallocated when it is lowered).
                     if( inside_symtab || !ASRUtils::is_allocatable(
                             ASRUtils::symbol_type(member)) ) {
                         continue ;

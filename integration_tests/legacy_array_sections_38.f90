@@ -1,41 +1,26 @@
-module legacy_array_sections_38_m
+module legacy_array_sections_38_mod
     implicit none
+    type :: crop_t
+        real, pointer :: pm(:) => null()
+    end type crop_t
 contains
-    subroutine run(shape, expected)
-        integer, intent(in) :: shape(:)
-        real, intent(in) :: expected
-        real :: a(8)
-        integer :: i
-        a = [(real(i), i = 1, 8)]
-        if (shape_first(shape, a(2), 1) /= expected) error stop 1
-        if (array_first(a(2), shape, 1) /= expected) error stop 2
-    contains
-        pure real function array_first(x, shape, dim) result(total)
-            integer, intent(in) :: shape(:), dim
-            real, intent(in) :: x(shape(1))
-            integer :: k
-            total = 0
-            ! A variable DIM preserves the inquiry on the inlined descriptor.
-            do k = 1, size(x, dim)
-                total = total + x(k)
-            end do
-        end function array_first
-
-        pure real function shape_first(shape, x, dim) result(total)
-            integer, intent(in) :: shape(:), dim
-            real, intent(in) :: x(shape(1))
-            integer :: k
-            total = 0
-            do k = 1, size(x, dim)
-                total = total + x(k)
-            end do
-        end function shape_first
-    end subroutine run
-end module legacy_array_sections_38_m
+    subroutine set_one(x)
+        real, intent(inout) :: x(1)
+        x(1) = 42.0
+    end subroutine set_one
+end module legacy_array_sections_38_mod
 
 program legacy_array_sections_38
-    use legacy_array_sections_38_m
+    use legacy_array_sections_38_mod
     implicit none
-    call run([3], 9.)
-    call run([5], 20.)
+    type(crop_t) :: c
+    allocate(c%pm(4))
+    c%pm = 0.0
+    associate(pm => c%pm)
+        call set_one(pm(2))
+    end associate
+    print *, c%pm
+    if (abs(c%pm(2) - 42.0) > 1.0e-6) error stop
+    if (abs(c%pm(1)) > 1.0e-6 .or. abs(c%pm(3)) > 1.0e-6) error stop
+    deallocate(c%pm)
 end program legacy_array_sections_38

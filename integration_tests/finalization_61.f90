@@ -1,65 +1,91 @@
+! Procedures whose locals are finalized at their end call a FINAL
+! procedure, so a caller must see the side effects of the call.
 module finalization_61_m
     implicit none
-    integer :: events = 0
-    type :: Parent
-        integer :: n = 17
+    integer :: finalizations = 0
+
+    type :: obj_t
+        integer :: dummy = 0
     contains
-        final :: parent_final
+        final :: count_finalizations
     end type
-    type :: Leaf
-        integer, allocatable :: data(:)
-    contains
-        final :: leaf_final
+
+    type :: holder_t
+        type(obj_t) :: obj
     end type
-    type, extends(Parent) :: Child
-        type(Leaf), allocatable :: leaf
-    contains
-        final :: child_final
+
+    type :: alloc_holder_t
+        type(obj_t), allocatable :: obj
     end type
-    type :: Envelope
-        type(Child), allocatable :: parts(:)
-    end type
+
 contains
-    impure elemental subroutine child_final(self)
-        type(Child), intent(inout) :: self
-        events = 10 * events + 2
+
+    subroutine count_finalizations(self)
+        type(obj_t), intent(inout) :: self
+        finalizations = finalizations + 1
+        self%dummy = 0
     end subroutine
-    impure elemental subroutine parent_final(self)
-        type(Parent), intent(inout) :: self
-        events = 10 * events + 1
+
+    subroutine local_obj(n)
+        integer, intent(in) :: n
+        type(obj_t) :: obj
+        obj%dummy = n
     end subroutine
-    impure elemental subroutine leaf_final(self)
-        type(Leaf), intent(inout) :: self
-        if (any(self%data /= 5)) error stop 10
-        events = 10 * events + 3
+
+    subroutine local_component(n)
+        integer, intent(in) :: n
+        type(holder_t) :: h
+        h%obj%dummy = n
     end subroutine
+
+    subroutine local_alloc_component(n)
+        integer, intent(in) :: n
+        type(alloc_holder_t) :: h
+        h%obj = obj_t(n)
+    end subroutine
+
+    subroutine block_local(n)
+        integer, intent(in) :: n
+        block
+            type(obj_t) :: obj
+            obj%dummy = n
+        end block
+    end subroutine
+
+    integer function local_in_function(n) result(r)
+        integer, intent(in) :: n
+        type(obj_t) :: obj
+        obj%dummy = n
+        r = obj%dummy + 1
+    end function
+
 end module
 
 program finalization_61
     use finalization_61_m
     implicit none
-    type(Envelope) :: source, empty
-    type(Envelope), allocatable :: owner
-    integer :: i
-    allocate(source%parts(2))
-    do i = 1, 2
-        allocate(source%parts(i)%leaf)
-        allocate(source%parts(i)%leaf%data(3))
-        source%parts(i)%leaf%data = 5
-    end do
-    allocate(owner, source=source)
-    if (events /= 0) error stop 1
-    owner = source
-    if (events /= 223311) error stop 2
-    events = 0
-    owner = empty
-    if (events /= 223311) error stop 3
-    events = 0
-    owner = source
-    if (events /= 0) error stop 4
-    deallocate(owner)
-    if (events /= 223311) error stop 5
-    events = 0
-    deallocate(source%parts)
-    if (events /= 223311) error stop 6
+    integer :: before, r
+
+    before = finalizations
+    call local_obj(1)
+    if (finalizations - before /= 1) error stop 1
+
+    before = finalizations
+    call local_component(2)
+    if (finalizations - before /= 1) error stop 2
+
+    before = finalizations
+    call local_alloc_component(3)
+    if (finalizations - before < 1) error stop 3
+
+    before = finalizations
+    call block_local(4)
+    if (finalizations - before /= 1) error stop 4
+
+    before = finalizations
+    r = local_in_function(5)
+    if (r /= 6) error stop 5
+    if (finalizations - before /= 1) error stop 6
+
+    print *, "ok"
 end program

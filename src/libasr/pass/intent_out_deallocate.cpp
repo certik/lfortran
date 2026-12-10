@@ -579,6 +579,49 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
         }
     }
 
+    // Default-initialize the elements of derived-type array components (that
+    // have no default of their own) of `struct_expr` and of its derived-type
+    // components: what the code generator's entry initialization of a scalar
+    // `intent(out)` dummy leaves out.
+    void emit_array_element_default_init_stmts(
+            ASR::expr_t* struct_expr,
+            ASR::Struct_t* struct_type,
+            SymbolTable* current_scope,
+            const Location& loc,
+            Vec<ASR::stmt_t*>& out_stmts) {
+        for (ASR::Struct_t* st = struct_type; st != nullptr;
+                st = st->m_parent ? ASR::down_cast<ASR::Struct_t>(
+                    ASRUtils::symbol_get_past_external(st->m_parent))
+                    : nullptr) {
+            for (auto& m : st->m_symtab->get_scope()) {
+                if (!ASR::is_a<ASR::Variable_t>(*m.second)) continue;
+                ASR::Variable_t* m_var = ASR::down_cast<ASR::Variable_t>(
+                    m.second);
+                if (m_var->m_symbolic_value != nullptr) continue;
+                ASR::Struct_t* m_struct = component_struct_type(m_var);
+                if (m_struct != nullptr &&
+                        !ASRUtils::is_class_type(m_var->m_type)) {
+                    ASR::expr_t* nested_expr = ASRUtils::EXPR(
+                        ASRUtils::getStructInstanceMember_t(al, loc,
+                            (ASR::asr_t*)struct_expr, m.second, m.second,
+                            current_scope));
+                    emit_array_element_default_init_stmts(nested_expr,
+                        m_struct, current_scope, loc, out_stmts);
+                    continue;
+                }
+                ASR::Struct_t* elem_struct = array_component_struct_type(m_var);
+                if (elem_struct != nullptr) {
+                    ASR::expr_t* arr_expr = ASRUtils::EXPR(
+                        ASRUtils::getStructInstanceMember_t(al, loc,
+                            (ASR::asr_t*)struct_expr, m.second, m.second,
+                            current_scope));
+                    emit_array_component_default_init_stmts(arr_expr,
+                        elem_struct, nullptr, current_scope, loc, out_stmts);
+                }
+            }
+        }
+    }
+
     // Whether finalizing an entity of this type emits anything: the type has
     // a final subroutine, or one of its components (or a component it
     // inherits) is of a type for which this holds.  A component whose type
@@ -591,9 +634,9 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
             return false;
         }
         visited.insert(st);
-        if (st->n_member_functions > 0) return true;
         ASR::Struct_t* level = st;
         while (level != nullptr) {
+            if (level->n_member_functions > 0) return true;
             for (auto& m : level->m_symtab->get_scope()) {
                 if (!ASR::is_a<ASR::Variable_t>(*m.second)) continue;
                 ASR::Variable_t* m_var = ASR::down_cast<ASR::Variable_t>(
@@ -961,42 +1004,6 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
         }
     }
 
-    // The default initialization of the elements of the array components of
-    // derived type, without a default of their own, of `struct_expr` and of
-    // its derived type components: what the code generator's entry
-    // initialization of an intent(out) dummy leaves out.
-    void emit_array_element_default_init_stmts(ASR::expr_t* struct_expr,
-            ASR::Struct_t* struct_type, SymbolTable* scope,
-            const Location& loc, Vec<ASR::stmt_t*>& out_stmts) {
-        for (ASR::Struct_t* st = struct_type; st != nullptr;
-                st = st->m_parent ? ASR::down_cast<ASR::Struct_t>(
-                    ASRUtils::symbol_get_past_external(st->m_parent))
-                    : nullptr) {
-            for (auto& m : st->m_symtab->get_scope()) {
-                if (!ASR::is_a<ASR::Variable_t>(*m.second)) continue;
-                ASR::Variable_t* m_var = ASR::down_cast<ASR::Variable_t>(
-                    m.second);
-                if (m_var->m_symbolic_value != nullptr) continue;
-                ASR::Struct_t* m_struct = component_struct_type(m_var);
-                ASR::Struct_t* elem_struct = array_component_struct_type(
-                    m_var);
-                if (m_struct != nullptr &&
-                        !ASRUtils::is_class_type(m_var->m_type)) {
-                    emit_array_element_default_init_stmts(ASRUtils::EXPR(
-                        ASRUtils::getStructInstanceMember_t(al, loc,
-                            (ASR::asr_t*)struct_expr, m.second, m.second,
-                            scope)), m_struct, scope, loc, out_stmts);
-                } else if (elem_struct != nullptr) {
-                    emit_array_component_default_init_stmts(ASRUtils::EXPR(
-                        ASRUtils::getStructInstanceMember_t(al, loc,
-                            (ASR::asr_t*)struct_expr, m.second, m.second,
-                            scope)), elem_struct, nullptr, scope, loc,
-                        out_stmts);
-                }
-            }
-        }
-    }
-
     // Helper: Wrap statement in optional presence check if needed
     ASR::stmt_t* wrap_optional_check(Location loc, ASR::expr_t* var_expr,
                                       ASR::presenceType presence, ASR::stmt_t* stmt_to_wrap) {
@@ -1099,7 +1106,7 @@ public:
             emit_final_calls(entity, struct_type, scope, loc, out_stmts);
         }
         emit_struct_component_finalize_stmts(entity, struct_type, scope, loc,
-            out_stmts);
+            out_stmts, !ASRUtils::is_array(ASRUtils::expr_type(entity)));
     }
 
     // Compiler-generated intrinsic implementations handle their own
@@ -1197,6 +1204,12 @@ public:
             ASR::Struct_t* struct_type = ASR::down_cast<ASR::Struct_t>(
                 ASRUtils::symbol_get_past_external(arg_var->m_type_declaration));
 
+            // Fortran 2018 7.5.6.3 p7: an actual argument corresponding
+            // to a nonpointer, nonallocatable `intent(out)` dummy is
+            // finalized when the procedure is invoked.  7.5.6.2 defines
+            // that as calling the type's own final subroutines and then
+            // finalizing its finalizable components, so a type without a
+            // final subroutine of its own still has work to do here.
             bool is_polymorphic = ASRUtils::is_class_type(
                 arg_var->m_type);
             // Its reset follows the dynamic type, which the code

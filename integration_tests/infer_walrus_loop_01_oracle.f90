@@ -1,11 +1,17 @@
 program infer_walrus_loop_01_oracle
     implicit none
+    type :: item_t
+        integer :: x
+    end type
     integer :: calls = 0, total = 0
-    integer :: i, j, l
+    integer :: i, j, l, m, n, ptr_sum
     integer(8) :: k, q
+    integer, target :: ptr_start = 1
+    integer, pointer :: p
     real :: tmp, values(10), arr(10)
-    integer :: nested(4), triplets(9)
+    integer :: nested(4), triplets(9), ptr_arr(3)
     integer(8) :: descending(3)
+    type(item_t) :: items(3) = [(item_t(m), m = 1, 3)]
 
     do i = 1, 10
         tmp = real(i)
@@ -43,6 +49,16 @@ program infer_walrus_loop_01_oracle
     j = 77
     l = 88
     if (j /= 77 .or. l /= 88) error stop 12
+
+    p => ptr_start
+    ptr_sum = 0
+    do m = p, 3
+        ptr_sum = ptr_sum + m
+    end do
+    if (ptr_sum /= 6) error stop 13
+    ptr_arr = [(n, n = p, 3)]
+    if (any(ptr_arr /= [1, 2, 3])) error stop 14
+    if (any(items%x /= [1, 2, 3])) error stop 15
 contains
     function first(count) result(start)
         integer, intent(inout) :: count

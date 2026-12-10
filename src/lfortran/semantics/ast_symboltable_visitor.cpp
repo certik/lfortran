@@ -220,9 +220,11 @@ public:
     struct ImplicitNoneScope {
         SymbolTableVisitor &v;
         bool enclosing;
+        ImplicitNoneExternalScope external_scope;
 
         ImplicitNoneScope(SymbolTableVisitor &v_, AST::decl_stmt_t **items,
-                size_t n_items) : v(v_) {
+                size_t n_items)
+                : v(v_), external_scope(v_, items, n_items, !v_.is_interface) {
             enclosing = v.implicit_none_in_effect;
             if (AST::count_kind(items, n_items, AST::DeclStmtKind::Implicit) > 0) {
                 v.implicit_none_in_effect = false;
@@ -240,6 +242,66 @@ public:
             v.implicit_none_in_effect = enclosing;
         }
     };
+
+    // Declare an undeclared dummy argument: a dummy only referenced in a CALL
+    // statement is a dummy subroutine (which needs no type even under
+    // IMPLICIT NONE); otherwise apply implicit typing if active, or report
+    // that the dummy argument is not defined. Returns false when continuing
+    // compilation after an error.
+    bool declare_undeclared_dummy_arg(const std::string &arg_s,
+            const Location &loc, uint32_t refs_scope_counter,
+            bool allow_continue_compilation) {
+        auto sub_refs = subroutine_call_references.find(refs_scope_counter);
+        bool called_as_subroutine = (sub_refs != subroutine_call_references.end()
+            && sub_refs->second.count(arg_s) > 0);
+        if (called_as_subroutine && compiler_options.implicit_interface) {
+            check_implicit_none_external(arg_s, nullptr, loc);
+            SymbolTable *fn_scope = al.make_new<SymbolTable>(current_scope);
+            ASR::asr_t *fn_asr = ASRUtils::make_Function_t_util(
+                al, loc, fn_scope, s2c(al, arg_s),
+                nullptr, 0, nullptr, 0, nullptr, 0, nullptr,
+                ASR::abiType::Source, ASR::accessType::Public,
+                ASR::deftypeType::ImplicitInterface, nullptr, false, false,
+                false, false, false, nullptr, 0, false, false, false);
+            if (assgnd_presence.count(arg_s)
+                    && assgnd_presence[arg_s] == ASR::presenceType::Optional) {
+                make_optional_procedure_dummy(arg_s,
+                    ASR::down_cast2<ASR::Function_t>(fn_asr), loc);
+            } else {
+                current_scope->add_symbol(arg_s,
+                    ASR::down_cast<ASR::symbol_t>(fn_asr));
+            }
+            return true;
+        }
+        if (compiler_options.implicit_typing) {
+            ASR::ttype_t *t = implicit_dictionary[std::string(1, arg_s[0])];
+            if (t != nullptr) {
+                declare_implicit_variable2(loc, arg_s,
+                    ASRUtils::intent_unspecified, t);
+                return true;
+            }
+        }
+        if (called_as_subroutine) {
+            diag.add(diag::Diagnostic(
+                "function interface must be specified explicitly; you can enable implicit interfaces with `--implicit-interface`",
+                diag::Level::Error, diag::Stage::Semantic, {
+                    diag::Label("", {loc})}));
+            if (allow_continue_compilation && compiler_options.continue_compilation) {
+                incomplete_procedures.insert(current_scope);
+                return false;
+            }
+            throw SemanticAbort();
+        }
+        diag.add(diag::Diagnostic(
+            "Dummy argument '" + arg_s + "' not defined",
+            diag::Level::Error, diag::Stage::Semantic, {
+                diag::Label("", {loc})}));
+        if (allow_continue_compilation && compiler_options.continue_compilation) {
+            incomplete_procedures.insert(current_scope);
+            return false;
+        }
+        throw SemanticAbort();
+    }
     // Names of the symbols an INSTANTIATE statement adds to the specification
     // part of the module being visited. They are entities of that module, so
     // their accessibility comes from its PUBLIC/PRIVATE statements, which are
@@ -747,6 +809,19 @@ public:
             }
         }
 
+        tu_block_data_names.clear();
+        for (size_t i=0; i<x.n_items; i++) {
+            if (x.m_items[i]->type == AST::astType::mod) {
+                AST::mod_t *mod = AST::down_cast<AST::mod_t>(x.m_items[i]);
+                if (AST::is_a<AST::BlockData_t>(*mod)) {
+                    AST::BlockData_t *bd = AST::down_cast<AST::BlockData_t>(mod);
+                    if (bd->m_name) {
+                        tu_block_data_names.insert(to_lower(bd->m_name));
+                    }
+                }
+            }
+        }
+
         // The declarations of the global scope of interactive evaluation. As
         // in a scoping unit, its EQUIVALENCE statements are visited after
         // its views of common blocks are complete.
@@ -812,6 +887,9 @@ public:
         add_overloaded_procedures();
         check_pending_instantiation_restrictions();
         report_saved_without_declaration();
+        validate_pending_contiguous();
+        tu_block_data_names.clear();
+        report_untyped_attribute_symbols();
         global_scope = nullptr;
         tmp = tmp0;
         if (pre_declared_array_dims.size() > 0) {
@@ -1081,8 +1159,10 @@ public:
         // Access assigned by name in an earlier module of the same file must
         // not carry over to a same-named entity of this module.
         assgnd_access.clear();
+        access_spec_locs.clear();
         SymbolTable *parent_scope = current_scope;
         current_scope = al.make_new<SymbolTable>(parent_scope);
+        access_spec_scope = current_scope;
         ContainedProcedureScope contained_procedures(*this, x.m_contains, x.n_contains,
             true, x.m_items, x.n_items);
         // Isolate this module's externals from a previous program unit, and
@@ -1224,6 +1304,7 @@ public:
             }
         }
         complete_common_blocks(x.m_items, x.n_items);
+        report_untyped_attribute_symbols();
         for (size_t i=0; i<x.n_items; i++) {
             if (!AST::is_kind(*x.m_items[i], AST::DeclStmtKind::Declaration)) continue;
             if (!is_equivalence_declaration(x.m_items[i])) continue;
@@ -1297,6 +1378,29 @@ public:
                 // A generic type's accessibility is its definition's.
                 ASRUtils::generic_type_definition(*package)->m_access =
                     assgnd_access.count(item.first) ? assgnd_access[item.first] : dflt_access;
+            } else if (ASR::is_a<ASR::Variable_t>(*item.second)) {
+                // A variable or parameter may precede a `public :: v` or
+                // default `private` statement in the specification part.
+                ASR::Variable_t *v = ASR::down_cast<ASR::Variable_t>(item.second);
+                if (assgnd_access.count(item.first)) {
+                    v->m_access = assgnd_access[item.first];
+                } else if (v->m_access != ASR::accessType::Private) {
+                    v->m_access = dflt_access;
+                }
+            } else if (ASR::is_a<ASR::Function_t>(*item.second)) {
+                ASR::Function_t *f = ASR::down_cast<ASR::Function_t>(item.second);
+                if (assgnd_access.count(item.first)) {
+                    f->m_access = assgnd_access[item.first];
+                } else if (f->m_access != ASR::accessType::Private) {
+                    f->m_access = dflt_access;
+                }
+            } else if (ASR::is_a<ASR::Enum_t>(*item.second)) {
+                ASR::Enum_t *en = ASR::down_cast<ASR::Enum_t>(item.second);
+                if (assgnd_access.count(item.first)) {
+                    en->m_access = assgnd_access[item.first];
+                } else if (en->m_access != ASR::accessType::Private) {
+                    en->m_access = dflt_access;
+                }
             }
         }
         for (auto &name : module_instantiated_symbols) {
@@ -1315,6 +1419,7 @@ public:
         // procedures can then find these names via parent-scope mapping
         // lookup even while their own accumulator is isolated.
         external_procedures_mapping[get_hash(tmp0)] = external_procedures;
+        validate_pending_contiguous();
         for (size_t i=0; i<x.n_contains; i++) {
             bool current_storage_save = default_storage_save;
             default_storage_save = false;
@@ -1772,6 +1877,7 @@ public:
             }
         }
         complete_common_blocks(x.m_items, x.n_items);
+        report_untyped_attribute_symbols();
         for (size_t i=0; i<x.n_items; i++) {
             if (!AST::is_kind(*x.m_items[i], AST::DeclStmtKind::Declaration)) continue;
             if (!is_equivalence_declaration(x.m_items[i])) continue;
@@ -1787,6 +1893,7 @@ public:
         // An internal procedure without an IMPLICIT statement has the
         // implicit typing rules of the program (F2018 8.7 p4), as a module
         // procedure has those of its module.
+        validate_pending_contiguous();
         if (compiler_options.implicit_typing) {
             implicit_stack.push_back(implicit_dictionary);
         }
@@ -2007,6 +2114,8 @@ public:
             current_scope->add_symbol("entry__lcompilers", entry_lcompilers_sym);
         }
 
+        std::vector<std::string> current_procedure_args_copy = current_procedure_args;
+        current_procedure_args.clear();
         bool has_alternate_returns = false;
         for (auto it: vector_args) {
             char *arg = it.m_arg;
@@ -2044,23 +2153,9 @@ public:
                         int_type, nullptr, ASR::abiType::Source, ASR::accessType::Public, ASR::presenceType::Required,
                         false));
                     current_scope->add_symbol("__lfortran_alt_ret", alt_ret_sym);
-                } else if (compiler_options.implicit_typing) {
-                    ASR::ttype_t *t = implicit_dictionary[std::string(1, arg_s[0])];
-                    if (t == nullptr) {
-                        diag.add(diag::Diagnostic(
-                            "Dummy argument '" + arg_s + "' not defined",
-                            diag::Level::Error, diag::Stage::Semantic, {
-                                diag::Label("", {it.loc})}));
-                        throw SemanticAbort();
-                    }
-                    declare_implicit_variable2(it.loc, arg_s,
-                        ASRUtils::intent_unspecified, t);
                 } else {
-                    diag.add(diag::Diagnostic(
-                        "Dummy argument '" + arg_s + "' not defined",
-                        diag::Level::Error, diag::Stage::Semantic, {
-                            diag::Label("", {it.loc})}));
-                    throw SemanticAbort();
+                    declare_undeclared_dummy_arg(arg_s, it.loc,
+                        old_scope->counter, false);
                 }
             }
             ASR::symbol_t *var = current_scope->get_symbol(arg_s);
@@ -2082,6 +2177,37 @@ public:
         func_deps.reserve(al, current_function_dependencies.size());
         for( auto& itr: current_function_dependencies ) {
             func_deps.push_back(al, s2c(al, itr));
+        }
+
+        // Rebind Var references inside duplicated array dimension expressions
+        // from old_scope to current_scope before building FunctionType_t so
+        // FunctionParam indices are computed against current_scope's arguments.
+        struct RebindEntryDimVars : public ASR::BaseWalkVisitor<RebindEntryDimVars> {
+            SymbolTable *old_scope;
+            SymbolTable *new_scope;
+            RebindEntryDimVars(SymbolTable *old_s, SymbolTable *new_s)
+                : old_scope(old_s), new_scope(new_s) {}
+            void visit_Var(const ASR::Var_t &x) {
+                ASR::Var_t &v = const_cast<ASR::Var_t&>(x);
+                if (v.m_v && ASRUtils::symbol_parent_symtab(v.m_v) == old_scope) {
+                    std::string name = ASRUtils::symbol_name(v.m_v);
+                    if (ASR::symbol_t *s = new_scope->resolve_symbol(name)) {
+                        v.m_v = s;
+                    }
+                }
+            }
+        };
+        RebindEntryDimVars rebind_dims(old_scope, current_scope);
+        for (auto &item: current_scope->get_scope()) {
+            if (ASR::is_a<ASR::Variable_t>(*item.second)) {
+                ASR::Variable_t* var = ASR::down_cast<ASR::Variable_t>(item.second);
+                if (var->m_type) {
+                    rebind_dims.visit_ttype(*var->m_type);
+                }
+                if (std::find(current_procedure_args.begin(), current_procedure_args.end(), item.first) != current_procedure_args.end()) {
+                    var->m_intent = ASR::intentType::Unspecified;
+                }
+            }
         }
 
         // An entry returns its own result variable; the master takes them all as arguments.
@@ -2119,41 +2245,45 @@ public:
             if (ASR::is_a<ASR::Function_t>(*item.second)) {
                 ASR::Function_t* func = ASR::down_cast<ASR::Function_t>(current_scope->resolve_symbol(item.first));
                 update_duplicated_nodes(al, func->m_symtab);
-            } else if (ASR::is_a<ASR::Variable_t>(*item.second)) {
-                ASR::Variable_t* var = ASR::down_cast<ASR::Variable_t>(current_scope->resolve_symbol(item.first));
-                ASR::ttype_t* var_type = var->m_type;
-                if (var_type->type == ASR::ttypeType::Array) {
-                    ASR::Array_t* arr_type = ASR::down_cast<ASR::Array_t>(var_type);
-                    for (size_t i = 0; i < arr_type->n_dims; i++) {
-                        ASR::dimension_t dim = arr_type->m_dims[i];
-                        ASR::expr_t* dim_length = dim.m_length;
-                        if (dim_length && ASR::is_a<ASR::Var_t>(*dim_length)) {
-                            ASR::Var_t* dim_length_var = ASR::down_cast<ASR::Var_t>(dim_length);
-                            ASR::symbol_t* dim_length_sym = dim_length_var->m_v;
-                            std::string dim_length_sym_name = ASRUtils::symbol_name(dim_length_sym);
-                            ASR::symbol_t* dim_length_sym_in_scope = current_scope->resolve_symbol(dim_length_sym_name);
-                            if (dim_length_sym_in_scope) {
-                                dim_length_var->m_v = dim_length_sym_in_scope;
-                            }
-                        }
-                    }
-                }
-                // check if variable is in current current_procedure_args
-                if (std::find(current_procedure_args.begin(), current_procedure_args.end(), item.first) != current_procedure_args.end()) {
-                    // if yes, then make var->m_intent = ASR::intentType::Unspecified
-                    var->m_intent = ASR::intentType::Unspecified;
-                }
             }
         }
 
-        // populate the external_procedures_mapping
+        if (!is_master) {
+            remove_unused_assumed_length_locals(current_scope);
+        }
+
+        // populate the external_procedures_mapping and implicit_mapping
         uint64_t hash = get_hash(tmp_);
         external_procedures_mapping[hash] = external_procedures;
+        if (compiler_options.implicit_typing) {
+            implicit_mapping[hash] = implicit_dictionary;
+        }
 
         current_scope = old_scope;
         current_function_dependencies = current_function_dependencies_copy;
         external_procedures = copy_external_procedure;
-        current_procedure_args.clear();
+        current_procedure_args = current_procedure_args_copy;
+    }
+
+    static void remove_unused_assumed_length_locals(SymbolTable *scope) {
+        std::vector<std::string> to_erase;
+        for (auto &item : scope->get_scope()) {
+            if (!ASR::is_a<ASR::Variable_t>(*item.second)) continue;
+            ASR::Variable_t *var = ASR::down_cast<ASR::Variable_t>(item.second);
+            if (var->m_intent == ASR::intentType::Local &&
+                    var->m_storage != ASR::storage_typeType::Parameter &&
+                    !ASRUtils::is_pointer(var->m_type) &&
+                    ASRUtils::is_character(*var->m_type)) {
+                ASR::String_t *str = ASR::down_cast<ASR::String_t>(
+                    ASRUtils::extract_type(var->m_type));
+                if (str->m_len_kind == ASR::AssumedLength) {
+                    to_erase.push_back(item.first);
+                }
+            }
+        }
+        for (const auto &name : to_erase) {
+            scope->erase_symbol(name);
+        }
     }
 
     template <typename T>
@@ -2322,19 +2452,8 @@ public:
                             ASR::symbol_t *orig_sym = resolved
                                 ? ASRUtils::symbol_get_past_external(resolved) : nullptr;
                             if (orig_sym) {
-                                SymbolTable *orig_symtab = ASRUtils::symbol_parent_symtab(orig_sym);
-                                ASR::asr_t *owner_asr = orig_symtab ? orig_symtab->asr_owner : nullptr;
-                                if (owner_asr && ASR::is_a<ASR::symbol_t>(*owner_asr)) {
-                                    ASR::symbol_t *owner = ASR::down_cast<ASR::symbol_t>(owner_asr);
-                                    if (ASR::is_a<ASR::Module_t>(*owner)) {
-                                        ASR::symbol_t *external_sym = (ASR::symbol_t*)(ASR::make_ExternalSymbol_t(
-                                            al, var->base.base.loc, current_scope, s2c(al, type_decl_name),
-                                            orig_sym, ASR::down_cast<ASR::Module_t>(owner)->m_name, nullptr, 0,
-                                            s2c(al, type_decl_name), dflt_access));
-                                        current_scope->add_symbol(type_decl_name, external_sym);
-                                        local_sym = external_sym;
-                                    }
-                                }
+                                local_sym = ASRUtils::import_symbol(al, orig_sym,
+                                    current_scope, dflt_access, "1_");
                             }
                         }
                         if (local_sym != nullptr && local_sym != var->m_type_declaration) {
@@ -2392,6 +2511,8 @@ public:
         }
         in_Subroutine = old_in_Subroutine;
         is_Function = false;
+        validate_pending_contiguous();
+        report_untyped_attribute_symbols();
         // The internal procedures start from this procedure's implicit
         // typing rules (F2018 8.7 p4).
         if (compiler_options.implicit_typing) {
@@ -2828,6 +2949,7 @@ public:
             is_Function = false;
         }
         complete_common_blocks(x.m_items, x.n_items);
+        report_untyped_attribute_symbols();
         for (size_t i=0; i<x.n_items; i++) {
             if (!AST::is_kind(*x.m_items[i], AST::DeclStmtKind::Declaration)) continue;
             if (!is_equivalence_declaration(x.m_items[i])) continue;
@@ -2879,28 +3001,9 @@ public:
             }
             std::string arg_s = to_lower(arg);
             if (current_scope->get_symbol(arg_s) == nullptr) {
-                if (compiler_options.implicit_typing) {
-                    ASR::ttype_t *t = implicit_dictionary[std::string(1, arg_s[0])];
-                    if (t == nullptr) {
-                        diag.add(diag::Diagnostic(
-                            "Dummy argument '" + arg_s + "' not defined",
-                            diag::Level::Error, diag::Stage::Semantic, {
-                                diag::Label("", {x.base.base.loc})}));
-                        throw SemanticAbort();
-                    }
-                    declare_implicit_variable2(x.base.base.loc, arg_s,
-                        ASRUtils::intent_unspecified, t);
-                } else {
-                    diag.add(diag::Diagnostic(
-                        "Dummy argument '" + arg_s + "' not defined",
-                        diag::Level::Error, diag::Stage::Semantic, {
-                            diag::Label("", {x.base.base.loc})}));
-                    if (compiler_options.continue_compilation) {
-                        incomplete_procedures.insert(current_scope);
-                        continue;
-                    } else {
-                        throw SemanticAbort();
-                    }
+                if (!declare_undeclared_dummy_arg(arg_s, x.base.base.loc,
+                        current_scope->counter, true)) {
+                    continue;
                 }
             }
             ASR::symbol_t *var = current_scope->get_symbol(arg_s);
@@ -2919,6 +3022,7 @@ public:
             args.push_back(al, ASRUtils::EXPR(ASR::make_Var_t(al, x.base.base.loc,
                 var)));
         }
+        validate_pending_contiguous();
         if (has_alternate_returns) {
             if (current_scope->get_symbol("__lfortran_alt_ret") == nullptr) {
                 ASR::ttype_t* int_type = ASRUtils::TYPE(ASR::make_Integer_t(al, x.base.base.loc, compiler_options.po.default_integer_kind));
@@ -3154,6 +3258,7 @@ public:
             std::vector<AST::arg_t> master_args = perform_argument_mapping(x, sym_name);
 
             create_template_entry_function(x.base.base.loc, sym_name+"_main__lcompilers", master_args, true);
+            remove_unused_assumed_length_locals(current_scope);
         }
         entry_function_args.clear();
         try {
@@ -3527,6 +3632,31 @@ public:
             is_Function = false;
         }
         complete_common_blocks(x.m_items, x.n_items);
+        {
+            // A DIMENSION statement may name the function result, whose type
+            // comes from the function prefix and is applied to it below.
+            std::string result_name = to_lower(x.m_name);
+            if (x.m_return_var && AST::is_a<AST::Name_t>(*x.m_return_var)) {
+                result_name = to_lower(
+                    AST::down_cast<AST::Name_t>(x.m_return_var)->m_id);
+            }
+            bool prefix_typed = false;
+            for (size_t i = 0; i < x.n_attributes; i++) {
+                if (AST::is_a<AST::AttrType_t>(*x.m_attributes[i])) {
+                    prefix_typed = true;
+                }
+            }
+            ASR::symbol_t *pending_result = nullptr;
+            auto it = symbols_having_only_attributes_without_type.find(result_name);
+            if (prefix_typed && it != symbols_having_only_attributes_without_type.end()) {
+                pending_result = it->second;
+                symbols_having_only_attributes_without_type.erase(it);
+            }
+            report_untyped_attribute_symbols();
+            if (pending_result) {
+                symbols_having_only_attributes_without_type[result_name] = pending_result;
+            }
+        }
         for (size_t i=0; i<x.n_items; i++) {
             if (!AST::is_kind(*x.m_items[i], AST::DeclStmtKind::Declaration)) continue;
             if (!is_equivalence_declaration(x.m_items[i])) continue;
@@ -3548,17 +3678,8 @@ public:
             char *arg=x.m_args[i].m_arg;
             std::string arg_s = to_lower(arg);
             if (current_scope->get_symbol(arg_s) == nullptr) {
-                if (compiler_options.implicit_typing) {
-                    ASR::ttype_t *t = implicit_dictionary[std::string(1, arg_s[0])];
-                    declare_implicit_variable2(x.base.base.loc, arg_s,
-                        ASRUtils::intent_unspecified, t);
-                } else {
-                    diag.add(diag::Diagnostic(
-                        "Dummy argument '" + arg_s + "' not defined",
-                        diag::Level::Error, diag::Stage::Semantic, {
-                            diag::Label("", {x.base.base.loc})}));
-                    throw SemanticAbort();
-                }
+                declare_undeclared_dummy_arg(arg_s, x.base.base.loc,
+                    current_scope->counter, false);
             }
             ASR::symbol_t *var = current_scope->get_symbol(arg_s);
             args.push_back(al, ASRUtils::EXPR(ASR::make_Var_t(al, x.base.base.loc,
@@ -3875,6 +3996,19 @@ public:
                 type = ASRUtils::TYPE(ASR::make_Pointer_t(al, x.base.base.loc, type));
             }
 
+            // Apply standalone DIMENSION (or other pending attribute-only) declarations
+            // parsed earlier in this function's specification part.
+            auto pending_it = symbols_having_only_attributes_without_type.find(return_var_name);
+            if (pending_it != symbols_having_only_attributes_without_type.end()) {
+                ASR::Variable_t *pending_var = ASR::down_cast<ASR::Variable_t>(pending_it->second);
+                if (pending_var->m_type && ASRUtils::is_array_t(pending_var->m_type)) {
+                    type = make_array_of_declared_element_type(
+                        x.base.base.loc, pending_var->m_type,
+                        type, current_procedure_abi_type, false);
+                }
+                symbols_having_only_attributes_without_type.erase(pending_it);
+            }
+
             SetChar variable_dependencies_vec;
             variable_dependencies_vec.reserve(al, 1);
             ASRUtils::collect_variable_dependencies(al, variable_dependencies_vec, type);
@@ -3885,14 +4019,21 @@ public:
                 nullptr, nullptr, ASR::storage_typeType::Default, type, type_decl,
                 current_procedure_abi_type, ASR::Public, ASR::presenceType::Required,
                 false);
+            if (take_pending_contiguous(return_var_name)) {
+                ASR::down_cast2<ASR::Variable_t>(return_var)->m_contiguous_attr = true;
+            }
             current_scope->add_symbol(return_var_name, ASR::down_cast<ASR::symbol_t>(return_var));
         } else {
             bool is_alloc_standalone = assgnd_allocatable.count(return_var_name);
             bool is_ptr_standalone = assgnd_pointer.count(return_var_name);
+            ASR::symbol_t* existing_return_sym = current_scope->get_symbol(return_var_name);
+            bool is_explicitly_typed = explicitly_typed_variables.count(existing_return_sym) > 0;
 
             if (return_type && !(x.n_attributes == 0 && compiler_options.implicit_typing && compiler_options.implicit_interface)) {
-                // Bypass the strict F23 guard if the duplicate was just caused by a standalone attribute
-                if (!is_alloc_standalone && !is_ptr_standalone) {
+                // Bypass the duplicate return-type error if the symbol in
+                // current_scope was only implicitly created by a standalone
+                // attribute statement (e.g., DIMENSION, ALLOCATABLE, POINTER).
+                if (is_explicitly_typed) {
                     diag.add(diag::Diagnostic(
                         "Cannot specify the return type twice",
                         diag::Level::Error, diag::Stage::Semantic, {
@@ -3901,23 +4042,52 @@ public:
                 }
             }
             // Extract the variable from the local scope
-            return_var = (ASR::asr_t*) current_scope->get_symbol(return_var_name);
+            return_var = (ASR::asr_t*) existing_return_sym;
             ASR::Variable_t* return_variable = ASR::down_cast2<ASR::Variable_t>(return_var);
             return_variable->m_intent = ASRUtils::intent_return_var;
             if (return_variable->m_common_block) {
                 reject_common_block_function_result(*return_variable);
             }
 
-            if (return_type && (is_alloc_standalone || is_ptr_standalone)) {
+            if (return_type && !is_explicitly_typed) {
                 Vec<ASR::dimension_t> dummy_dims;
                 dummy_dims.reserve(al, 0);
-                ASR::symbol_t* dummy_type_decl = nullptr;
+                ASR::symbol_t* return_type_decl = nullptr;
                 AST::decl_attribute_t *attr = (return_type->m_type == AST::decl_typeType::TypeType &&
                     return_type->m_attr && AST::is_a<AST::AttrTraitClass_t>(*return_type->m_attr))
                     ? return_type->m_attr : (AST::decl_attribute_t*)return_type;
-                return_variable->m_type = determine_type(x.base.base.loc, return_var_name,
-                    attr, is_ptr_standalone, is_alloc_standalone, dummy_dims, nullptr,
-                    dummy_type_decl, current_procedure_abi_type);
+                ASR::ttype_t* declared_type = determine_type(
+                    x.base.base.loc, return_var_name,
+                    attr, false, false,
+                    dummy_dims, nullptr, return_type_decl, current_procedure_abi_type);
+                bool was_allocatable = ASRUtils::is_allocatable(return_variable->m_type) || is_alloc_standalone;
+                bool was_pointer = ASRUtils::is_pointer(return_variable->m_type) || is_ptr_standalone;
+                for (size_t i = 0; i < x.n_attributes; i++) {
+                    if (AST::is_a<AST::SimpleAttribute_t>(*x.m_attributes[i])) {
+                        AST::SimpleAttribute_t *sa = AST::down_cast<AST::SimpleAttribute_t>(x.m_attributes[i]);
+                        if (sa->m_attr == AST::simple_attributeType::AttrAllocatable) {
+                            was_allocatable = true;
+                        } else if (sa->m_attr == AST::simple_attributeType::AttrPointer) {
+                            was_pointer = true;
+                        }
+                    }
+                }
+                if (return_variable->m_type && ASRUtils::is_array_t(return_variable->m_type)) {
+                    return_variable->m_type = make_array_of_declared_element_type(
+                        x.base.base.loc, return_variable->m_type,
+                        declared_type, current_procedure_abi_type, false);
+                } else {
+                    return_variable->m_type = declared_type;
+                }
+                if (was_allocatable && !ASRUtils::is_allocatable(return_variable->m_type)) {
+                    return_variable->m_type = ASRUtils::TYPE(ASR::make_Allocatable_t(al, x.base.base.loc, return_variable->m_type));
+                }
+                if (was_pointer && !ASRUtils::is_pointer(return_variable->m_type)) {
+                    return_variable->m_type = ASRUtils::TYPE(ASR::make_Pointer_t(al, x.base.base.loc, return_variable->m_type));
+                }
+                if (return_type_decl != nullptr) {
+                    return_variable->m_type_declaration = return_type_decl;
+                }
             }
 
             if (is_alloc_standalone && !ASRUtils::is_allocatable(return_variable->m_type)) {
@@ -3925,6 +4095,9 @@ public:
             }
             if (is_ptr_standalone && !ASRUtils::is_pointer(return_variable->m_type)) {
                 return_variable->m_type = ASRUtils::TYPE(ASR::make_Pointer_t(al, x.base.base.loc, return_variable->m_type));
+            }
+            if (take_pending_contiguous(return_var_name)) {
+                return_variable->m_contiguous_attr = true;
             }
 
             SetChar variable_dependencies_vec;
@@ -3936,6 +4109,7 @@ public:
         }
         ASR::asr_t *return_var_ref = ASR::make_Var_t(al, x.base.base.loc,
             ASR::down_cast<ASR::symbol_t>(return_var));
+        validate_pending_contiguous();
 
         // The internal procedures start from this function's implicit
         // typing rules (F2018 8.7 p4).
@@ -4188,6 +4362,7 @@ public:
             std::vector<AST::arg_t> master_args = perform_argument_mapping(x, sym_name, result_names);
 
             create_template_entry_function(x.base.base.loc, sym_name+"_main__lcompilers", master_args, true, result_names);
+            remove_unused_assumed_length_locals(current_scope);
         }
         try {
             add_class_procedures();
@@ -4447,7 +4622,10 @@ public:
         current_scope = al.make_new<SymbolTable>(parent_scope);
         data_member_names.reserve(al, 0);
         is_derived_type = true;
-        ASR::accessType dflt_access_copy = dflt_access;
+        // The components of a union are public, whatever the default
+        // accessibility of the enclosing module (see visit_DerivedTypeUtil).
+        ASR::accessType union_access = dflt_access;
+        DefaultAccessScope component_dflt_access(dflt_access);
         for (size_t i=0; i<x.n_items; i++) {
             try {
                 this->visit_decl_stmt(*x.m_items[i]);
@@ -4511,7 +4689,7 @@ public:
         tmp = ASR::make_Union_t(al, x.base.base.loc, current_scope, 
                                 s2c(al, to_lower(x.m_name)), union_dependencies.p, union_dependencies.n,
                                 data_member_names.p, data_member_names.n, ASR::abiType::Source,
-                                dflt_access,  nullptr, 0, parent_sym);
+                                union_access,  nullptr, 0, parent_sym);
 
         ASR::symbol_t* union_type_sym = ASR::down_cast<ASR::symbol_t>(tmp);
         if (compiler_options.implicit_typing) {
@@ -4522,7 +4700,6 @@ public:
 
         current_scope = parent_scope;
         is_derived_type = false;
-        dflt_access = dflt_access_copy;
     }
 
     void visit_InterfaceProc(const AST::InterfaceProc_t &x) {
@@ -8228,6 +8405,7 @@ public:
         // views of the blocks. Its EQUIVALENCE statements are not visited
         // otherwise, so their objects are checked here.
         complete_common_blocks(x.m_items, x.n_items);
+        report_untyped_attribute_symbols();
         for (size_t i=0; i<x.n_items; i++) {
             if (!is_equivalence_declaration(x.m_items[i])) continue;
             AST::Declaration_t *d = AST::down_cast<AST::Declaration_t>(x.m_items[i]);
@@ -8246,6 +8424,7 @@ public:
         // The DATA statements give the initial values of the variables of
         // this scope. A BLOCK DATA has no body to run, so the assignments
         // the visitor also builds for them are dropped.
+        validate_pending_contiguous();
         Vec<ASR::stmt_t*> block_data_body;
         block_data_body.reserve(al, x.n_items);
         CurrentBodyScope body_scope(*this, &block_data_body, current_scope);
@@ -8830,8 +9009,12 @@ public:
             std::string sym_name_str = proc.first;
             if( current_scope->get_symbol(proc.first) != nullptr ) {
                 ASR::symbol_t* der_type_name = current_scope->get_symbol(proc.first);
+                // A use-associated derived type keeps its name as well: the
+                // generic interface extends its structure constructor.
                 if( der_type_name->type == ASR::symbolType::Struct ||
-                    der_type_name->type == ASR::symbolType::Function ) {
+                    der_type_name->type == ASR::symbolType::Function ||
+                    ASR::is_a<ASR::Struct_t>(
+                        *ASRUtils::symbol_get_past_external(der_type_name)) ) {
                     sym_name_str = "~" + proc.first;
                 }
             }
@@ -9841,7 +10024,15 @@ public:
     ASR::symbol_t *proc_placeholder_target(const ProcPlaceholder &pending) {
         for (SymbolTable *s = pending.scope; s; s = s->parent) {
             ASR::symbol_t *sym = s->get_symbol(pending.name);
-            if (sym && !is_pending_proc_placeholder(sym)) return sym;
+            if (sym && !is_pending_proc_placeholder(sym)) {
+                if ((is_fortran_intrinsic_function(pending.name)
+                        || is_intrinsic_registry_subroutine(pending.name))
+                        && is_undeclared_same_file_external(sym, pending.name,
+                            pending.scope)) {
+                    continue;
+                }
+                return sym;
+            }
         }
         return nullptr;
     }
@@ -9891,8 +10082,9 @@ public:
         for (auto &pending : pending_proc_placeholders) {
             if (placeholder_to_real.count(pending.placeholder) == 0) continue;
             SymbolTable *scope = proc_placeholder_scope(pending.placeholder);
-            if (scope->get_symbol(pending.name) == pending.placeholder) {
-                scope->erase_symbol(pending.name);
+            std::string key = ASRUtils::symbol_name(pending.placeholder);
+            if (scope->get_symbol(key) == pending.placeholder) {
+                scope->erase_symbol(key);
             }
         }
         if (!placeholder_to_real.empty()) {
@@ -10733,6 +10925,7 @@ public:
         for (size_t i=0; i<x.n_funcs; i++) {
             this->visit_program_unit(*x.m_funcs[i]);
         }
+        validate_pending_contiguous();
 
         bool undeclared_arg = false;
         for (size_t i=0; i<x.n_namelist; i++) {
@@ -11746,6 +11939,7 @@ public:
 
         // The deferred arguments are not dummy arguments of the template's
         // procedures, whose entities of the same name are local.
+        validate_pending_contiguous();
         current_procedure_args.clear();
         for (size_t i=0; i<x.n_contains; i++) {
             SymbolTable *template_scope = current_scope;
