@@ -53,6 +53,11 @@ lfortran_compile_runtime(lfortran_intrinsic_iso_c_binding pure)
 lfortran_compile_runtime(lfortran_intrinsic_generics pure)
 add_dependencies(lfortran_intrinsic_generics lfortran_intrinsic_iso_fortran_env)
 target_compile_options(lfortran_intrinsic_generics PUBLIC "--no-warnings")
+
+# `use, intrinsic :: containers`: generic collections, an LFortran extension.
+lfortran_compile_runtime(lfortran_intrinsic_containers pure)
+add_dependencies(lfortran_intrinsic_containers lfortran_intrinsic_iso_fortran_env lfortran_intrinsic_generics)
+target_compile_options(lfortran_intrinsic_containers PUBLIC "--no-warnings")
 lfortran_compile_runtime(lfortran_intrinsic_custom custom)
 add_dependencies(lfortran_intrinsic_custom lfortran_intrinsic_iso_c_binding)
 
@@ -74,6 +79,7 @@ set(LFORTRAN_RUNTIME_MOD_FILES
   ${CMAKE_Fortran_MODULE_DIRECTORY}/lfortran_intrinsic_ieee_exceptions.mod
   ${CMAKE_Fortran_MODULE_DIRECTORY}/lfortran_intrinsic_iso_c_binding.mod
   ${CMAKE_Fortran_MODULE_DIRECTORY}/lfortran_intrinsic_generics.mod
+  ${CMAKE_Fortran_MODULE_DIRECTORY}/lfortran_intrinsic_containers.mod
   ${CMAKE_Fortran_MODULE_DIRECTORY}/omp_lib.mod
   ${CMAKE_Fortran_MODULE_DIRECTORY}/lfortran_display.mod
   )

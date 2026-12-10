@@ -47943,7 +47943,7 @@ public:
         if (name == "ieee_arithmetic" || name == "ieee_exceptions") {
             return {"lfortran_intrinsic_" + name, false};
         }
-        if (name != "generics") return {name, false};
+        if (name != "generics" && name != "containers") return {name, false};
         std::string runtime = "lfortran_intrinsic_" + name;
         for (size_t i = 0; i < x.n_nature; i++) {
             if (!AST::is_a<AST::SimpleAttribute_t>(*x.m_nature[i])) continue;

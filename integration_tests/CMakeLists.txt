@@ -5995,6 +5995,8 @@ RUN(NAME traits_receiver_intent_10 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-al
 RUN(NAME traits_owning_scalar_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
 RUN(NAME traits_owning_array_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
 RUN(NAME traits_class_char_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
+RUN(NAME traits_containers_list_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
+RUN(NAME traits_containers_set_dict_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
 RUN(NAME template_instantiate_rename_03 LABELS llvm llvm_wasm llvm_wasm_emcc)
 RUN(NAME template_instantiate_rename_04 LABELS llvm llvm_wasm llvm_wasm_emcc EXTRAFILES template_instantiate_rename_04_mod.f90)
 RUN(NAME template_instantiate_rename_05 LABELS llvm llvm_wasm llvm_wasm_emcc EXTRAFILES template_instantiate_rename_05_mod.f90)
