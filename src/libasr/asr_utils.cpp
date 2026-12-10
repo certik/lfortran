@@ -9573,7 +9573,8 @@ static bool intrinsic_conformance_dummy_matches(ASR::ttype_t *actual,
 bool trait_implemented_types_equal(ASR::expr_t *required, ASR::expr_t *actual,
     ASR::symbol_t *type_declaration, ASR::ttype_t *type,
     const std::map<ASR::symbol_t*, ASR::symbol_t*> &parameters,
-    TraitAssociatedTypes *associated)
+    TraitAssociatedTypes *associated,
+    std::function<bool(ASR::ttype_t*)> length_wildcard_match)
 {
     ASR::ttype_t *a = typed_expr_type(required), *b = typed_expr_type(actual);
     if (!a || !b) return false;
@@ -9592,7 +9593,8 @@ bool trait_implemented_types_equal(ASR::expr_t *required, ASR::expr_t *actual,
             symbol_get_past_external(get_struct_sym_from_struct_expr(actual)) ==
                 type_declaration;
     }
-    return intrinsic_conformance_dummy_matches(b, type);
+    return intrinsic_conformance_dummy_matches(b, type) ||
+        (length_wildcard_match && length_wildcard_match(b));
 }
 
 bool trait_operation_signatures_equal(const ASR::Function_t &left,

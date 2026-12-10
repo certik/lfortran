@@ -6233,7 +6233,8 @@ std::pair<ASR::ttype_t*, ASR::symbol_t*> trait_associated_actual(ASR::expr_t *va
 bool trait_implemented_types_equal(ASR::expr_t *required, ASR::expr_t *actual,
     ASR::symbol_t *type_declaration, ASR::ttype_t *type,
     const std::map<ASR::symbol_t*, ASR::symbol_t*> &parameters,
-    TraitAssociatedTypes *associated = nullptr);
+    TraitAssociatedTypes *associated = nullptr,
+    std::function<bool(ASR::ttype_t*)> length_wildcard_match = nullptr);
 // Whether the type of `value`, a dummy or the result of `procedure`, involves
 // a type parameter of `procedure`'s own generic method, and so is another type
 // at each call. An associated type is one type for each conformance and cannot

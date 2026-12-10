@@ -4172,6 +4172,7 @@ public:
                         ASRUtils::EXPR2VAR(required->m_args[required_receiver])->m_intent) &&
                     (ASRUtils::trait_receiver_type_matches(*self, type_declaration, implementing_type) ||
                         (!type_declaration && !self->m_type_declaration &&
+                            check_string_length_arguments &&
                             length_wildcard_dummy_type(*procedure, self->m_type, implementing_type))),
                 "asr.verify.trait_witness.receiver_type",
                 "A witness receiver must have its nominal implementing type, or a polymorphic "
@@ -4211,20 +4212,13 @@ public:
                 "asr.verify.trait_witness.associated_type",
                 "An associated type must be one type for each conformance, not a type "
                 "parameter of its binding's generic procedure", loc);
-            bool arg_type_ok = ASRUtils::trait_implemented_types_equal(
-                    required_arg, procedure->m_args[i], type_declaration,
-                    implementing_type, parameters, associated) ||
-                (!type_declaration &&
-                    ASRUtils::contains_trait_itself(ASRUtils::expr_type(required_arg)) &&
-                    ASRUtils::is_pointer(ASRUtils::expr_type(required_arg)) ==
-                        ASRUtils::is_pointer(actual->m_type) &&
-                    ASRUtils::is_allocatable(ASRUtils::expr_type(required_arg)) ==
-                        ASRUtils::is_allocatable(actual->m_type) &&
-                    ASRUtils::extract_n_dims_from_ttype(ASRUtils::expr_type(required_arg)) ==
-                        ASRUtils::extract_n_dims_from_ttype(actual->m_type) &&
-                    length_wildcard_dummy_type(*procedure,
-                        ASRUtils::extract_type(actual->m_type), implementing_type));
-            require_with_loc_id(arg_type_ok &&
+            auto lowered_wildcard = [&](ASR::ttype_t *actual_base) {
+                return !type_declaration && check_string_length_arguments &&
+                    length_wildcard_dummy_type(*procedure, actual_base, implementing_type);
+            };
+            require_with_loc_id(ASRUtils::trait_implemented_types_equal(
+                        required_arg, procedure->m_args[i], type_declaration,
+                        implementing_type, parameters, associated, lowered_wildcard) &&
                     actual->m_intent == formal->m_intent &&
                     actual->m_presence == formal->m_presence &&
                     actual->m_value_attr == formal->m_value_attr,

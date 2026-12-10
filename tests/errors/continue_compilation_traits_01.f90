@@ -4327,10 +4327,8 @@ end module
 
 module traits_intrinsic_errors_wildcard
     use traits_intrinsic_errors_contracts
-    implements IEmpty :: character(5)
-    end implements character(5)
-    implements IEmpty :: character(*)
-    end implements character(*)
+    implements IEmpty :: real(*, 4)
+    end implements
 end module
 
 module traits_intrinsic_errors_array
@@ -4543,4 +4541,39 @@ module traits_component_error_coarray
     type :: Bad
         class(IValue), allocatable :: item[:]
     end type
+end module
+
+module traits_intrinsic_errors_character_overlap_1
+    use traits_intrinsic_errors_contracts
+    implements IEmpty :: character(5)
+    end implements character(5)
+    implements IEmpty :: character(*)
+    end implements character(*)
+end module
+
+module traits_intrinsic_errors_character_overlap_2
+    use traits_intrinsic_errors_contracts
+    implements IEmpty :: character(*)
+    end implements character(*)
+    implements IEmpty :: character(5)
+    end implements character(5)
+end module
+
+module traits_intrinsic_errors_character_receiver_mismatch
+    use traits_intrinsic_errors_contracts
+    implements IValue :: character(len=*)
+        procedure :: value => fixed_receiver
+    end implements character(len=*)
+    implements IValue :: character(len=5)
+        procedure :: value => wrong_fixed_receiver
+    end implements character(len=5)
+contains
+    integer function fixed_receiver(self)
+        character(len=5), intent(in) :: self
+        fixed_receiver = len(self)
+    end function
+    integer function wrong_fixed_receiver(self)
+        character(len=8), intent(in) :: self
+        wrong_fixed_receiver = len(self)
+    end function
 end module
