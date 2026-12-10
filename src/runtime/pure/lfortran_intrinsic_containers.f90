@@ -35,6 +35,24 @@ module lfortran_intrinsic_containers
         procedure :: to_array    => list_to_array
     end type List
 
+    implements :: List{U} with Equatable :: U
+        procedure :: contains => list_contains
+        procedure :: index_of => list_index_of
+    end implements List
+
+    implements :: List{U} with Comparable :: U
+        procedure :: sort => list_sort
+    end implements List
+
+    implements Equatable :: List{U} with Equatable :: U
+        procedure, static :: operator(==) => list_eq
+    end implements List
+
+    implements Hashable :: List{U} with Hashable :: U
+        procedure, static :: operator(==) => list_eq
+        procedure         :: hash         => list_hash
+    end implements List
+
     type, public, sealed :: Set{Hashable :: E}
         private
         E, allocatable       :: elems(:)
@@ -57,6 +75,11 @@ module lfortran_intrinsic_containers
         procedure :: subtracting  => set_subtracting
         procedure :: is_subset_of => set_is_subset_of
     end type Set
+
+    implements Hashable :: Set{Hashable :: E}
+        procedure, static :: operator(==) => set_eq
+        procedure         :: hash         => set_hash
+    end implements Set
 
     type, public, sealed :: Dictionary{Hashable :: K, V}
         private
@@ -82,6 +105,15 @@ module lfortran_intrinsic_containers
         procedure :: key_at   => dict_key_at
         procedure :: value_at => dict_value_at
     end type Dictionary
+
+    implements Equatable :: Dictionary{Hashable :: K, V} with Equatable :: V
+        procedure, static :: operator(==) => dict_eq
+    end implements Dictionary
+
+    implements Hashable :: Dictionary{Hashable :: K, V} with Hashable :: V
+        procedure, static :: operator(==) => dict_eq
+        procedure         :: hash         => dict_hash
+    end implements Dictionary
 
 contains
 
@@ -249,6 +281,106 @@ contains
             res(i) = self%elems(i)
         end do
     end function list_to_array
+
+    logical function list_contains(self, val) result(res)
+        List{U}, intent(in) :: self
+        U,       intent(in) :: val
+        integer :: i
+        res = .false.
+        do i = 1, self%n
+            if (self%elems(i) == val) then
+                res = .true.
+                return
+            end if
+        end do
+    end function list_contains
+
+    integer function list_index_of(self, val) result(idx)
+        List{U}, intent(in) :: self
+        U,       intent(in) :: val
+        integer :: i
+        idx = 0
+        do i = 1, self%n
+            if (self%elems(i) == val) then
+                idx = i
+                return
+            end if
+        end do
+    end function list_index_of
+
+    subroutine list_sort(self)
+        List{U}, intent(inout) :: self
+        U       :: tmp
+        integer :: n, start, end_idx, root, child
+        n = self%n
+        if (n <= 1) return
+        do start = n / 2, 1, -1
+            root = start
+            do
+                child = 2 * root
+                if (child > n) exit
+                if (child + 1 <= n) then
+                    if (self%elems(child) < self%elems(child + 1)) child = child + 1
+                end if
+                if (self%elems(root) < self%elems(child)) then
+                    tmp = self%elems(root)
+                    self%elems(root) = self%elems(child)
+                    self%elems(child) = tmp
+                    root = child
+                else
+                    exit
+                end if
+            end do
+        end do
+        do end_idx = n, 2, -1
+            tmp = self%elems(1)
+            self%elems(1) = self%elems(end_idx)
+            self%elems(end_idx) = tmp
+            root = 1
+            do
+                child = 2 * root
+                if (child > end_idx - 1) exit
+                if (child + 1 <= end_idx - 1) then
+                    if (self%elems(child) < self%elems(child + 1)) child = child + 1
+                end if
+                if (self%elems(root) < self%elems(child)) then
+                    tmp = self%elems(root)
+                    self%elems(root) = self%elems(child)
+                    self%elems(child) = tmp
+                    root = child
+                else
+                    exit
+                end if
+            end do
+        end do
+    end subroutine list_sort
+
+    elemental function list_eq(lhs, rhs) result(res)
+        List{U}, intent(in) :: lhs, rhs
+        logical             :: res
+        integer             :: i
+        if (lhs%n /= rhs%n) then
+            res = .false.
+            return
+        end if
+        res = .true.
+        do i = 1, lhs%n
+            if (.not. (lhs%elems(i) == rhs%elems(i))) then
+                res = .false.
+                return
+            end if
+        end do
+    end function list_eq
+
+    subroutine list_hash(self, state)
+        List{U}, intent(in)    :: self
+        Hasher,  intent(inout) :: state
+        integer :: i
+        call state%combine(self%n)
+        do i = 1, self%n
+            call self%elems(i)%hash(state)
+        end do
+    end subroutine list_hash
 
     ! =========================================================================
     ! Set{Hashable :: E}
@@ -488,6 +620,53 @@ contains
             end if
         end do
     end function set_is_subset_of
+
+    elemental function set_eq(lhs, rhs) result(res)
+        Set{E}, intent(in) :: lhs, rhs
+        logical            :: res
+        logical            :: found
+        integer            :: k, j
+        if (lhs%n /= rhs%n) then
+            res = .false.
+            return
+        end if
+        res = .true.
+        do k = 1, lhs%used
+            if (lhs%live(k)) then
+                found = .false.
+                do j = 1, rhs%used
+                    if (rhs%live(j)) then
+                        if (lhs%elems(k) == rhs%elems(j)) then
+                            found = .true.
+                            exit
+                        end if
+                    end if
+                end do
+                if (.not. found) then
+                    res = .false.
+                    return
+                end if
+            end if
+        end do
+    end function set_eq
+
+    subroutine set_hash(self, state)
+        Set{E}, intent(in)    :: self
+        Hasher, intent(inout) :: state
+        Hasher         :: item_h
+        integer(int64) :: acc
+        integer        :: k
+        acc = 0_int64
+        do k = 1, self%used
+            if (self%live(k)) then
+                item_h = Hasher()
+                call self%elems(k)%hash(item_h)
+                acc = ieor(acc, item_h%finalize())
+            end if
+        end do
+        call state%combine(self%n)
+        call state%combine(acc)
+    end subroutine set_hash
 
     ! =========================================================================
     ! Dictionary{Hashable :: K, V}
@@ -752,6 +931,54 @@ contains
         end do
         error stop "Dictionary: index out of range"
     end function dict_value_at
+
+    elemental function dict_eq(lhs, rhs) result(res)
+        Dictionary{K, V}, intent(in) :: lhs, rhs
+        logical                      :: res
+        logical                      :: found
+        integer                      :: k, j
+        if (lhs%n /= rhs%n) then
+            res = .false.
+            return
+        end if
+        res = .true.
+        do k = 1, lhs%used
+            if (lhs%live(k)) then
+                found = .false.
+                do j = 1, rhs%used
+                    if (rhs%live(j)) then
+                        if (lhs%ekeys(k) == rhs%ekeys(j)) then
+                            if (lhs%evals(k) == rhs%evals(j)) found = .true.
+                            exit
+                        end if
+                    end if
+                end do
+                if (.not. found) then
+                    res = .false.
+                    return
+                end if
+            end if
+        end do
+    end function dict_eq
+
+    subroutine dict_hash(self, state)
+        Dictionary{K, V}, intent(in)    :: self
+        Hasher,           intent(inout) :: state
+        Hasher         :: entry_h
+        integer(int64) :: acc
+        integer        :: k
+        acc = 0_int64
+        do k = 1, self%used
+            if (self%live(k)) then
+                entry_h = Hasher()
+                call self%ekeys(k)%hash(entry_h)
+                call self%evals(k)%hash(entry_h)
+                acc = ieor(acc, entry_h%finalize())
+            end if
+        end do
+        call state%combine(self%n)
+        call state%combine(acc)
+    end subroutine dict_hash
 
     ! =========================================================================
     ! Free generic procedures: index_of, sort
