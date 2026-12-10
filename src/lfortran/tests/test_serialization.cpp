@@ -8824,7 +8824,8 @@ end subroutine
     SUBCASE("a type-bound call retains the effects") { rejects("copy_bound"); }
     SUBCASE("unknown effects are not proven effects") {
         auto *apply = ASR::down_cast<ASR::Function_t>(module->m_symtab->get_symbol("apply"));
-        CHECK(apply->m_side_effect_free);
+        CHECK(summary.effect(*apply) == Effect::Unknown);
+        apply->m_side_effect_free = true;
         LCompilers::diag::Diagnostics valid;
         CHECK(LCompilers::asr_verify(*result.result, true, valid));
     }
@@ -8901,7 +8902,7 @@ end module
         result.result->m_symtab->get_symbol("malformed_lifecycle_m"));
     auto *caller = ASR::down_cast<ASR::Function_t>(module->m_symtab->get_symbol("a_caller"));
     auto *callee = ASR::down_cast<ASR::Function_t>(module->m_symtab->get_symbol("b_callee"));
-    REQUIRE(caller->m_side_effect_free);
+    caller->m_side_effect_free = true;
     {
         LCompilers::diag::Diagnostics valid;
         CHECK(LCompilers::asr_verify(*result.result, true, valid));

@@ -346,7 +346,9 @@ def check_overloading(logs):
             require(any(name.endswith(symbol) for name in objects.get(f"{module}.o", [])),
                     f"{module}.o must define {procedure}")
     acknowledged = [name for name in references if "module_real_type_ireducible" in name]
-    require(len(acknowledged) == 3 and all(
+    # Under --fast, available_externally cross-module inlining may inline the
+    # small operator(*) procedures from real_type.o into main.o.
+    require((logs["mode"] == "fast" or len(acknowledged) == 3) and all(
                 any(name == symbol for symbol in objects.get("real_type.o", []))
                 for name in acknowledged),
             f"main.o must call real's acknowledged initializer and two operator(*) "
