@@ -7467,13 +7467,17 @@ public:
             for (auto &entry : bound_initializers) candidates.push_back(&entry);
         }
         if (!type_symbol) {
-            for (auto *candidate : candidates) {
-                trait_error("the intrinsic " + display + " of " + type_name +
-                    " cannot be redefined", candidate->loc);
+            bool has_intrinsic_op = !(ASR::is_a<ASR::Logical_t>(*type) &&
+                ASR::is_a<ASR::TypeSetComparison_t>(operation));
+            if (has_intrinsic_op) {
+                for (auto *candidate : candidates) {
+                    trait_error("the intrinsic " + display + " of " + type_name +
+                        " cannot be redefined", candidate->loc);
+                }
+                binding.m_procedure = intrinsic_trait_operation(member, operation, type,
+                    trait, bound, loc);
+                return binding;
             }
-            binding.m_procedure = intrinsic_trait_operation(member, operation, type,
-                trait, bound, loc);
-            return binding;
         }
         auto *scratch = al.make_new<SymbolTable>(current_scope);
         auto *required = implemented_trait_signature(member, type, type_symbol, scratch, loc);
@@ -7849,6 +7853,22 @@ public:
                     ASR::accessType::Public));
             for (auto *previous : visible_trait_implementations()) {
                 if (!overlaps(*previous)) continue;
+                if (!type_symbol && !previous->m_type_declaration) {
+                    ASR::symbol_t *prev_owner = ASRUtils::get_asr_owner(&previous->base);
+                    if (prev_owner && ASR::is_a<ASR::Module_t>(*prev_owner) &&
+                            ASR::down_cast<ASR::Module_t>(prev_owner)->m_intrinsic &&
+                            std::string(ASR::down_cast<ASR::Module_t>(prev_owner)->m_name) ==
+                                "lfortran_intrinsic_generics") {
+                        auto prev_hierarchy = checked_trait_hierarchy(*ASR::down_cast<ASR::Trait_t>(
+                            ASRUtils::symbol_get_past_external(previous->m_trait)), loc);
+                        if (std::find(prev_hierarchy.traits.begin(), prev_hierarchy.traits.end(),
+                                trait) != prev_hierarchy.traits.end()) {
+                            trait_error("intrinsic conformance of trait '"
+                                + std::string(trait->m_name)
+                                + "' in module 'generics' cannot be redeclared", loc);
+                        }
+                    }
+                }
                 ASR::symbol_t *conflict = ASRUtils::conflicting_trait_binding(
                     *previous, *ASR::down_cast<ASR::TraitImplementation_t>(implementation));
                 if (conflict) {

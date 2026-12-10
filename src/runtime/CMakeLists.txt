@@ -51,6 +51,7 @@ lfortran_compile_runtime(lfortran_intrinsic_iso_c_binding pure)
 
 # `use, intrinsic :: generics`: predefined traits, an LFortran extension.
 lfortran_compile_runtime(lfortran_intrinsic_generics pure)
+add_dependencies(lfortran_intrinsic_generics lfortran_intrinsic_iso_fortran_env)
 target_compile_options(lfortran_intrinsic_generics PUBLIC "--no-warnings")
 lfortran_compile_runtime(lfortran_intrinsic_custom custom)
 add_dependencies(lfortran_intrinsic_custom lfortran_intrinsic_iso_c_binding)

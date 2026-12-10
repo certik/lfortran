@@ -31053,6 +31053,107 @@ public:
         return result;
     }
 
+    bool is_generics_trait_member(ASR::symbol_t *member, const char *trait_name) {
+        member = ASRUtils::symbol_get_past_external(member);
+        if (!member) return false;
+        ASR::symbol_t *owner = ASRUtils::get_asr_owner(member);
+        if (!owner || !ASR::is_a<ASR::Trait_t>(*owner)) return false;
+        auto *trait = ASR::down_cast<ASR::Trait_t>(owner);
+        if (std::string(trait->m_name) != trait_name) return false;
+        ASR::symbol_t *mod = ASRUtils::get_asr_owner(owner);
+        return mod && ASR::is_a<ASR::Module_t>(*mod) &&
+            std::string(ASR::down_cast<ASR::Module_t>(mod)->m_name) ==
+                "lfortran_intrinsic_generics";
+    }
+
+    // Derived comparison operators in constrained generic code (C4):
+    //   Equatable (and its descendants): a /= b  ->  .not. (a == b)
+    //   Comparable:                      a >  b  ->  b < a
+    //                                    a <= b  ->  .not. (b < a)
+    //                                    a >= b  ->  .not. (a < b)
+    bool try_derived_generics_comparison(
+            const std::vector<ASR::symbol_t*> &binders,
+            ASR::expr_t *left, ASR::expr_t *right,
+            const ASR::type_set_operation_t &operation, const Location &loc) {
+        if (!ASR::is_a<ASR::TypeSetComparison_t>(operation)) return false;
+        ASR::cmpopType cmp_op = ASR::down_cast<ASR::TypeSetComparison_t>(&operation)->m_op;
+        ASR::cmpopType base_op;
+        const char *required_trait = nullptr;
+        bool swap_operands = false;
+        bool negate_result = false;
+        switch (cmp_op) {
+            case ASR::cmpopType::NotEq:
+                base_op = ASR::cmpopType::Eq;
+                required_trait = "equatable";
+                swap_operands = false;
+                negate_result = true;
+                break;
+            case ASR::cmpopType::Gt:
+                base_op = ASR::cmpopType::Lt;
+                required_trait = "comparable";
+                swap_operands = true;
+                negate_result = false;
+                break;
+            case ASR::cmpopType::LtE:
+                base_op = ASR::cmpopType::Lt;
+                required_trait = "comparable";
+                swap_operands = true;
+                negate_result = true;
+                break;
+            case ASR::cmpopType::GtE:
+                base_op = ASR::cmpopType::Lt;
+                required_trait = "comparable";
+                swap_operands = false;
+                negate_result = true;
+                break;
+            default:
+                return false;
+        }
+        ASR::type_set_operation_t *base_operation = ASR::down_cast<ASR::type_set_operation_t>(
+            ASR::make_TypeSetComparison_t(al, loc, base_op));
+        ASR::expr_t *lhs = swap_operands ? right : left;
+        ASR::expr_t *rhs = swap_operands ? left : right;
+        std::vector<ASR::Function_t*> matches;
+        for (auto *binder : binders) {
+            for (auto *constraint : nominal_trait_constraints(binder)) {
+                for (size_t i = 0; i < constraint->n_requirements; i++) {
+                    if (ASRUtils::trait_requirement_specialization(*constraint, i)) continue;
+                    ASR::symbol_t *member = constraint->m_requirements[i].m_member;
+                    if (!is_generics_trait_member(member, required_trait)) continue;
+                    auto *member_operation = ASRUtils::trait_member_operation(member);
+                    if (!member_operation ||
+                            !ASRUtils::same_trait_operation(*member_operation, *base_operation)) {
+                        continue;
+                    }
+                    auto *procedure = ASRUtils::trait_method_function(
+                        constraint->m_requirements[i].m_procedure);
+                    if (procedure && trait_operation_accepts(*procedure, {lhs, rhs}) &&
+                            std::find(matches.begin(), matches.end(), procedure) == matches.end()) {
+                        matches.push_back(procedure);
+                    }
+                }
+            }
+        }
+        if (matches.empty()) return false;
+        if (matches.size() > 1) {
+            std::string display = ASRUtils::trait_operation_display_name(operation);
+            trait_call_error("ambiguous " + display + " for operands of " +
+                trait_operand_description(left) + " and " + trait_operand_description(right) +
+                ": several requirements of the constraints accept them", loc);
+        }
+        Vec<ASR::call_arg_t> args;
+        args.reserve(al, 2);
+        args.push_back(al, ASR::call_arg_t{loc, lhs});
+        args.push_back(al, ASR::call_arg_t{loc, rhs});
+        tmp = create_FunctionCall(loc, &matches[0]->base, args);
+        if (negate_result) {
+            ASR::expr_t *call_expr = ASRUtils::EXPR(tmp);
+            tmp = ASR::make_LogicalNot_t(al, loc, call_expr,
+                ASRUtils::duplicate_type(al, ASRUtils::expr_type(call_expr)), nullptr);
+        }
+        return true;
+    }
+
     // `left op right` with an operand of a nominally constrained type
     // parameter calls the operator requirement of its constraints that
     // accepts the operands.
@@ -31071,6 +31172,9 @@ public:
             if (trait_operation_accepts(*procedure, {left, right})) matches.push_back(procedure);
         }
         if (matches.empty()) {
+            if (try_derived_generics_comparison(binders, left, right, operation, loc)) {
+                return;
+            }
             trait_call_error("no " + display + " of the constraints of type parameter '" +
                 std::string(ASRUtils::symbol_name(binders[0])) + "' accepts operands of " +
                 trait_operand_description(left) + " and " + trait_operand_description(right),
@@ -34769,12 +34873,32 @@ public:
     std::vector<ASR::TraitImplementation_t*> visible_trait_implementations() {
         std::vector<ASR::TraitImplementation_t*> result;
         std::set<ASR::symbol_t*> seen;
+        SymbolTable *global = current_scope;
         for (SymbolTable *scope = current_scope; scope; scope = scope->parent) {
+            global = scope;
             for (const auto &entry : scope->get_scope()) {
                 ASR::symbol_t *symbol = ASRUtils::symbol_get_past_external(entry.second);
                 if (symbol && ASR::is_a<ASR::TraitImplementation_t>(*symbol)
                         && seen.insert(symbol).second) {
                     result.push_back(ASR::down_cast<ASR::TraitImplementation_t>(symbol));
+                }
+            }
+        }
+        // Intrinsic conformances declared in the intrinsic `generics` module
+        // are visible wherever its traits are accessible (Sect. 3.5).
+        if (global) {
+            if (ASR::symbol_t *sym = global->get_symbol("lfortran_intrinsic_generics")) {
+                if (ASR::is_a<ASR::Module_t>(*sym)) {
+                    auto *mod = ASR::down_cast<ASR::Module_t>(sym);
+                    if (mod->m_intrinsic) {
+                        for (const auto &entry : mod->m_symtab->get_scope()) {
+                            ASR::symbol_t *symbol = ASRUtils::symbol_get_past_external(entry.second);
+                            if (symbol && ASR::is_a<ASR::TraitImplementation_t>(*symbol)
+                                    && seen.insert(symbol).second) {
+                                result.push_back(ASR::down_cast<ASR::TraitImplementation_t>(symbol));
+                            }
+                        }
+                    }
                 }
             }
         }
