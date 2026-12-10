@@ -11344,6 +11344,7 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                 builder->CreateStore(extent, arr_api->get_dimension_size(b, false));
                 stride = builder->CreateMul(stride, extent);
             }
+            arr_api->update_folded_offset(array_type, destination, rank);
             builder->CreateStore(CreateLoad2(view_type, create_gep2(array_type, source, 10)),
                 create_gep2(array_type, destination, 10));
             builder->CreateStore(data, arr_api->get_pointer_to_data(array_type, destination));
@@ -11414,6 +11415,7 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             builder->CreateStore(stride, arr_api->get_stride(b, false));
             stride = builder->CreateMul(stride, arr_api->get_dimension_size(b));
         }
+        arr_api->update_folded_offset(array_type, destination, rank);
         builder->CreateStore(CreateLoad2(view_type, create_gep2(array_type, source, 10)),
             create_gep2(array_type, destination, 10));
         builder->CreateStore(data, old_data_slot);
@@ -12732,7 +12734,9 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                         llvm::Value* finalize_member = finalize_dest;
                         if (ASRUtils::is_allocatable(member_type)) {
                             dest_member = llvm_utils->CreateLoad2(mem_type, dest_member);
-                            if (use_defined_assignment) {
+                            if (is_allocatable_class) {
+                                finalize_member = llvm::ConstantInt::getFalse(context);
+                            } else if (use_defined_assignment) {
                                 auto *member_struct = ASR::down_cast<ASR::Struct_t>(
                                     ASRUtils::symbol_get_past_external(
                                         ASR::down_cast<ASR::Variable_t>(mem_sym)->m_type_declaration));
@@ -12746,8 +12750,6 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                                 dest_member = llvm_utils->CreateLoad2(mem_type, dest_member_ptr);
                                 // The old member is finalized above; the
                                 // copy defines the new one.
-                                finalize_member = llvm::ConstantInt::getFalse(context);
-                            } else if (is_allocatable_class) {
                                 finalize_member = llvm::ConstantInt::getFalse(context);
                             } else {
                                 llvm::ConstantInt* finalize_dest_constant =

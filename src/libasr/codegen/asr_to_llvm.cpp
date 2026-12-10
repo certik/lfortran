@@ -36186,6 +36186,7 @@ public:
             builder->CreateStore(stride, arr_descr->get_stride(dimension, false));
             stride = builder->CreateMul(stride, extent);
         }
+        arr_descr->update_folded_offset(array_type, descriptor, n_dims);
         builder->CreateStore(ptr_size, llvm_utils->create_gep2(array_type, descriptor, 1));
         builder->CreateStore(llvm::ConstantInt::get(i8, 1),
             llvm_utils->create_gep2(array_type, descriptor, 6));
@@ -36314,6 +36315,7 @@ public:
             builder->CreateStore(stride, arr_descr->get_stride(dimension, false));
             stride = builder->CreateMul(stride, extent);
         }
+        arr_descr->update_folded_offset(array_type, descriptor, x.n_dims);
         builder->CreateStore(element_size, llvm_utils->create_gep2(array_type, descriptor, 1));
         builder->CreateStore(llvm::ConstantInt::get(llvm::Type::getInt8Ty(context), 0),
             llvm_utils->create_gep2(array_type, descriptor, 6));
@@ -36898,6 +36900,7 @@ public:
             builder->CreateStore(builder->CreateMul(arr_descr->get_stride(dimension, true),
                 scale), arr_descr->get_stride(dimension, false));
         }
+        arr_descr->update_folded_offset(erased_type, target, rank);
         builder->CreateStore(llvm::ConstantInt::get(llvm::Type::getInt64Ty(context),
             element_size), llvm_utils->create_gep2(erased_type, target, 1));
     }
