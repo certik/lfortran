@@ -4727,14 +4727,9 @@ public:
         return &cast->base.base;
     }
 
-    // A structure constructor of a type declared in a template procedure
-    // constructs the instance of the type in the instantiated procedure.
-    ASR::asr_t* duplicate_StructConstructor(ASR::StructConstructor_t* x) {
-        ASR::asr_t* result = generic_instance_struct_constructor(x);
-        ASR::symbol_t* local_type = instantiated_local_type(
-            ASRUtils::symbol_get_past_external(x->m_dt_sym));
-        result = construct_local_type<ASR::StructConstructor_t>(al, result, local_type);
-        auto *copy = ASR::down_cast2<ASR::StructConstructor_t>(result);
+    template <typename T>
+    ASR::asr_t* make_constructor_dt_visible(ASR::asr_t* result) {
+        auto *copy = ASR::down_cast2<T>(result);
         ASR::symbol_t *dt_sym = visible_evidence(copy->m_dt_sym);
         if (dt_sym != copy->m_dt_sym) {
             copy->m_dt_sym = dt_sym;
@@ -4745,6 +4740,16 @@ public:
             }
         }
         return result;
+    }
+
+    // A structure constructor of a type declared in a template procedure
+    // constructs the instance of the type in the instantiated procedure.
+    ASR::asr_t* duplicate_StructConstructor(ASR::StructConstructor_t* x) {
+        ASR::asr_t* result = generic_instance_struct_constructor(x);
+        ASR::symbol_t* local_type = instantiated_local_type(
+            ASRUtils::symbol_get_past_external(x->m_dt_sym));
+        result = construct_local_type<ASR::StructConstructor_t>(al, result, local_type);
+        return make_constructor_dt_visible<ASR::StructConstructor_t>(result);
     }
 
     // The defined input/output procedures that a statement of the template
@@ -4775,17 +4780,7 @@ public:
         ASR::symbol_t* local_type = instantiated_local_type(
             ASRUtils::symbol_get_past_external(x->m_dt_sym));
         result = construct_local_type<ASR::StructConstant_t>(al, result, local_type);
-        auto *copy = ASR::down_cast2<ASR::StructConstant_t>(result);
-        ASR::symbol_t *dt_sym = visible_evidence(copy->m_dt_sym);
-        if (dt_sym != copy->m_dt_sym) {
-            copy->m_dt_sym = dt_sym;
-            if (copy->m_type && ASR::is_a<ASR::StructType_t>(*copy->m_type)) {
-                copy->m_type = ASRUtils::make_StructType_t_util(al,
-                    copy->base.base.loc, dt_sym,
-                    ASR::down_cast<ASR::StructType_t>(copy->m_type)->m_is_cstruct);
-            }
-        }
-        return result;
+        return make_constructor_dt_visible<ASR::StructConstant_t>(result);
     }
 
     /* stmt */

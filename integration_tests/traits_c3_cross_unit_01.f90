@@ -127,6 +127,14 @@ contains
         type(Holder{Item}) :: h
         h%item = Item(v)
     end function make_holder_a
+
+    function make_poly_point_box(x, y) result(u)
+        integer, intent(in) :: x, y
+        class(*), allocatable :: u
+        type(Box{Point}) :: b
+        call b%set(Point(x, y))
+        allocate(u, source=b)
+    end function make_poly_point_box
 end module traits_c3_cross_unit_01_mod
 
 module traits_c3_cross_unit_01_mod_b
@@ -146,7 +154,7 @@ program traits_c3_cross_unit_01
     use traits_c3_cross_unit_01_types, only: Point, Box, Holder, Item
     use traits_c3_cross_unit_01_mod, only: make_int_list, push_int, &
         make_str_dict, add_str_entry, make_point_box, shift_point_box, &
-        make_holder_a
+        make_holder_a, make_poly_point_box
     use traits_c3_cross_unit_01_mod_b, only: make_holder_b
     implicit none
 
@@ -154,6 +162,7 @@ program traits_c3_cross_unit_01
     Dictionary{class(character(len=:)), integer} :: d
     type(Box{Point}) :: b
     type(Point) :: p
+    class(*), allocatable :: poly_b
 
     xs = make_int_list()
     call push_int(xs, 30)
@@ -182,6 +191,10 @@ program traits_c3_cross_unit_01
     hb := make_holder_b(5)
     if (ha%get_score() /= 6) error stop 12
     if (hb%get_score() /= 50) error stop 13
+
+    ! Runtime type identity across units in a single file (_Type_Info_ dedup)
+    poly_b = make_poly_point_box(7, 9)
+    if (.not. same_type_as(poly_b, b)) error stop 16
 
     print *, "PASS"
 end program traits_c3_cross_unit_01

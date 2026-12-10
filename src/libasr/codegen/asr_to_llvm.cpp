@@ -36103,6 +36103,14 @@ public:
             if (!owned) continue;
             auto *table = struct_api->get_trait_conformance_table(type, module.get());
             if (table->hasInitializer()) continue;
+            if ((ASRUtils::generic_type_instance(*type) &&
+                     !ASRUtils::is_symbolic_generic_instance(*type))
+                    || ASRUtils::is_intrinsic_symbol(&type->base)) {
+                table->setLinkage(llvm::GlobalValue::WeakODRLinkage);
+                if (odr_definitions_use_comdat) {
+                    table->setComdat(module->getOrInsertComdat(table->getName()));
+                }
+            }
             std::vector<llvm::Constant*> entries;
             for (auto *witness : witnesses) {
                 auto *trait = ASR::down_cast<ASR::TraitRuntimeContract_t>(

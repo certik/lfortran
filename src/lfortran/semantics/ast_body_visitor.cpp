@@ -11619,7 +11619,8 @@ public:
                 ASR::symbol_t* target_sym = ASRUtils::symbol_get_past_external(ASRUtils::get_struct_sym_from_struct_expr(target));
                 ASR::symbol_t* value_sym = ASRUtils::symbol_get_past_external(ASRUtils::get_struct_sym_from_struct_expr(value));
                 bool same_struct = target_sym == value_sym ||
-                    (ASR::is_a<ASR::Struct_t>(*target_sym) && ASR::is_a<ASR::Struct_t>(*value_sym) &&
+                    (target_sym && value_sym &&
+                     ASR::is_a<ASR::Struct_t>(*target_sym) && ASR::is_a<ASR::Struct_t>(*value_sym) &&
                      ASRUtils::is_same_derived_type(
                          ASR::down_cast<ASR::Struct_t>(target_sym),
                          ASR::down_cast<ASR::Struct_t>(value_sym)));

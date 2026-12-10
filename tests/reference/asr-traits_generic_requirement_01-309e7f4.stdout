@@ -215,7 +215,7 @@
                                                 43 __instantiated_simple_sum
                                                 ()
                                                 [((StructConstructor
-                                                    2 simplesum
+                                                    43 simplesum
                                                     []
                                                     (StructType
                                                         []
@@ -444,7 +444,7 @@
                                                 43 __instantiated_simple_sum1
                                                 ()
                                                 [((StructConstructor
-                                                    2 simplesum
+                                                    43 simplesum
                                                     []
                                                     (StructType
                                                         []

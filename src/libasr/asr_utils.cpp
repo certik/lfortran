@@ -11526,17 +11526,60 @@ static std::string canonical_lower_no_spaces(std::string s)
     return out;
 }
 
+static bool is_inherent_generic_instance_conformance(
+    const ASR::TraitImplementation_t &impl)
+{
+    ASR::symbol_t *decl = impl.m_type_declaration
+        ? symbol_get_past_external(impl.m_type_declaration) : nullptr;
+    if (!decl || !ASR::is_a<ASR::Struct_t>(*decl)) return false;
+    auto *st = ASR::down_cast<ASR::Struct_t>(decl);
+    auto *meta = generic_type_instance(*st);
+    if (!meta || is_symbolic_generic_instance(*st)) return false;
+    // Inherent conformances synthesized for a generic type instance live in
+    // the instance's own owning scope.
+    if (impl.m_parent_symtab != st->m_symtab->parent) return false;
+    if (impl.n_bindings > 0) {
+        // Every binding must be one of the instance's (or its generic-instance
+        // ancestors') own synthesized procedure copies.
+        for (size_t i = 0; i < impl.n_bindings; i++) {
+            ASR::symbol_t *proc = impl.m_bindings[i].m_procedure;
+            bool owned = false;
+            for (const ASR::Struct_t *cur = st; cur && !owned; ) {
+                if (auto *cur_meta = generic_type_instance(*cur)) {
+                    if (generic_instance_procedure(*cur_meta, proc)) {
+                        owned = true;
+                        break;
+                    }
+                }
+                ASR::symbol_t *parent = cur->m_parent
+                    ? symbol_get_past_external(cur->m_parent) : nullptr;
+                cur = (parent && ASR::is_a<ASR::Struct_t>(*parent))
+                    ? ASR::down_cast<ASR::Struct_t>(parent) : nullptr;
+            }
+            if (!owned) return false;
+        }
+        return true;
+    }
+    // Zero-binding marker trait: check whether the trait is one of the
+    // instance's declared trait obligations.
+    ASR::symbol_t *target_trait = impl.m_trait
+        ? symbol_get_past_external(impl.m_trait) : nullptr;
+    for (size_t i = 0; i < st->n_trait_obligations; i++) {
+        if (symbol_get_past_external(st->m_trait_obligations[i]) == target_trait) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static std::string canonical_conformance_key(const ASR::TraitImplementation_t &impl)
 {
     std::string trait_name = canonical_lower_no_spaces(
         type_argument_name(nullptr, impl.m_trait, true));
-    ASR::symbol_t *decl = impl.m_type_declaration
-        ? symbol_get_past_external(impl.m_type_declaration) : nullptr;
-    if (decl && ASR::is_a<ASR::Struct_t>(*decl)) {
-        auto *st = ASR::down_cast<ASR::Struct_t>(decl);
-        if (generic_type_instance(*st) && !is_symbolic_generic_instance(*st)) {
-            return trait_name + "@" + generic_instance_canonical_name(*st);
-        }
+    if (is_inherent_generic_instance_conformance(impl)) {
+        auto *st = ASR::down_cast<ASR::Struct_t>(
+            symbol_get_past_external(impl.m_type_declaration));
+        return trait_name + "@" + generic_instance_canonical_name(*st);
     }
     ASR::Module_t *mod = get_sym_module0(const_cast<ASR::symbol_t*>(&impl.base));
     if (mod && mod->m_intrinsic) {
@@ -11627,22 +11670,63 @@ ASR::Struct_t *generic_instance_of_procedure(const ASR::Function_t &x)
 std::string generic_instance_procedure_canonical_name(
     const ASR::Struct_t &instance, const ASR::Function_t &x)
 {
-    std::string prefix = std::string(instance.m_name) + "_";
-    std::string member_name;
-    if (ASR::Template_t *method = trait_method_template(x)) {
-        std::string mname = method->m_name;
-        if (mname.rfind(prefix, 0) == 0) {
-            mname = mname.substr(prefix.size());
+    auto *meta = generic_type_instance(instance);
+    LCOMPILERS_ASSERT(meta != nullptr);
+    ASR::Template_t *method = trait_method_template(x);
+    ASR::symbol_t *target = method ? &method->base : const_cast<ASR::symbol_t*>(&x.base);
+
+    // Deterministic slot index in the instance's procedure table (immune to
+    // unique_symbols renaming and local name collisions).
+    size_t proc_idx = meta->n_procedures;
+    for (size_t i = 0; i < meta->n_procedures; i++) {
+        if (symbol_get_past_external(meta->m_procedures[i]) == target) {
+            proc_idx = i;
+            break;
         }
-        member_name = mname + "__" + std::string(x.m_name);
-    } else {
-        std::string fname = x.m_name;
-        if (fname.rfind(prefix, 0) == 0) {
-            fname = fname.substr(prefix.size());
-        }
-        member_name = fname;
     }
-    return "__gi_" + generic_instance_canonical_name(instance) + "__" + member_name;
+
+    // Prefer the stable binding name from the Struct's method declarations,
+    // which is never renamed by unique_symbols.
+    std::string member_name;
+    for (const auto &entry : instance.m_symtab->get_scope()) {
+        if (!ASR::is_a<ASR::StructMethodDeclaration_t>(*entry.second)) continue;
+        auto *smd = ASR::down_cast<ASR::StructMethodDeclaration_t>(entry.second);
+        if (smd->m_proc && symbol_get_past_external(smd->m_proc) == target) {
+            member_name = smd->m_name;
+            break;
+        }
+    }
+    if (member_name.empty()) {
+        // Fallback for non-bound procedures (e.g. initializers): match against
+        // the defining package's original unmangled procedure name.
+        ASR::Struct_t *def = generic_instance_definition(*meta);
+        ASR::symbol_t *pkg_sym = get_asr_owner(&def->base);
+        std::string target_name = symbol_name(target);
+        if (pkg_sym && ASR::is_a<ASR::Template_t>(*pkg_sym)) {
+            auto *pkg = ASR::down_cast<ASR::Template_t>(pkg_sym);
+            for (const auto &entry : pkg->m_symtab->get_scope()) {
+                if (entry.second == &def->base) continue;
+                if (!ASR::is_a<ASR::Function_t>(*entry.second) &&
+                        !ASR::is_a<ASR::Template_t>(*entry.second)) continue;
+                std::string suffix = "_" + entry.first;
+                if (target_name.size() > suffix.size() &&
+                        target_name.compare(target_name.size() - suffix.size(),
+                            suffix.size(), suffix) == 0) {
+                    member_name = entry.first;
+                    break;
+                }
+            }
+        }
+    }
+    std::string tag = "p" + std::to_string(proc_idx);
+    if (method) {
+        tag += "_" + std::string(x.m_name);
+    }
+    if (!member_name.empty()) {
+        return "__gi_" + generic_instance_canonical_name(instance) +
+            "__" + tag + "__" + member_name;
+    }
+    return "__gi_" + generic_instance_canonical_name(instance) + "__" + tag;
 }
 
 bool is_generic_instance_trait_witness(const ASR::TraitWitness_t &x)
@@ -11650,12 +11734,8 @@ bool is_generic_instance_trait_witness(const ASR::TraitWitness_t &x)
     ASR::symbol_t *impl_sym = x.m_implementation
         ? symbol_get_past_external(x.m_implementation) : nullptr;
     if (!impl_sym || !ASR::is_a<ASR::TraitImplementation_t>(*impl_sym)) return false;
-    auto *impl = ASR::down_cast<ASR::TraitImplementation_t>(impl_sym);
-    ASR::symbol_t *decl = impl->m_type_declaration
-        ? symbol_get_past_external(impl->m_type_declaration) : nullptr;
-    if (!decl || !ASR::is_a<ASR::Struct_t>(*decl)) return false;
-    auto *st = ASR::down_cast<ASR::Struct_t>(decl);
-    return generic_type_instance(*st) != nullptr && !is_symbolic_generic_instance(*st);
+    return is_inherent_generic_instance_conformance(
+        *ASR::down_cast<ASR::TraitImplementation_t>(impl_sym));
 }
 
 bool is_generic_instance_trait_dictionary(const ASR::TraitDictionary_t &x)
@@ -11663,12 +11743,8 @@ bool is_generic_instance_trait_dictionary(const ASR::TraitDictionary_t &x)
     ASR::symbol_t *impl_sym = x.m_implementation
         ? symbol_get_past_external(x.m_implementation) : nullptr;
     if (!impl_sym || !ASR::is_a<ASR::TraitImplementation_t>(*impl_sym)) return false;
-    auto *impl = ASR::down_cast<ASR::TraitImplementation_t>(impl_sym);
-    ASR::symbol_t *decl = impl->m_type_declaration
-        ? symbol_get_past_external(impl->m_type_declaration) : nullptr;
-    if (!decl || !ASR::is_a<ASR::Struct_t>(*decl)) return false;
-    auto *st = ASR::down_cast<ASR::Struct_t>(decl);
-    return generic_type_instance(*st) != nullptr && !is_symbolic_generic_instance(*st);
+    return is_inherent_generic_instance_conformance(
+        *ASR::down_cast<ASR::TraitImplementation_t>(impl_sym));
 }
 
 std::set<ASR::symbol_t*> generic_instance_entities(SymbolTable &scope)
