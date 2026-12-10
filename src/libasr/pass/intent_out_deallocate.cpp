@@ -823,7 +823,7 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
                 emit_final_calls(member_expr, m_struct, current_scope, loc,
                     out_stmts);
                 emit_struct_component_finalize_stmts(member_expr, m_struct,
-                    current_scope, loc, out_stmts, parent_component);
+                    current_scope, loc, out_stmts, true);
             }
             ASR::Struct_t* parent = st->m_parent == nullptr ? nullptr
                 : ASR::down_cast<ASR::Struct_t>(
@@ -1223,7 +1223,7 @@ public:
             Vec<ASR::stmt_t*> entry_stmts;
             entry_stmts.reserve(al, 1);
             emit_struct_entry_stmts(var_expr, struct_type, is_polymorphic,
-                xx.m_symtab, loc, logical_type, entry_stmts);
+                xx.m_symtab, loc, logical_type, entry_stmts, true);
             for (size_t k = 0; k < entry_stmts.size(); k++) {
                 ASR::stmt_t* wrapped_stmt = wrap_optional_check(loc,
                     var_expr, arg_var->m_presence, entry_stmts[k]);
