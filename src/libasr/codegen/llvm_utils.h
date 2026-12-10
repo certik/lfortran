@@ -939,11 +939,18 @@ class ASRToLLVMVisitor;
             void destroy_trait_array_elements(llvm::Type* array_type,
                 llvm::Value* descriptor, int rank, bool finalize = true);
             void convert_trait_array_to_elementwise(llvm::Type* array_type,
-                llvm::Value* descriptor, int rank, llvm::StructType* view_type);
+                llvm::Value* descriptor, int rank, llvm::StructType* view_type,
+                llvm::Value* header_size = nullptr);
+            llvm::Value* clone_trait_array_storage(llvm::Type* array_type,
+                llvm::Value* source, int rank, llvm::Value* count,
+                llvm::Value* element_size, llvm::Value* is_elementwise,
+                llvm::Value* header_size);
             void copy_trait_array_component(llvm::Type* array_type, llvm::Value* source,
-                llvm::Value* slot, int rank, bool finalize_destination);
+                llvm::Value* slot, int rank, bool finalize_destination,
+                llvm::Value* header_size = nullptr);
             void copy_trait_array_into_explicit(llvm::Type* array_type, llvm::Value* source,
-                llvm::Value* destination, int rank, bool finalize_destination);
+                llvm::Value* destination, int rank, bool finalize_destination,
+                llvm::Value* header_size = nullptr);
 
             // Calls `element` with the address of each element of the
             // contiguous storage of the allocated runtime trait array owner

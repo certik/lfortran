@@ -33158,10 +33158,13 @@ public:
         visit_expr(*x.m_target);
         ptr_loads = saved_loads;
         llvm::Value *target_val = tmp;
+        llvm::Value *header_size = dynamic_trait_header_size(target_type);
         if (ASRUtils::is_trait_array_owner(target_type)) {
-            llvm_utils->copy_trait_array_component(array_type, source_desc, target_val, rank, true);
+            llvm_utils->copy_trait_array_component(array_type, source_desc, target_val,
+                rank, true, header_size);
         } else {
-            llvm_utils->copy_trait_array_into_explicit(array_type, source_desc, target_val, rank, true);
+            llvm_utils->copy_trait_array_into_explicit(array_type, source_desc, target_val,
+                rank, true, header_size);
         }
     }
 
@@ -33303,7 +33306,7 @@ public:
                     assign_in_place_and_free(element);
                 }, [&]() {
                     llvm_utils->convert_trait_array_to_elementwise(array_type, descriptor,
-                        rank, view_type);
+                        rank, view_type, header_size);
                     llvm::Value *element = compute_element_addr();
                     llvm::Value *slot = builder->CreateBitCast(element,
                         view_type->getPointerTo()->getPointerTo());

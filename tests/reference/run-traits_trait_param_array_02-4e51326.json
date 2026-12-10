@@ -2,12 +2,12 @@
     "basename": "run-traits_trait_param_array_02-4e51326",
     "cmd": "lfortran --no-color {infile}",
     "infile": "tests/../integration_tests/traits_trait_param_array_02.f90",
-    "infile_hash": "117cb19593ab5db0377274f08d0b59140cf8923c5aa85c478a1ff109",
+    "infile_hash": "efbbbc3264642920b7df1d26d2cee57646dc38babe67a78f41c712d5",
     "outfile": null,
     "outfile_hash": null,
-    "stdout": null,
-    "stdout_hash": null,
+    "stdout": "run-traits_trait_param_array_02-4e51326.stdout",
+    "stdout_hash": "66a02dbf2489a482a6bacad0c34674b7f315936ad5824c0bf794aaad",
     "stderr": "run-traits_trait_param_array_02-4e51326.stderr",
-    "stderr_hash": "4e606959caae7c2ecd1434d6d8b91120b4dec2b5762c7c48fb60b123",
-    "returncode": 1
+    "stderr_hash": "14ee35525f39a2aedef2fa29eee4f96d4fa17708e0ccf3915f8bcd4e",
+    "returncode": 0
 }

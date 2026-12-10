@@ -330,8 +330,50 @@ contains
         if (sum_areas(a) /= 1 + 6 + 9 + 20) error stop 89
     end subroutine
 
-    subroutine test_trait_param_array{AnyTrait :: P}(x, y, ok)
+    subroutine test_strided_and_scalar_broadcast()
+        class(IShape) :: src(5)
+        class(IShape) :: mat(2, 3)
+        class(IShape), allocatable :: sliced(:)
+        class(IShape) :: rev(3)
+        class(IShape) :: row(3)
+        integer :: i
+
+        src = [class(IShape) :: Square(1), Rect(2, 3), Square(3), Rect(4, 5), Square(5)]
+        ! Strided section with step 2: elements 1, 3, 5 -> areas 1, 9, 25
+        sliced = src(1:5:2)
+        if (size(sliced) /= 3) error stop 93
+        if (sliced(1)%area() /= 1) error stop 94
+        if (sliced(2)%area() /= 9) error stop 95
+        if (sliced(3)%area() /= 25) error stop 96
+
+        ! Reverse strided section: elements 3, 2, 1 -> areas 9, 6, 1
+        rev = src(3:1:-1)
+        if (rev(1)%area() /= 9) error stop 97
+        if (rev(2)%area() /= 6) error stop 98
+        if (rev(3)%area() /= 1) error stop 99
+
+        ! 2-D non-contiguous row slice: mat(1, :)
+        mat(1, 1) = Square(2)   ! 4
+        mat(2, 1) = Square(10)  ! 100
+        mat(1, 2) = Rect(3, 5)  ! 15
+        mat(2, 2) = Square(20)  ! 400
+        mat(1, 3) = Square(6)   ! 36
+        mat(2, 3) = Square(30)  ! 900
+        row = mat(1, :)
+        if (row(1)%area() /= 4) error stop 100
+        if (row(2)%area() /= 15) error stop 101
+        if (row(3)%area() /= 36) error stop 102
+
+        ! Scalar broadcast onto an element-wise owning array
+        sliced = Square(4)
+        do i = 1, 3
+            if (sliced(i)%area() /= 16) error stop 103
+        end do
+    end subroutine
+
+    subroutine test_trait_param_array{AnyTrait :: P}(x, y, out_elem, ok)
         class(P), intent(in) :: x, y
+        class(P), allocatable, intent(out) :: out_elem
         logical, intent(out) :: ok
         class(P), allocatable :: a(:)
         class(P) :: fixed(2)
@@ -343,6 +385,9 @@ contains
         fixed = [class(P) :: x, y]
         ok = ok .and. allocated(a(1)) .and. allocated(a(2)) &
                 .and. allocated(fixed(1)) .and. allocated(fixed(2))
+        ! Copy out an element from `fixed` so the caller dispatches a method on it
+        ! (verifies full header size was preserved during whole-array copy).
+        out_elem = fixed(2)
         deallocate(a)
     end subroutine
 
@@ -354,6 +399,7 @@ program traits_owning_array_01
 
     integer :: sq_before, rect_before
     logical :: ok
+    class(IShape), allocatable :: copied_shape
 
     sq_before = finalized_squares
     rect_before = finalized_rects
@@ -367,10 +413,17 @@ program traits_owning_array_01
 
     call test_allocatable_and_conversion()
     call test_array_constructors()
+    sq_before = finalized_squares
+    rect_before = finalized_rects
     call test_combination_and_component()
+    if (finalized_squares < sq_before + 2) error stop 104
+    if (finalized_rects < rect_before + 3) error stop 105
     call test_runtime_size(4)
-    call test_trait_param_array{IShape}(Square(2), Rect(3, 4), ok)
+    call test_strided_and_scalar_broadcast()
+    call test_trait_param_array{IShape}(Square(2), Rect(3, 4), copied_shape, ok)
     if (.not. ok) error stop 92
+    if (.not. allocated(copied_shape)) error stop 106
+    if (copied_shape%area() /= 12) error stop 107
 
     print *, "ok"
 end program

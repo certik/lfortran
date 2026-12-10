@@ -18161,7 +18161,7 @@ public:
         }
         for (size_t i = 0; i < vals.size() && i < members.size(); i++) {
             if (vals[i].m_value != nullptr && members[i] != nullptr &&
-                    ASR::is_a<ASR::Variable_t>(*members[i]) && ASRUtils::is_trait_array_owner(
+                    ASR::is_a<ASR::Variable_t>(*members[i]) && ASRUtils::is_trait_array_owning_type(
                         ASR::down_cast<ASR::Variable_t>(members[i])->m_type)) {
                 diag.add(Diagnostic("a structure constructor value for runtime trait "
                     "array component '" + std::string(ASR::down_cast<ASR::Variable_t>(

@@ -1,8 +1,7 @@
-! The elements of an array of trait objects of a trait parameter share one
-! dynamic type (#18485, TD-46): appending a Circle to `Vector{IShape}` of
-! squares assigns a square to an element of the reallocated array of
-! circles, which stops the program with an error naming both dynamic types
-! (checked by its `run` reference test in tests/tests.toml).
+! With C1 (owning class(U) arrays), appending a Circle to a `Vector{IShape}`
+! of squares converts `self%elements` from uniform to element-wise storage on
+! the type-changing element assignment `self%elements(i) = old(i)`, so both
+! heterogeneous elements live side by side and dispatch to their own types.
 ! GFortran does not accept this LFortran extension.
 module traits_trait_param_array_02_mod
     implicit none
@@ -71,5 +70,7 @@ program traits_trait_param_array_02
     call shapes%append(Square(2))
     if (shapes%elements(1)%area() /= 4) error stop 1
     call shapes%append(Circle(1))
-    print *, "not reached"
+    if (shapes%elements(1)%area() /= 4) error stop 2
+    if (shapes%elements(2)%area() /= 3) error stop 3
+    print *, "ok"
 end program traits_trait_param_array_02

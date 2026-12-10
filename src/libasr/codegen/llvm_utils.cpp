@@ -10888,7 +10888,8 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
     // descriptor to element-wise (extra == 1) storage in place, moving each
     // existing element's payload into an owning scalar trait-object handle.
     void LLVMUtils::convert_trait_array_to_elementwise(llvm::Type* array_type,
-            llvm::Value* descriptor, int rank, llvm::StructType* view_type) {
+            llvm::Value* descriptor, int rank, llvm::StructType* view_type,
+            llvm::Value* header_size) {
         llvm::Type* i8 = llvm::Type::getInt8Ty(context);
         llvm::Type* i64 = llvm::Type::getInt64Ty(context);
         llvm::Type* index_type = arr_api->get_index_type();
@@ -10936,8 +10937,17 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             trait_error_if(builder->CreateIsNull(payload), "runtime trait allocation failed");
             builder->CreateMemCpy(payload, llvm::MaybeAlign(), old_elem, llvm::MaybeAlign(),
                 old_elem_len);
-            llvm::Value* owner = trait_malloc(view_type);
-            builder->CreateStore(CreateLoad2(view_type, header), owner);
+            llvm::Value* owner = nullptr;
+            if (header_size) {
+                llvm::Value* raw = LLVM::lfortran_malloc(context, *module, *builder, header_size);
+                trait_error_if(builder->CreateIsNull(raw), "runtime trait allocation failed");
+                builder->CreateMemCpy(raw, llvm::MaybeAlign(),
+                    builder->CreateBitCast(header, i8_ptr), llvm::MaybeAlign(), header_size);
+                owner = builder->CreateBitCast(raw, owner_ptr_type);
+            } else {
+                owner = trait_malloc(view_type);
+                builder->CreateStore(CreateLoad2(view_type, header), owner);
+            }
             builder->CreateStore(payload, create_gep2(view_type, owner, 1));
             llvm::Value* slot_addr = create_ptr_gep2(i8, new_data,
                 builder->CreateMul(idx, ptr_size));
@@ -10960,12 +10970,123 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
         builder->CreateStore(llvm::Constant::getNullValue(view_type), header);
     }
 
+    // Allocates and deep-copies the elements of `source` (honoring per-dimension
+    // strides for non-contiguous sections, and `header_size` for erased trait
+    // parameters) into a fresh contiguous buffer for either uniform or
+    // element-wise storage.
+    llvm::Value* LLVMUtils::clone_trait_array_storage(
+            llvm::Type* array_type, llvm::Value* source, int rank,
+            llvm::Value* count, llvm::Value* element_size,
+            llvm::Value* is_elementwise, llvm::Value* header_size) {
+        llvm::Type* i8 = llvm::Type::getInt8Ty(context);
+        llvm::Type* i64 = llvm::Type::getInt64Ty(context);
+        llvm::StructType* view_type = llvm::cast<llvm::StructType>(
+            array_type->getStructElementType(9));
+        uint64_t ptr_size_val = llvm::DataLayout(module->getDataLayout()).getPointerSize();
+        llvm::Value* ptr_size = llvm::ConstantInt::get(i64, ptr_size_val);
+
+        llvm::Value* bytes = builder->CreateMul(count, element_size);
+        bytes = builder->CreateSelect(builder->CreateICmpEQ(bytes,
+            llvm::ConstantInt::get(i64, 0)), llvm::ConstantInt::get(i64, 1), bytes);
+        llvm::Value* data = LLVM::lfortran_malloc(context, *module, *builder, bytes);
+        trait_error_if(builder->CreateIsNull(data), "runtime trait allocation failed");
+
+        llvm::Value* source_data = CreateLoad2(i8_ptr,
+            arr_api->get_pointer_to_data(array_type, source));
+        llvm::Value* from = arr_api->get_pointer_to_dimension_descriptor_array(
+            array_type, source, true);
+        std::vector<llvm::Value*> extents(rank), strides(rank), coords(rank);
+        for (int d = 0; d < rank; d++) {
+            llvm::Value* dim = arr_api->get_pointer_to_dimension_descriptor(
+                from, llvm::ConstantInt::get(context, llvm::APInt(32, d)));
+            extents[d] = builder->CreateSExtOrTrunc(
+                arr_api->get_dimension_size(dim), i64);
+            strides[d] = builder->CreateSExtOrTrunc(
+                arr_api->get_stride(dim), i64);
+            coords[d] = CreateAlloca(*builder, i64);
+            builder->CreateStore(llvm::ConstantInt::get(i64, 0), coords[d]);
+        }
+        llvm::Value* dest_idx = CreateAlloca(*builder, i64);
+        builder->CreateStore(llvm::ConstantInt::get(i64, 0), dest_idx);
+
+        auto for_strided = [&](auto body) {
+            builder->CreateStore(llvm::ConstantInt::get(i64, 0), dest_idx);
+            for (int d = 0; d < rank; d++) {
+                builder->CreateStore(llvm::ConstantInt::get(i64, 0), coords[d]);
+            }
+            create_loop("trait_array_clone", [&]() {
+                return builder->CreateICmpSLT(CreateLoad2(i64, dest_idx), count);
+            }, [&]() {
+                llvm::Value* idx = CreateLoad2(i64, dest_idx);
+                llvm::Value* byte_off = llvm::ConstantInt::get(i64, 0);
+                for (int d = 0; d < rank; d++) {
+                    byte_off = builder->CreateAdd(byte_off, builder->CreateMul(
+                        CreateLoad2(i64, coords[d]), strides[d]));
+                }
+                llvm::Value* elem = create_ptr_gep2(i8, source_data, byte_off);
+                body(elem, idx);
+                builder->CreateStore(builder->CreateAdd(idx,
+                    llvm::ConstantInt::get(i64, 1)), dest_idx);
+                // Column-major multi-index increment with carry.
+                llvm::Value* carry = CreateAlloca(*builder,
+                    llvm::Type::getInt1Ty(context));
+                builder->CreateStore(llvm::ConstantInt::getTrue(context), carry);
+                for (int d = 0; d < rank; d++) {
+                    create_if_else(
+                        CreateLoad2(llvm::Type::getInt1Ty(context), carry), [&]() {
+                        llvm::Value* next_c = builder->CreateAdd(
+                            CreateLoad2(i64, coords[d]), llvm::ConstantInt::get(i64, 1));
+                        create_if_else(builder->CreateICmpSLT(next_c, extents[d]), [&]() {
+                            builder->CreateStore(next_c, coords[d]);
+                            builder->CreateStore(llvm::ConstantInt::getFalse(context), carry);
+                        }, [&]() {
+                            builder->CreateStore(llvm::ConstantInt::get(i64, 0), coords[d]);
+                        });
+                    }, [](){});
+                }
+            });
+        };
+
+        create_if_else(is_elementwise, [&]() {
+            builder->CreateMemSet(data, llvm::ConstantInt::get(i8, 0), bytes,
+                llvm::MaybeAlign());
+            llvm::Type* owner_ptr_type = view_type->getPointerTo();
+            for_strided([&](llvm::Value* element, llvm::Value* idx) {
+                llvm::Value* src_owner = CreateLoad2(owner_ptr_type,
+                    builder->CreateBitCast(element, owner_ptr_type->getPointerTo()));
+                create_if_else(builder->CreateIsNotNull(src_owner), [&]() {
+                    llvm::Value* copy = create_trait_value(view_type, src_owner,
+                        trait_field(src_owner, 1), header_size);
+                    llvm::Value* dst_addr = create_ptr_gep2(i8, data,
+                        builder->CreateMul(idx, ptr_size));
+                    builder->CreateStore(copy,
+                        builder->CreateBitCast(dst_addr, owner_ptr_type->getPointerTo()));
+                }, [](){});
+            });
+        }, [&]() {
+            llvm::Value* view = create_gep2(array_type, source, 9);
+            auto *initialize = llvm::FunctionType::get(i8_ptr, {i8_ptr}, false);
+            for_strided([&](llvm::Value* element, llvm::Value* idx) {
+                llvm::Value* value = trait_lifecycle_call(trait_field(view, 2),
+                    trait_field(view, 0), TraitLifecycleEntry::Initialize,
+                    initialize, {element});
+                llvm::Value* dst_addr = create_ptr_gep2(i8, data,
+                    builder->CreateMul(idx, element_size));
+                builder->CreateMemCpy(dst_addr, llvm::MaybeAlign(), value,
+                    llvm::MaybeAlign(), element_size);
+                lfortran_free(value);
+            });
+        });
+        return data;
+    }
+
     // Intrinsic assignment of an allocatable runtime trait array component or
     // variable (F2018 10.2.1.3 / C1): handles both uniform (extra == 0) and
     // element-wise (extra != 0) source arrays, making an independent copy
     // before releasing any previous destination elements.
     void LLVMUtils::copy_trait_array_component(llvm::Type* array_type,
-            llvm::Value* source, llvm::Value* slot, int rank, bool finalize_destination) {
+            llvm::Value* source, llvm::Value* slot, int rank, bool finalize_destination,
+            llvm::Value* header_size) {
         llvm::Type* i8 = llvm::Type::getInt8Ty(context);
         llvm::Type* i64 = llvm::Type::getInt64Ty(context);
         llvm::Type* index_type = arr_api->get_index_type();
@@ -11007,49 +11128,8 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             }
             llvm::Value* element_size = builder->CreateSelect(is_elementwise, ptr_size,
                 CreateLoad2(i64, create_gep2(array_type, source, 1)));
-            llvm::Value* bytes = builder->CreateMul(count, element_size);
-            bytes = builder->CreateSelect(builder->CreateICmpEQ(bytes,
-                llvm::ConstantInt::get(i64, 0)), llvm::ConstantInt::get(i64, 1), bytes);
-            llvm::Value* data = LLVM::lfortran_malloc(context, *module, *builder, bytes);
-            trait_error_if(builder->CreateIsNull(data), "runtime trait allocation failed");
-            create_if_else(is_elementwise, [&]() {
-                builder->CreateMemSet(data, llvm::ConstantInt::get(i8, 0), bytes,
-                    llvm::MaybeAlign());
-                llvm::Type* owner_ptr_type = view_type->getPointerTo();
-                llvm::Value* dest_idx = CreateAlloca(*builder, i64);
-                builder->CreateStore(llvm::ConstantInt::get(i64, 0), dest_idx);
-                for_trait_array_elements(array_type, source, rank,
-                        [&](llvm::Value* element, llvm::Value*) {
-                    llvm::Value* idx = CreateLoad2(i64, dest_idx);
-                    llvm::Value* src_owner = CreateLoad2(owner_ptr_type,
-                        builder->CreateBitCast(element, owner_ptr_type->getPointerTo()));
-                    create_if_else(builder->CreateIsNotNull(src_owner), [&]() {
-                        llvm::Value* copy = create_trait_value(view_type, src_owner,
-                            trait_field(src_owner, 1));
-                        llvm::Value* dst_addr = create_ptr_gep2(i8, data,
-                            builder->CreateMul(idx, ptr_size));
-                        builder->CreateStore(copy,
-                            builder->CreateBitCast(dst_addr, owner_ptr_type->getPointerTo()));
-                    }, [](){});
-                    builder->CreateStore(builder->CreateAdd(idx,
-                        llvm::ConstantInt::get(i64, 1)), dest_idx);
-                });
-            }, [&]() {
-                llvm::Value* source_data = CreateLoad2(i8_ptr,
-                    arr_api->get_pointer_to_data(array_type, source));
-                auto *initialize = llvm::FunctionType::get(i8_ptr, {i8_ptr}, false);
-                for_trait_array_elements(array_type, source, rank,
-                        [&](llvm::Value* element, llvm::Value* view) {
-                    llvm::Value* offset = builder->CreateSub(builder->CreatePtrToInt(element, i64),
-                        builder->CreatePtrToInt(source_data, i64));
-                    llvm::Value* value = trait_lifecycle_call(trait_field(view, 2),
-                        trait_field(view, 0), TraitLifecycleEntry::Initialize, initialize,
-                        {element});
-                    builder->CreateMemCpy(create_ptr_gep2(i8, data, offset),
-                        llvm::MaybeAlign(), value, llvm::MaybeAlign(), element_size);
-                    lfortran_free(value);
-                });
-            });
+            llvm::Value* data = clone_trait_array_storage(array_type, source, rank,
+                count, element_size, is_elementwise, header_size);
             release();
             create_if_else(builder->CreateIsNull(CreateLoad2(descriptor_type, slot)), [&]() {
                 builder->CreateStore(arr_api->allocate_descriptor_on_heap(array_type), slot);
@@ -11085,7 +11165,7 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
     // releasing previous destination elements, and keeps destination lower bounds.
     void LLVMUtils::copy_trait_array_into_explicit(llvm::Type* array_type,
             llvm::Value* source, llvm::Value* destination, int rank,
-            bool finalize_destination) {
+            bool finalize_destination, llvm::Value* header_size) {
         llvm::Type* i8 = llvm::Type::getInt8Ty(context);
         llvm::Type* i64 = llvm::Type::getInt64Ty(context);
         llvm::Type* index_type = arr_api->get_index_type();
@@ -11125,50 +11205,8 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             llvm::ConstantInt::get(i8, 0));
         llvm::Value* element_size = builder->CreateSelect(is_elementwise, ptr_size,
             CreateLoad2(i64, create_gep2(array_type, source, 1)));
-        llvm::Value* bytes = builder->CreateMul(count, element_size);
-        bytes = builder->CreateSelect(builder->CreateICmpEQ(bytes,
-            llvm::ConstantInt::get(i64, 0)), llvm::ConstantInt::get(i64, 1), bytes);
-        llvm::Value* data = LLVM::lfortran_malloc(context, *module, *builder, bytes);
-        trait_error_if(builder->CreateIsNull(data), "runtime trait allocation failed");
-
-        create_if_else(is_elementwise, [&]() {
-            builder->CreateMemSet(data, llvm::ConstantInt::get(i8, 0), bytes,
-                llvm::MaybeAlign());
-            llvm::Type* owner_ptr_type = view_type->getPointerTo();
-            llvm::Value* dest_idx = CreateAlloca(*builder, i64);
-            builder->CreateStore(llvm::ConstantInt::get(i64, 0), dest_idx);
-            for_trait_array_elements(array_type, source, rank,
-                    [&](llvm::Value* element, llvm::Value*) {
-                llvm::Value* idx = CreateLoad2(i64, dest_idx);
-                llvm::Value* src_owner = CreateLoad2(owner_ptr_type,
-                    builder->CreateBitCast(element, owner_ptr_type->getPointerTo()));
-                create_if_else(builder->CreateIsNotNull(src_owner), [&]() {
-                    llvm::Value* copy = create_trait_value(view_type, src_owner,
-                        trait_field(src_owner, 1));
-                    llvm::Value* dst_addr = create_ptr_gep2(i8, data,
-                        builder->CreateMul(idx, ptr_size));
-                    builder->CreateStore(copy,
-                        builder->CreateBitCast(dst_addr, owner_ptr_type->getPointerTo()));
-                }, [](){});
-                builder->CreateStore(builder->CreateAdd(idx,
-                    llvm::ConstantInt::get(i64, 1)), dest_idx);
-            });
-        }, [&]() {
-            llvm::Value* source_data = CreateLoad2(i8_ptr,
-                arr_api->get_pointer_to_data(array_type, source));
-            auto *initialize = llvm::FunctionType::get(i8_ptr, {i8_ptr}, false);
-            for_trait_array_elements(array_type, source, rank,
-                    [&](llvm::Value* element, llvm::Value* view) {
-                llvm::Value* offset = builder->CreateSub(builder->CreatePtrToInt(element, i64),
-                    builder->CreatePtrToInt(source_data, i64));
-                llvm::Value* value = trait_lifecycle_call(trait_field(view, 2),
-                    trait_field(view, 0), TraitLifecycleEntry::Initialize, initialize,
-                    {element});
-                builder->CreateMemCpy(create_ptr_gep2(i8, data, offset),
-                    llvm::MaybeAlign(), value, llvm::MaybeAlign(), element_size);
-                lfortran_free(value);
-            });
-        });
+        llvm::Value* data = clone_trait_array_storage(array_type, source, rank,
+            count, element_size, is_elementwise, header_size);
 
         llvm::Value* old_data_slot = arr_api->get_pointer_to_data(array_type, destination);
         llvm::Value* old_data = CreateLoad2(i8_ptr, old_data_slot);
