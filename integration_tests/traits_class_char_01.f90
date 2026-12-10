@@ -185,12 +185,29 @@ program traits_class_char_01
     if (total_len(names) /= 16) error stop 26
     call check_in(names(3), "non-empty", 9)
 
+    ! Passing array elements to intent(inout) and intent(out) dummies
+    call append_bang(names(1))
+    if (len(names(1)) /= 6 .or. names(1) /= "Hello!") error stop 58
+    call set_out(names(2), "replaced_elem")
+    if (len(names(2)) /= 13 .or. names(2) /= "replaced_elem") error stop 59
+    names(1) = "Hello"
+    names(2) = "ok"
+
     ! Whole-array deep copy: mutating names2 must not alias names
     names2 = names
     names2(1) = "Z"
     if (len(names2(1)) /= 1 .or. names2(1) /= "Z") error stop 51
     if (len(names(1)) /= 5 .or. names(1) /= "Hello") error stop 52
     if (len(names2(3)) /= 9 .or. names2(3) /= "non-empty") error stop 53
+
+    ! Scalar broadcast assignment to existential string array
+    names2 = "same"
+    if (len(names2(1)) /= 4 .or. names2(1) /= "same") error stop 60
+    if (len(names2(2)) /= 4 .or. names2(2) /= "same") error stop 61
+    if (len(names2(3)) /= 4 .or. names2(3) /= "same") error stop 62
+    names2(2) = "changed"
+    if (len(names2(1)) /= 4 .or. names2(1) /= "same") error stop 63
+    if (len(names2(2)) /= 7 .or. names2(2) /= "changed") error stop 64
 
     ! 4. Allocatable heterogeneous class(character(len=:)) array
     allocate(dyn(4))

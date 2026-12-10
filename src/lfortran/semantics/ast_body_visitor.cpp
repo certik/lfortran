@@ -12313,7 +12313,8 @@ public:
                             // Check deferred length consistency: dummy and actual must both
                             // have deferred length or both have non-deferred length
                             bool dummy_is_deferred = dummy_str->m_len_kind == ASR::string_length_kindType::DeferredLength;
-                            bool actual_is_deferred = actual_str->m_len_kind == ASR::string_length_kindType::DeferredLength;
+                            bool actual_is_deferred = actual_str->m_len_kind == ASR::string_length_kindType::DeferredLength ||
+                                ASRUtils::is_existential_string_array_element(args[i].m_value);
                             
                             if (dummy_is_deferred != actual_is_deferred) {
                                 // std::string dummy_name = dummy_var->m_name;

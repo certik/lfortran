@@ -120,7 +120,35 @@ public:
                         box.struct_type, arr->m_dims, arr->n_dims, phys,
                         arr->m_memory_space));
                 }
-                return t;
+                ASR::ttype_t *new_elem = rewrite_type(arr->m_type);
+                if (new_elem == arr->m_type) return t;
+                return ASRUtils::TYPE(ASR::make_Array_t(al, t->base.loc,
+                    new_elem, arr->m_dims, arr->n_dims, arr->m_physical_type,
+                    arr->m_memory_space));
+            }
+            case ASR::ttypeType::StructType: {
+                auto *st = down_cast<ASR::StructType_t>(t);
+                bool changed = false;
+                Vec<ASR::ttype_t*> member_types;
+                member_types.reserve(al, st->n_data_member_types);
+                for (size_t i = 0; i < st->n_data_member_types; i++) {
+                    ASR::ttype_t *nt = rewrite_type(st->m_data_member_types[i]);
+                    if (nt != st->m_data_member_types[i]) changed = true;
+                    member_types.push_back(al, nt);
+                }
+                Vec<ASR::ttype_t*> fn_types;
+                fn_types.reserve(al, st->n_member_function_types);
+                for (size_t i = 0; i < st->n_member_function_types; i++) {
+                    ASR::ttype_t *nt = rewrite_type(st->m_member_function_types[i]);
+                    if (nt != st->m_member_function_types[i]) changed = true;
+                    fn_types.push_back(al, nt);
+                }
+                if (!changed) return t;
+                return ASRUtils::TYPE(ASR::make_StructType_t(
+                    al, st->base.base.loc,
+                    member_types.p, member_types.size(),
+                    fn_types.p, fn_types.size(),
+                    st->m_is_cstruct, st->m_is_unlimited_polymorphic));
             }
             case ASR::ttypeType::FunctionType: {
                 auto *ft = down_cast<ASR::FunctionType_t>(t);
@@ -175,24 +203,7 @@ public:
                 case ASR::symbolType::Struct: {
                     auto *s = down_cast<ASR::Struct_t>(sym);
                     rewrite_symtab(s->m_symtab);
-                    if (s->m_struct_signature && is_a<ASR::StructType_t>(*s->m_struct_signature)) {
-                        auto *st = down_cast<ASR::StructType_t>(s->m_struct_signature);
-                        bool changed = false;
-                        Vec<ASR::ttype_t*> member_types;
-                        member_types.reserve(al, st->n_data_member_types);
-                        for (size_t i = 0; i < st->n_data_member_types; i++) {
-                            ASR::ttype_t *nt = rewrite_type(st->m_data_member_types[i]);
-                            if (nt != st->m_data_member_types[i]) changed = true;
-                            member_types.push_back(al, nt);
-                        }
-                        if (changed) {
-                            s->m_struct_signature = ASRUtils::TYPE(ASR::make_StructType_t(
-                                al, st->base.base.loc,
-                                member_types.p, member_types.size(),
-                                st->m_member_function_types, st->n_member_function_types,
-                                st->m_is_cstruct, st->m_is_unlimited_polymorphic));
-                        }
-                    }
+                    s->m_struct_signature = rewrite_type(s->m_struct_signature);
                     break;
                 }
                 case ASR::symbolType::Module: {
@@ -215,6 +226,17 @@ public:
                     break;
             }
         }
+    }
+
+    int box_array_kind(ASR::ttype_t *t) const {
+        if (!t) return -1;
+        t = ASRUtils::type_get_past_allocatable(ASRUtils::type_get_past_pointer(t));
+        if (!t || !is_a<ASR::Array_t>(*t)) return -1;
+        ASR::ttype_t *elem = down_cast<ASR::Array_t>(t)->m_type;
+        for (const auto &kv : boxes) {
+            if (elem == kv.second.struct_type) return kv.first;
+        }
+        return -1;
     }
 
     ASR::expr_t *wrap_in_box(ASR::expr_t *str_expr, BoxStructInfo &box) {
@@ -299,6 +321,50 @@ public:
         ASR::BaseExprReplacer<ExistentialStringExprReplacer>::replace_StructInstanceMember(x);
         x->m_type = lowering.rewrite_type(x->m_type);
     }
+
+    void replace_ArrayBroadcast(ASR::ArrayBroadcast_t *x) {
+        bool is_existential = ASRUtils::is_existential_string_array(x->m_type);
+        int char_kind = 1;
+        if (is_existential) {
+            auto *arr = down_cast<ASR::Array_t>(
+                ASRUtils::type_get_past_allocatable(x->m_type));
+            char_kind = down_cast<ASR::String_t>(
+                ASRUtils::type_get_past_allocatable(arr->m_type))->m_kind;
+        }
+        ASR::BaseExprReplacer<ExistentialStringExprReplacer>::replace_ArrayBroadcast(x);
+        if (is_existential) {
+            BoxStructInfo &box = lowering.get_or_create_box(char_kind, x->base.base.loc);
+            if (!ASRUtils::is_array(ASRUtils::expr_type(x->m_array))) {
+                x->m_array = lowering.wrap_in_box(x->m_array, box);
+            }
+        }
+        x->m_type = lowering.rewrite_type(x->m_type);
+    }
+
+    void replace_StructConstructor(ASR::StructConstructor_t *x) {
+        ASR::BaseExprReplacer<ExistentialStringExprReplacer>::replace_StructConstructor(x);
+        x->m_type = lowering.rewrite_type(x->m_type);
+    }
+
+    void replace_ArrayReshape(ASR::ArrayReshape_t *x) {
+        ASR::BaseExprReplacer<ExistentialStringExprReplacer>::replace_ArrayReshape(x);
+        x->m_type = lowering.rewrite_type(x->m_type);
+    }
+
+    void replace_IfExp(ASR::IfExp_t *x) {
+        ASR::BaseExprReplacer<ExistentialStringExprReplacer>::replace_IfExp(x);
+        x->m_type = lowering.rewrite_type(x->m_type);
+    }
+
+    void replace_IntrinsicArrayFunction(ASR::IntrinsicArrayFunction_t *x) {
+        ASR::BaseExprReplacer<ExistentialStringExprReplacer>::replace_IntrinsicArrayFunction(x);
+        x->m_type = lowering.rewrite_type(x->m_type);
+    }
+
+    void replace_ArrayConstant(ASR::ArrayConstant_t *x) {
+        ASR::BaseExprReplacer<ExistentialStringExprReplacer>::replace_ArrayConstant(x);
+        x->m_type = lowering.rewrite_type(x->m_type);
+    }
 };
 
 class ExistentialStringStmtVisitor
@@ -312,6 +378,39 @@ public:
     void call_replacer() {
         replacer.current_expr = current_expr;
         replacer.replace_expr(*current_expr);
+    }
+
+    void visit_Assignment(const ASR::Assignment_t &x) {
+        ASR::CallReplacerOnExpressionsVisitor<ExistentialStringStmtVisitor>::visit_Assignment(x);
+        int kind = replacer.lowering.box_array_kind(ASRUtils::expr_type(x.m_target));
+        if (kind < 0) return;
+        ASR::expr_t *val = x.m_value;
+        ASR::ArrayPhysicalCast_t *cast = nullptr;
+        if (is_a<ASR::ArrayPhysicalCast_t>(*val)) {
+            cast = down_cast<ASR::ArrayPhysicalCast_t>(val);
+            val = cast->m_arg;
+        }
+        if (is_a<ASR::ArrayBroadcast_t>(*val)) {
+            auto *bcast = down_cast<ASR::ArrayBroadcast_t>(val);
+            ASR::ttype_t *scalar_t = ASRUtils::expr_type(bcast->m_array);
+            if (ASRUtils::is_character(*scalar_t) && !ASRUtils::is_array(scalar_t)) {
+                BoxStructInfo &box = replacer.lowering.get_or_create_box(kind, val->base.loc);
+                bcast->m_array = replacer.lowering.wrap_in_box(bcast->m_array, box);
+                auto *old_arr = down_cast<ASR::Array_t>(
+                    ASRUtils::type_get_past_allocatable(bcast->m_type));
+                ASR::ttype_t *new_arr_t = ASRUtils::TYPE(ASR::make_Array_t(
+                    replacer.lowering.al, bcast->m_type->base.loc,
+                    box.struct_type, old_arr->m_dims, old_arr->n_dims,
+                    ASR::array_physical_typeType::DescriptorArray,
+                    old_arr->m_memory_space));
+                bcast->m_type = new_arr_t;
+                if (cast) {
+                    cast->m_old = ASR::array_physical_typeType::DescriptorArray;
+                    cast->m_new = ASR::array_physical_typeType::DescriptorArray;
+                    cast->m_type = new_arr_t;
+                }
+            }
+        }
     }
 };
 

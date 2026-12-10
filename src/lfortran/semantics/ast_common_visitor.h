@@ -15612,6 +15612,7 @@ public:
             throw SemanticAbort();
         }
         bool has_deferred_len = false;
+        bool has_kind = false;
         int char_kind = 1;
         for (size_t i = 0; i < char_attr->n_kind; i++) {
             const AST::kind_item_t &item = char_attr->m_kind[i];
@@ -15619,6 +15620,12 @@ public:
             bool is_len = (kw == "len") || (kw.empty() && i == 0);
             bool is_kind = (kw == "kind") || (kw.empty() && i == 1);
             if (is_len) {
+                if (has_deferred_len) {
+                    diag.semantic_error_label(
+                        "duplicate len parameter in class(character(...))",
+                        {item.loc}, "");
+                    throw SemanticAbort();
+                }
                 if (item.m_type != AST::kind_item_typeType::Colon) {
                     diag.semantic_error_label(
                         "class(character(...)) requires deferred length len=:",
@@ -15627,6 +15634,12 @@ public:
                 }
                 has_deferred_len = true;
             } else if (is_kind) {
+                if (has_kind) {
+                    diag.semantic_error_label(
+                        "duplicate kind parameter in class(character(...))",
+                        {item.loc}, "");
+                    throw SemanticAbort();
+                }
                 if (item.m_type != AST::kind_item_typeType::Value || !item.m_value) {
                     diag.semantic_error_label(
                         "expected initialization expression for character kind",
@@ -15636,6 +15649,14 @@ public:
                 visit_restricted_expr(*item.m_value, RestrictedExprContext::KindParameter);
                 ASR::expr_t *kind_expr = ASRUtils::EXPR(tmp);
                 char_kind = ASRUtils::extract_kind<SemanticAbort>(kind_expr, item.loc, diag);
+                if (char_kind != 1) {
+                    diag.semantic_error_label(
+                        "unsupported character kind " + std::to_string(char_kind) +
+                        " in class(character(...))",
+                        {item.loc}, "");
+                    throw SemanticAbort();
+                }
+                has_kind = true;
             } else {
                 diag.semantic_error_label(
                     "unknown parameter '" + kw + "' in class(character(...))",
@@ -15698,27 +15719,12 @@ public:
                     {elem->base.loc}, "");
                 throw SemanticAbort();
             }
-            if (ASR::is_a<ASR::ImpliedDoLoop_t>(*elem)) {
-                auto *idl = ASR::down_cast<ASR::ImpliedDoLoop_t>(elem);
-                ASR::expr_t *step = idl->m_increment
-                    ? idl->m_increment
-                    : ASRUtils::EXPR(ASR::make_IntegerConstant_t(al, loc, 1, i32));
-                ASR::expr_t *diff = ASRUtils::EXPR(ASR::make_IntegerBinOp_t(al, loc,
-                    idl->m_end, ASR::binopType::Sub, idl->m_start, i32, nullptr));
-                ASR::expr_t *div = ASRUtils::EXPR(ASR::make_IntegerBinOp_t(al, loc,
-                    diff, ASR::binopType::Div, step, i32, nullptr));
-                ASR::expr_t *cnt = ASRUtils::EXPR(ASR::make_IntegerBinOp_t(al, loc,
-                    div, ASR::binopType::Add,
-                    ASRUtils::EXPR(ASR::make_IntegerConstant_t(al, loc, 1, i32)),
-                    i32, nullptr));
-                if (idl->n_values > 1) {
-                    cnt = ASRUtils::EXPR(ASR::make_IntegerBinOp_t(al, loc, cnt,
-                        ASR::binopType::Mul,
-                        ASRUtils::EXPR(ASR::make_IntegerConstant_t(al, loc,
-                            static_cast<int64_t>(idl->n_values), i32)),
-                        i32, nullptr));
-                }
-                add_len(cnt);
+            if (ASR::is_a<ASR::ImpliedDoLoop_t>(*elem) ||
+                    (ASRUtils::is_array(et) && !ASRUtils::is_existential_string_array(et))) {
+                diag.semantic_error_label(
+                    "array or implied-do items inside a class(character(len=:)) array constructor are not implemented yet",
+                    {elem->base.loc}, "");
+                throw SemanticAbort();
             } else if (ASRUtils::is_array(et)) {
                 ASR::expr_t *sz = ASRUtils::EXPR(ASR::make_ArraySize_t(al, loc, elem,
                     nullptr, i32, nullptr));
@@ -23326,6 +23332,12 @@ public:
             }
         }
 
+        if (ASRUtils::is_existential_string_array(v_type)) {
+            diag.semantic_error_label(
+                "len() on an array of class(character(len=:)) is not supported; call len() on an element instead",
+                {v->base.loc}, "");
+            throw SemanticAbort();
+        }
         // LEN of a character array is the length of its element type, which
         // is defined even when the array has zero size. Keep the array as the
         // StringLen argument rather than indexing its first element, which

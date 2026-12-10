@@ -12,6 +12,7 @@ string_length_kind
     | DeferredLength
     | ExpressionLength
     | ImplicitLength
+    | ExistentialLength
 ```
 
 ### Values
@@ -22,6 +23,7 @@ string_length_kind
 | `DeferredLength` | `character(len=:)`: the length is fixed when the object is allocated or assigned. |
 | `ExpressionLength` | the length is the expression in the `len` member, which may be a constant or computed at run time. |
 | `ImplicitLength` | the length follows from the operation that produced the value rather than from a declaration. It is what the result of a [StringPhysicalCast](../expression_nodes/StringPhysicalCast.md) must use. |
+| `ExistentialLength` | `class(character(len=:))`: a string existential whose length is owned per element in arrays or passed as a generic type argument, lowered by the `existential_string_array` pass. |
 
 ### Return values
 
@@ -30,7 +32,7 @@ None. An enumeration value is not evaluated.
 ## Description
 
 `len` and `len_kind` go together: `ExpressionLength` requires a `len`, and the
-other three leave it `nil`.
+other four leave it `nil`.
 
 The `string_length_arguments` pass turns an `AssumedLength` dummy of a
 procedure without BIND(C) into an `ExpressionLength` one whose `len` is the

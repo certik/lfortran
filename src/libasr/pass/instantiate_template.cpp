@@ -2448,7 +2448,9 @@ public:
                     ASR::string_length_kindType::AssumedLength,
                     ASR::string_physical_typeType::DescriptorString));
             }
-            if (str->m_len_kind == ASR::string_length_kindType::ExistentialLength) {
+            if (str->m_len_kind == ASR::string_length_kindType::ExistentialLength ||
+                    (str->m_len_kind == ASR::string_length_kindType::DeferredLength &&
+                     !is_alloc && !is_ptr)) {
                 ASR::ttype_t *deferred = ASRUtils::TYPE(ASR::make_String_t(al,
                     type->base.loc, str->m_kind, nullptr,
                     ASR::string_length_kindType::DeferredLength,

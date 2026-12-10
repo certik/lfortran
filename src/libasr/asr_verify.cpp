@@ -5998,7 +5998,11 @@ public:
                         ASR::symbol_t *decl = ASRUtils::symbol_get_past_external(instance_declaration);
                         if (decl && ASR::is_a<Struct_t>(*decl)) {
                             auto *st = ASR::down_cast<Struct_t>(decl);
-                            if (st->n_members == 1 && std::string(st->m_members[0]) == "value") {
+                            bool in_tu_root = st->m_symtab && st->m_symtab->parent &&
+                                st->m_symtab->parent->parent == nullptr;
+                            if (in_tu_root && st->n_members == 1 &&
+                                    std::string(st->m_name).rfind("__existential_string_k", 0) == 0 &&
+                                    std::string(st->m_members[0]) == "value") {
                                 ASR::symbol_t *mem = st->m_symtab->get_symbol("value");
                                 if (mem && ASR::is_a<Variable_t>(*mem)) {
                                     ASR::ttype_t *mt = ASR::down_cast<Variable_t>(mem)->m_type;
@@ -9007,7 +9011,8 @@ public:
                     if (callee_is_defined &&
                             ASRUtils::is_allocatable(formal_type)) {
                         require_with_loc_id(
-                            ASRUtils::is_allocatable(actual_type),
+                            ASRUtils::is_allocatable(actual_type) ||
+                                ASRUtils::is_existential_string_array_element(passed_arg_expr),
                             "asr.verify.call.actual_allocatable_matches_formal",
                             "Actual argument type " +
                                 ASRUtils::get_type_code(actual_type) +
