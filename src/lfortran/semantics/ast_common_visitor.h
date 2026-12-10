@@ -31957,6 +31957,55 @@ public:
                         *actual_contract));
             }
         }
+        if (ASR::is_a<ASR::StructType_t>(*formal_type) &&
+                ASR::is_a<ASR::StructType_t>(*actual_type) && formal_expr) {
+            ASR::symbol_t *formal_sym = ASRUtils::get_struct_sym_from_struct_expr(formal_expr);
+            formal_sym = formal_sym ? ASRUtils::symbol_get_past_external(formal_sym) : nullptr;
+            ASR::symbol_t *actual_sym = ASRUtils::get_struct_sym_from_struct_expr(actual_expr);
+            actual_sym = actual_sym ? ASRUtils::symbol_get_past_external(actual_sym) : nullptr;
+            if (formal_sym && actual_sym &&
+                    ASR::is_a<ASR::Struct_t>(*formal_sym) &&
+                    ASR::is_a<ASR::Struct_t>(*actual_sym)) {
+                auto *formal_st = ASR::down_cast<ASR::Struct_t>(formal_sym);
+                auto *actual_st = ASR::down_cast<ASR::Struct_t>(actual_sym);
+                if (ASRUtils::is_symbolic_generic_instance(*formal_st)) {
+                    auto *formal_meta = ASRUtils::generic_type_instance(*formal_st);
+                    auto *actual_meta = ASRUtils::generic_type_instance(*actual_st);
+                    if (!actual_meta ||
+                            ASRUtils::generic_instance_definition(*formal_meta) !=
+                                ASRUtils::generic_instance_definition(*actual_meta) ||
+                            formal_meta->n_arguments != actual_meta->n_arguments) {
+                        return false;
+                    }
+                    for (size_t i = 0; i < formal_meta->n_arguments; i++) {
+                        ASR::ttype_t *fa = formal_meta->m_arguments[i].m_type;
+                        ASR::ttype_t *aa = actual_meta->m_arguments[i].m_type;
+                        ASR::symbol_t *ad = actual_meta->m_arguments[i].m_type_declaration;
+                        if (fa && ASR::is_a<ASR::TypeParameter_t>(*fa)) {
+                            std::string param = ASR::down_cast<ASR::TypeParameter_t>(fa)->m_param;
+                            auto &bound = type_subs[param];
+                            if (bound.first != nullptr) {
+                                if (ad) {
+                                    if (!bound.second ||
+                                            ASRUtils::symbol_get_past_external(bound.second) !=
+                                                ASRUtils::symbol_get_past_external(ad)) {
+                                        return false;
+                                    }
+                                } else if (!ASRUtils::types_equal(bound.first, aa, nullptr, nullptr)) {
+                                    return false;
+                                }
+                            } else {
+                                bound.first = ASRUtils::duplicate_type(al, aa);
+                                bound.second = ad;
+                            }
+                        } else if (!ASRUtils::types_equal(fa, aa, nullptr, nullptr)) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+            }
+        }
         if (exact && ASR::is_a<ASR::TraitObjectType_t>(*actual_type)) return false;
         return ASRUtils::check_equal_type(formal_type, actual_type, exact ? formal_expr
             : nullptr, actual_expr);
@@ -41587,14 +41636,17 @@ public:
                 return {ASRUtils::duplicate_type(al, ASRUtils::symbol_type(forwarded)),
                     forwarded};
             }
-            // A parameter of the enclosing generic procedure, which makes the
-            // instance symbolic (see symbolic_generic_instance); not yet a
-            // non-trait parameter of a generic derived type.
+            // A parameter of an enclosing generic procedure or generic derived
+            // type (once its definition exists, not inside `extends(...)`)
+            // makes the instance symbolic (see symbolic_generic_instance).
             if (definition && ASR::is_a<ASR::Variable_t>(*definition) &&
-                    ASR::is_a<ASR::TypeParameter_t>(*ASRUtils::symbol_type(definition)) &&
-                    ASRUtils::generic_type_package(ASRUtils::get_asr_owner(definition))) {
-                trait_call_error("generic type arguments that are generic type parameters "
-                    "are not implemented yet", loc);
+                    ASR::is_a<ASR::TypeParameter_t>(*ASRUtils::symbol_type(definition))) {
+                ASR::Template_t *owner_pkg = ASRUtils::generic_type_package(
+                    ASRUtils::get_asr_owner(definition));
+                if (owner_pkg && !ASRUtils::generic_type_definition(*owner_pkg)) {
+                    trait_call_error("generic type arguments that are generic type parameters "
+                        "are not implemented yet", loc);
+                }
             }
             if (trait_binder) {
                 trait_call_error("generic type parameter '" + parameter + "' is a trait "
@@ -41659,6 +41711,10 @@ public:
                         ASR::string_length_kindType::DeferredLength) {
                 trait_call_error("character(len=:) is not admissible as a generic type "
                     "argument; use class(character(len=:)) instead", loc);
+            }
+            if (ASR::is_a<ASR::TraitObjectType_t>(*element)) {
+                ASR::symbol_t *contract = ASR::down_cast<ASR::TraitObjectType_t>(element)->m_contract;
+                return {ASRUtils::duplicate_type(al, element), contract};
             }
             if (!ASR::is_a<ASR::Integer_t>(*element) && !ASR::is_a<ASR::Real_t>(*element) &&
                     !ASR::is_a<ASR::Complex_t>(*element) && !ASR::is_a<ASR::Logical_t>(*element) &&
@@ -42167,20 +42223,6 @@ public:
             trait_call_error("generic type arguments that are generic type parameters "
                 "are implemented only in generic procedures", loc);
         }
-        if (ASRUtils::generic_type_definition(*generic)) {
-            bool all_trait_params = true;
-            for (const auto &argument : arguments) {
-                if (ASR::is_a<ASR::TypeParameter_t>(*argument.first) &&
-                        !ASRUtils::trait_parameter_binder(argument.second)) {
-                    all_trait_params = false;
-                    break;
-                }
-            }
-            if (!all_trait_params) {
-                trait_call_error("generic type arguments that are generic type parameters "
-                    "are implemented only in generic procedures", loc);
-            }
-        }
         if (definition->m_parent) {
             trait_call_error("generic type arguments that are generic type parameters "
                 "are not implemented yet for a generic type that extends a generic type",
@@ -42214,7 +42256,8 @@ public:
                 // generic, which precedes its constraints, the instance of
                 // each instance of the generic checks the bound argument.
                 ASR::symbol_t *procedure = generic->m_symtab->get_symbol(generic->m_name);
-                bool declared = procedure && ASR::is_a<ASR::Function_t>(*procedure);
+                bool declared = procedure && (ASR::is_a<ASR::Function_t>(*procedure) ||
+                    ASR::is_a<ASR::Struct_t>(*procedure));
                 for (auto *constraint : declared ? trait_constraints(&package)
                         : std::vector<ASR::TraitConstraint_t*>{}) {
                     if (ASRUtils::symbol_get_past_external(constraint->m_parameter) != binder) {

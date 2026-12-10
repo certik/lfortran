@@ -1885,6 +1885,25 @@ namespace LCompilers {
             llvm::Value* dest_offset = this->get_offset(dest_ty, dest, false);
             builder->CreateStore(src_offset, dest_offset);
 
+            if (ASR::is_a<ASR::TraitObjectType_t>(*ASRUtils::extract_type(asr_data_type))) {
+                llvm::Type* i64_ty = llvm::Type::getInt64Ty(context);
+                llvm::Type* i8_ty = llvm::Type::getInt8Ty(context);
+                llvm::Type* trait_ty = llvm_utils->getTraitType(
+                    ASRUtils::extract_type(asr_data_type));
+                llvm::Value* src_elem_len = llvm_utils->CreateLoad2(
+                    i64_ty, llvm_utils->create_gep2(src_ty, src, 1));
+                builder->CreateStore(src_elem_len,
+                    llvm_utils->create_gep2(dest_ty, dest, 1));
+                llvm::Value* src_extra = llvm_utils->CreateLoad2(
+                    i8_ty, llvm_utils->create_gep2(src_ty, src, 6));
+                builder->CreateStore(src_extra,
+                    llvm_utils->create_gep2(dest_ty, dest, 6));
+                llvm::Value* src_header = llvm_utils->CreateLoad2(
+                    trait_ty, llvm_utils->create_gep2(src_ty, src, 9));
+                builder->CreateStore(src_header,
+                    llvm_utils->create_gep2(dest_ty, dest, 9));
+            }
+
             llvm::DataLayout data_layout(module->getDataLayout());
             llvm::Value* src_dim_des_val = this->get_pointer_to_dimension_descriptor_array(src_ty, src);
             llvm::Value* n_dims = this->get_rank(src_ty, src, false);

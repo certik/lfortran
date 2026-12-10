@@ -605,6 +605,11 @@ public:
         ASR::expr_t *target = duplicate_expr(x->m_target);
         ASR::expr_t *value = duplicate_expr(x->m_value);
         ASR::stmt_t *overloaded = duplicate_stmt(x->m_overloaded);
+        ASR::ttype_t *target_type = target ? ASRUtils::expr_type(target) : nullptr;
+        if (!overloaded && target_type &&
+                ASR::is_a<ASR::TraitObjectType_t>(*ASRUtils::extract_type(target_type))) {
+            return ASR::make_TraitAssignment_t(al, x->base.base.loc, target, value, nullptr);
+        }
         return ASRUtils::make_Assignment_t_util(al, x->base.base.loc, target, value, overloaded, false, false);
     }
 
@@ -1886,6 +1891,7 @@ public:
         ASR::ttype_t *new_type = substitute_type(var_expr, x->m_type);
         new_type = fix_substituted_array_physical_type(x, new_type);
         new_type = fix_substituted_string_type(x, new_type);
+        new_type = fix_substituted_trait_type(x, new_type);
 
         ASR::symbol_t* type_decl = nullptr;
         if (!ASR::is_a<ASR::TypeParameter_t>(*ASRUtils::extract_type(x->m_type))
@@ -2488,6 +2494,43 @@ public:
         return type;
     }
 
+    ASR::ttype_t* fix_substituted_trait_type(ASR::Variable_t* x,
+            ASR::ttype_t* type) {
+        if (!type) {
+            return type;
+        }
+        ASR::ttype_t *elem = ASRUtils::extract_type(type);
+        if (!ASR::is_a<ASR::TraitObjectType_t>(*elem)) {
+            return type;
+        }
+        type = ASRUtils::import_trait_type(al, type, target_scope);
+        bool is_alloc = ASRUtils::is_allocatable(type);
+        bool is_ptr = ASRUtils::is_pointer(type);
+        bool is_arr = ASRUtils::is_array(type);
+        if (!is_arr) {
+            if (!is_alloc && !is_ptr &&
+                    !(ASRUtils::is_arg_dummy(x->m_intent) &&
+                      x->m_intent == ASR::intentType::In)) {
+                return ASRUtils::TYPE(ASR::make_Allocatable_t(
+                    al, type->base.loc, type));
+            }
+            return type;
+        }
+        ASR::Array_t *arr = ASR::down_cast<ASR::Array_t>(
+            ASRUtils::type_get_past_allocatable(
+                ASRUtils::type_get_past_pointer(type)));
+        if (arr->m_physical_type != ASR::array_physical_typeType::DescriptorArray &&
+                arr->m_physical_type != ASR::array_physical_typeType::AssumedRankArray) {
+            ASR::ttype_t *new_arr = ASRUtils::make_Array_t_util(al, arr->base.base.loc,
+                arr->m_type, arr->m_dims, arr->n_dims, ASR::abiType::Source, true,
+                ASR::array_physical_typeType::DescriptorArray, true);
+            if (is_ptr) return ASRUtils::TYPE(ASR::make_Pointer_t(al, type->base.loc, new_arr));
+            if (is_alloc) return ASRUtils::TYPE(ASR::make_Allocatable_t(al, type->base.loc, new_arr));
+            return new_arr;
+        }
+        return type;
+    }
+
     // A variable declared in the scope that hosts the template (a module or
     // a main program) is shared storage reached by host association: the
     // instantiation must refer to the original variable, never own a copy
@@ -2746,7 +2789,13 @@ public:
 
         ASRUtils::SymbolDuplicator d(al);
         d.duplicate_symbol(x->m_parent_symtab->get_symbol(x->m_name), target_scope);
-        return target_scope->get_symbol(x->m_name);
+        ASR::symbol_t *dup = target_scope->get_symbol(x->m_name);
+        if (dup && ASR::is_a<ASR::ExternalSymbol_t>(*dup) &&
+                x_owner != nullptr && ASR::is_a<ASR::Struct_t>(*x_owner)) {
+            ASRUtils::set_struct_member_owner_path(al,
+                ASR::down_cast<ASR::ExternalSymbol_t>(dup));
+        }
+        return dup;
     }
 
     ASR::symbol_t* instantiate_StructMethodDeclaration(ASR::StructMethodDeclaration_t* x) {
@@ -3936,6 +3985,14 @@ public:
                         arg.m_sym_subclass, s->m_is_cstruct), new_scope);
             }
         }
+        if (alloc->n_args == 1 && !alloc->m_source &&
+                !alloc->m_stat && !alloc->m_errmsg &&
+                !alloc->m_args[0].m_sym_subclass &&
+                ASRUtils::is_trait_array_owner(ASRUtils::expr_type(alloc->m_args[0].m_a))) {
+            return ASR::make_TraitArrayAllocate_t(al, alloc->base.base.loc,
+                alloc->m_args[0].m_a, alloc->m_args[0].m_dims,
+                alloc->m_args[0].n_dims, nullptr, nullptr);
+        }
         return &alloc->base.base;
     }
 
@@ -4726,6 +4783,11 @@ public:
         ASR::expr_t *target = duplicate_expr(x->m_target);
         ASR::expr_t *value = duplicate_expr(x->m_value);
         ASR::stmt_t *overloaded = duplicate_stmt(x->m_overloaded);
+        ASR::ttype_t *target_type = target ? ASRUtils::expr_type(target) : nullptr;
+        if (!overloaded && target_type &&
+                ASR::is_a<ASR::TraitObjectType_t>(*ASRUtils::extract_type(target_type))) {
+            return ASR::make_TraitAssignment_t(al, x->base.base.loc, target, value, nullptr);
+        }
         return ASRUtils::make_Assignment_t_util(al, x->base.base.loc, target, value, overloaded, false, false);
     }
 

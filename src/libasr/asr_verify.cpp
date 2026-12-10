@@ -1266,6 +1266,11 @@ public:
                 ASR::down_cast<Var_t>(x.m_value)->m_v);
             trait_owner_transfer = target && source && target != source &&
                 ASRUtils::trait_contracts_equal(assign_target_type, assign_value_type);
+        } else if (ASRUtils::is_trait_array_owner(assign_target_type) &&
+                x.m_move_allocation && !x.m_overloaded &&
+                ASRUtils::is_trait_array_owner(assign_value_type)) {
+            trait_owner_transfer = ASRUtils::trait_contracts_equal(
+                assign_target_type, assign_value_type);
         }
         require_id(!assign_target_type || !ASR::is_a<TraitObjectType_t>(
                 *ASRUtils::extract_type(assign_target_type)) || trait_result_capture ||
@@ -5976,6 +5981,14 @@ public:
             for (size_t i = 0; i < package.n_args && i < metadata.n_arguments; i++) {
                 if (parameter != package.m_args[i]) continue;
                 const auto &argument = metadata.m_arguments[i];
+                if (argument.m_type && ASR::is_a<TraitObjectType_t>(*argument.m_type)) {
+                    ASR::ttype_t *inst_inner = ASR::is_a<Allocatable_t>(*instance)
+                        ? ASR::down_cast<Allocatable_t>(instance)->m_type : instance;
+                    return ASR::is_a<TraitObjectType_t>(*inst_inner) &&
+                        !ASRUtils::trait_object_binder(inst_inner) &&
+                        ASRUtils::trait_runtime_contract(inst_inner) ==
+                            ASRUtils::trait_runtime_contract(argument.m_type);
+                }
                 if (argument.m_type_declaration) {
                     return ASR::is_a<StructType_t>(*instance) && !ASRUtils::is_class_type(
                             instance) && instance_declaration &&
@@ -6125,6 +6138,8 @@ public:
                     "trait, of the type of its trait objects");
                 continue;
             }
+            bool trait_obj = type && ASR::is_a<TraitObjectType_t>(*type) &&
+                !ASRUtils::trait_object_binder(type);
             require_id(type && !ASRUtils::is_array(type) && !ASRUtils::is_pointer(type) &&
                     !ASRUtils::is_allocatable(type) &&
                     !ASR::is_a<TypeParameter_t>(*type) &&
@@ -6133,13 +6148,18 @@ public:
                         declaration && ASR::is_a<Struct_t>(*declaration) &&
                         (!ASRUtils::is_class_type(type) ||
                             ASRUtils::is_unlimited_polymorphic_type(type))
+                    : trait_obj ? argument.m_type_declaration &&
+                        symtab_in_scope(x.m_symtab, argument.m_type_declaration) &&
+                        declaration && ASR::is_a<TraitRuntimeContract_t>(*declaration) &&
+                        ASRUtils::trait_runtime_contract(type) ==
+                            ASR::down_cast<TraitRuntimeContract_t>(declaration)
                     : !argument.m_type_declaration && (type_set_concrete_kind(type) ||
                         constant_length_character(type) ||
                         ASRUtils::is_existential_string(type))),
                 "asr.verify.generic_type.instance_arguments",
                 "A generic type argument must be a concrete scalar intrinsic type, "
-                "character of a constant length included, or a visible nonpolymorphic "
-                "derived type");
+                "character of a constant length included, a visible nonpolymorphic "
+                "derived type, or an existential trait type");
             ASR::symbol_t *binder = package->m_symtab->get_symbol(package->m_args[i]);
             auto constraints = universal_constraints(*package, binder);
             if (argument.n_evidence == 0 && !constraints.empty()) {
@@ -6861,7 +6881,8 @@ public:
                 (x.m_storage == storage_typeType::Default ||
                  x.m_storage == storage_typeType::ResultArgument) &&
                 ASRUtils::is_arg_dummy(x.m_intent);
-            bool result = ASRUtils::is_trait_owner(x.m_type) && returned &&
+            bool result = (ASRUtils::is_trait_owner(x.m_type) ||
+                    ASRUtils::is_trait_array_owner(x.m_type)) && returned &&
                 x.m_storage == storage_typeType::Default && x.m_intent == intentType::ReturnVar;
             bool pointer = ASRUtils::is_trait_pointer(x.m_type) && !returned &&
                 ((dummy && x.m_storage == storage_typeType::Default &&
