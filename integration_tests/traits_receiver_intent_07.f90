@@ -81,7 +81,7 @@ module traits_receiver_intent_07_providers_m
     implicit none
     private
     public :: Meter, Acc
-    type, public, sealed, implements(IMeter) :: Meter
+    type, sealed, implements(IMeter) :: Meter
         integer :: hits = 0
         integer :: items = 0
     contains
@@ -90,7 +90,7 @@ module traits_receiver_intent_07_providers_m
         procedure, pass :: forget => meter_forget
         procedure, pass :: calls => meter_calls
     end type Meter
-    type, public, sealed, implements(IAccumulator) :: Acc
+    type, sealed, implements(IAccumulator) :: Acc
         integer :: n = 0
     contains
         procedure, pass :: add_all => acc_add_all

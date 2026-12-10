@@ -47,7 +47,7 @@ module traits_protocol_runtime_01_fraction_m
     public :: Fraction
 
     ! The default denominator shows that erased locals are default-initialized.
-    type, public, sealed :: Fraction
+    type, sealed :: Fraction
         integer :: num = 0
         integer :: den = 1
     end type Fraction

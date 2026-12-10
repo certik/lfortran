@@ -34,7 +34,7 @@ module traits_protocol_runtime_02_types_m
     private
     public :: Tally
 
-    type, public, sealed :: Tally
+    type, sealed :: Tally
         integer :: n = 0
     end type Tally
 
