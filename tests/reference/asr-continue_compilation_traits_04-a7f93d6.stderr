@@ -240,74 +240,50 @@ semantic error: procedure 'wrap' depends on the generic parameters of 'direct'; 
 348 |         print *, allocated(wrap(SimpleSum()))
     |                            ^^^^^^^^^^^^^^^^^ 
 
-semantic error: component 'value' of type 'holder{integer(4)}' is private and cannot be specified in a structure constructor outside module 'gt_neg_private'
-   --> tests/errors/continue_compilation_traits_04.f90:452:29
+semantic error: component 'value' of derived type 'holder{integer(4)}' is private and cannot be accessed outside module 'gt_neg_private'
+   --> tests/errors/continue_compilation_traits_04.f90:452:35
     |
 452 |         h = Holder{integer}(value=1)
-    |                             ^^^^^^^ 
-    |
-437 |         type(T) :: value
-    |                    ~~~~~ 'value' is declared here
+    |                                   ^ 
 
-semantic error: component 'value' of type 'holder{integer(4)}' is private and cannot be specified in a structure constructor outside module 'gt_neg_private'
+semantic error: component 'value' of derived type 'holder{integer(4)}' is private and cannot be accessed outside module 'gt_neg_private'
    --> tests/errors/continue_compilation_traits_04.f90:463:29
     |
 463 |         h = Holder{integer}(1)
     |                             ^ 
-    |
-437 |         type(T) :: value
-    |                    ~~~~~ 'value' is declared here
 
-semantic error: component 'tag' of type 'tagged{integer(4)}' is private and cannot be specified in a structure constructor outside module 'gt_neg_private'
+semantic error: component 'tag' of derived type 'tagged{integer(4)}' is private and cannot be accessed outside module 'gt_neg_private'
    --> tests/errors/continue_compilation_traits_04.f90:474:32
     |
 474 |         t = Tagged{integer}(5, 8)
     |                                ^ 
-    |
-441 |         integer, private :: tag = 7
-    |                             ~~~~~~~ 'tag' is declared here
 
-semantic error: component 'value' of type 'holder{integer(4)}' is private and cannot be specified in a structure constructor outside module 'gt_neg_private'
-   --> tests/errors/continue_compilation_traits_04.f90:485:20
+semantic error: component 'value' of derived type 'holder{integer(4)}' is private and cannot be accessed outside module 'gt_neg_private'
+   --> tests/errors/continue_compilation_traits_04.f90:485:26
     |
 485 |         h = Holder(value=1)
-    |                    ^^^^^^^ 
-    |
-437 |         type(T) :: value
-    |                    ~~~~~ 'value' is declared here
+    |                          ^ 
 
-semantic error: component 'value' of type 'holder{integer(4)}' is private and cannot be specified in a structure constructor outside module 'gt_neg_private'
-   --> tests/errors/continue_compilation_traits_04.f90:496:30
+semantic error: component 'value' of derived type 'holder{integer(4)}' is private and cannot be accessed outside module 'gt_neg_private'
+   --> tests/errors/continue_compilation_traits_04.f90:496:36
     |
 496 |         h = Renamed{integer}(value=1)
-    |                              ^^^^^^^ 
-    |
-437 |         type(T) :: value
-    |                    ~~~~~ 'value' is declared here
+    |                                    ^ 
 
-semantic error: component 'value' of type 'holder{integer(4)}' is private and cannot be specified in a structure constructor outside module 'gt_neg_private'
-   --> tests/errors/continue_compilation_traits_04.f90:514:29
+semantic error: component 'value' of derived type 'holder{integer(4)}' is private and cannot be accessed outside module 'gt_neg_private'
+   --> tests/errors/continue_compilation_traits_04.f90:514:35
     |
 514 |         h = Holder{integer}(value=1)
-    |                             ^^^^^^^ 
-    |
-437 |         type(T) :: value
-    |                    ~~~~~ 'value' is declared here
+    |                                   ^ 
 
-semantic error: component 'value' of type 'holder{integer(4)}' is private and cannot be specified in a structure constructor outside module 'gt_neg_private'
-   --> tests/errors/continue_compilation_traits_04.f90:528:29
+semantic error: component 'value' of derived type 'holder{integer(4)}' is private and cannot be accessed outside module 'gt_neg_private'
+   --> tests/errors/continue_compilation_traits_04.f90:528:35
     |
 528 |         h = Holder{integer}(value=1)
-    |                             ^^^^^^^ 
-    |
-437 |         type(T) :: value
-    |                    ~~~~~ 'value' is declared here
+    |                                   ^ 
 
-semantic error: component 'value' of type 'holder{integer(4)}' is private and cannot be specified in a structure constructor outside module 'gt_neg_private'
-   --> tests/errors/continue_compilation_traits_04.f90:547:29
+semantic error: component 'value' of derived type 'holder{integer(4)}' is private and cannot be accessed outside module 'gt_neg_private'
+   --> tests/errors/continue_compilation_traits_04.f90:547:35
     |
 547 |         h = Holder{integer}(value=1)
-    |                             ^^^^^^^ 
-    |
-437 |         type(T) :: value
-    |                    ~~~~~ 'value' is declared here
+    |                                   ^ 

@@ -25,10 +25,30 @@
                                     a1
                                     Private
                                 ),
+                            a1@generic:
+                                (ExternalSymbol
+                                    5
+                                    a1@generic
+                                    2 a1
+                                    interface_05_mod
+                                    []
+                                    a1
+                                    Private
+                                ),
                             a2@a:
                                 (ExternalSymbol
                                     5
                                     a2@a
+                                    2 a2
+                                    interface_05_mod
+                                    []
+                                    a2
+                                    Private
+                                ),
+                            a2@generic:
+                                (ExternalSymbol
+                                    5
+                                    a2@generic
                                     2 a2
                                     interface_05_mod
                                     []
@@ -102,7 +122,7 @@
                     (Assignment
                         (Var 5 i)
                         (FunctionCall
-                            5 a1@a
+                            5 a1@generic
                             5 a
                             [((Var 5 i))]
                             (Integer 4)
@@ -150,7 +170,7 @@
                     (Assignment
                         (Var 5 r)
                         (FunctionCall
-                            5 a2@a
+                            5 a2@generic
                             5 a
                             [((Var 5 r))]
                             (Real 4)
@@ -198,7 +218,7 @@
                     (Assignment
                         (Var 5 i)
                         (FunctionCall
-                            5 a1@a
+                            5 a1@generic
                             5 a
                             [((Var 5 i))]
                             (Integer 4)

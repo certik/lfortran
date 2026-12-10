@@ -839,7 +839,7 @@
                                     [(Var 9 string)]
                                     [(Print
                                         (FunctionCall
-                                            6 char_string@char
+                                            6 char_string
                                             6 char
                                             [((Var 9 string))]
                                             (String 1 (FunctionCall
@@ -1395,7 +1395,7 @@
                                                 6 padl_char_pad_with
                                                 6 padl
                                                 [((FunctionCall
-                                                    6 char_string@char
+                                                    6 char_string
                                                     6 char
                                                     [((Var 10 string))]
                                                     (String 1 (FunctionCall
@@ -1418,7 +1418,7 @@
                                                     Max
                                                     [(StringLen
                                                         (FunctionCall
-                                                            6 char_string@char
+                                                            6 char_string
                                                             6 char
                                                             [((Var 10 string))]
                                                             (String 1 (FunctionCall
@@ -1643,7 +1643,7 @@
                                                 6 padl_char_pad_with
                                                 6 padl
                                                 [((FunctionCall
-                                                    6 char_string@char
+                                                    6 char_string
                                                     6 char
                                                     [((Var 11 string))]
                                                     (String 1 (FunctionCall
@@ -1663,7 +1663,7 @@
                                                     Max
                                                     [(StringLen
                                                         (FunctionCall
-                                                            6 char_string@char
+                                                            6 char_string
                                                             6 char
                                                             [((Var 11 string))]
                                                             (String 1 (FunctionCall

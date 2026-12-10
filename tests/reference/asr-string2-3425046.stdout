@@ -105,6 +105,16 @@
                                                     []
                                                     ()
                                                 ),
+                                            f_string~genericprocedure@generic:
+                                                (ExternalSymbol
+                                                    21
+                                                    f_string~genericprocedure@generic
+                                                    4 f_string~genericprocedure
+                                                    fpm_strings
+                                                    []
+                                                    f_string~genericprocedure
+                                                    Private
+                                                ),
                                             tempfile:
                                                 (Variable
                                                     21
@@ -157,7 +167,7 @@
                                     [(Assignment
                                         (Var 21 tempfile)
                                         (FunctionCall
-                                            2 f_string~genericprocedure@f_string
+                                            21 f_string~genericprocedure@generic
                                             2 f_string
                                             [((Var 21 c_tempfile))]
                                             (Allocatable
@@ -239,6 +249,16 @@
                                                     []
                                                     ()
                                                 ),
+                                            f_string_cptr@generic:
+                                                (ExternalSymbol
+                                                    20
+                                                    f_string_cptr@generic
+                                                    4 f_string_cptr
+                                                    fpm_strings
+                                                    []
+                                                    f_string_cptr
+                                                    Private
+                                                ),
                                             string_fortran:
                                                 (Variable
                                                     20
@@ -310,7 +330,7 @@
                                             [(Assignment
                                                 (Var 20 string_fortran)
                                                 (FunctionCall
-                                                    2 f_string_cptr@f_string
+                                                    20 f_string_cptr@generic
                                                     2 f_string
                                                     [((Var 20 dir_entry_c))]
                                                     (Allocatable

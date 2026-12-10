@@ -1128,8 +1128,8 @@
                                     )]
                                     (Var 100 r)
                                     Public
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             __instantiated_named_real:
@@ -1502,8 +1502,8 @@
                                     )]
                                     (Var 99 r)
                                     Private
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             __type_set_selected:
@@ -7796,8 +7796,8 @@
                                                     )]
                                                     (Var 39 r)
                                                     Private
-                                                    .false.
-                                                    .false.
+                                                    .true.
+                                                    .true.
                                                     ()
                                                 )
                                         })

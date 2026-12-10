@@ -824,7 +824,7 @@
                         (StringFormat
                             ()
                             [(FunctionCall
-                                6 mergei32@mergegp
+                                6 mergei32
                                 6 mergegp
                                 [((ArrayPhysicalCast
                                     (Var 6 a1)
@@ -870,7 +870,7 @@
                         (StringFormat
                             ()
                             [(FunctionCall
-                                6 mergei32@mergegp
+                                6 mergei32
                                 6 mergegp
                                 [((ArrayPhysicalCast
                                     (Var 6 a1)
@@ -928,7 +928,7 @@
                         (StringFormat
                             ()
                             [(FunctionCall
-                                6 mergei32@mergegp
+                                6 mergei32
                                 6 mergegp
                                 [((ArrayPhysicalCast
                                     (Var 6 a1)
@@ -986,7 +986,7 @@
                         (StringFormat
                             ()
                             [(FunctionCall
-                                6 merger32@mergegp
+                                6 merger32
                                 6 mergegp
                                 [((ArrayPhysicalCast
                                     (Var 6 a2)
@@ -1032,7 +1032,7 @@
                         (StringFormat
                             ()
                             [(FunctionCall
-                                6 merger32@mergegp
+                                6 merger32
                                 6 mergegp
                                 [((ArrayPhysicalCast
                                     (Var 6 a2)
@@ -1090,7 +1090,7 @@
                         (StringFormat
                             ()
                             [(FunctionCall
-                                6 merger32@mergegp
+                                6 merger32
                                 6 mergegp
                                 [((ArrayPhysicalCast
                                     (Var 6 a2)

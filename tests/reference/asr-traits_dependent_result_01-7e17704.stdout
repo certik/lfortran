@@ -109,7 +109,14 @@
                                                                     ()
                                                                     ()
                                                                     Default
-                                                                    (String 1 (Var 5 n) ExpressionLength DescriptorString)
+                                                                    (String 1 (IntrinsicElementalFunction
+                                                                        Max
+                                                                        [(IntegerConstant 0 (Integer 4) Decimal)
+                                                                        (Var 5 n)]
+                                                                        0
+                                                                        (Integer 4)
+                                                                        ()
+                                                                    ) ExpressionLength DescriptorString)
                                                                     ()
                                                                     Source
                                                                     Public
@@ -290,7 +297,14 @@
                                                                     ()
                                                                     ()
                                                                     Default
-                                                                    (String 1 (Var 4 n) ExpressionLength DescriptorString)
+                                                                    (String 1 (IntrinsicElementalFunction
+                                                                        Max
+                                                                        [(IntegerConstant 0 (Integer 4) Decimal)
+                                                                        (Var 4 n)]
+                                                                        0
+                                                                        (Integer 4)
+                                                                        ()
+                                                                    ) ExpressionLength DescriptorString)
                                                                     ()
                                                                     Source
                                                                     Public
@@ -491,7 +505,14 @@
                                                                     ()
                                                                     ()
                                                                     Default
-                                                                    (String 1 (Var 8 n) ExpressionLength DescriptorString)
+                                                                    (String 1 (IntrinsicElementalFunction
+                                                                        Max
+                                                                        [(IntegerConstant 0 (Integer 4) Decimal)
+                                                                        (Var 8 n)]
+                                                                        0
+                                                                        (Integer 4)
+                                                                        ()
+                                                                    ) ExpressionLength DescriptorString)
                                                                     ()
                                                                     Source
                                                                     Public
@@ -642,7 +663,14 @@
                                                                     ()
                                                                     ()
                                                                     Default
-                                                                    (String 1 (Var 9 n) ExpressionLength DescriptorString)
+                                                                    (String 1 (IntrinsicElementalFunction
+                                                                        Max
+                                                                        [(IntegerConstant 0 (Integer 4) Decimal)
+                                                                        (Var 9 n)]
+                                                                        0
+                                                                        (Integer 4)
+                                                                        ()
+                                                                    ) ExpressionLength DescriptorString)
                                                                     ()
                                                                     Source
                                                                     Public

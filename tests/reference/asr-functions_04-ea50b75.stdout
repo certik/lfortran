@@ -67,7 +67,7 @@
                         ()
                         (IntegerCompare
                             (FunctionCall
-                                4 to_negative~genericprocedure@to_negative
+                                4 to_negative~genericprocedure
                                 4 to_negative
                                 [((Var 4 int))]
                                 (Integer 4)
@@ -105,7 +105,7 @@
                         ()
                         (IntegerCompare
                             (FunctionCall
-                                4 to_negative~genericprocedure@to_negative
+                                4 to_negative~genericprocedure
                                 4 to_negative
                                 [((Var 4 int))]
                                 (Integer 4)

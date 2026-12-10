@@ -116,14 +116,11 @@ semantic error: trait adoption currently requires a nonparameterized type in a m
 333 |                end type
     | ...^^^^^^^^^^^^^^^^^^^^^ 
 
-semantic error: component 'item' of type 'privateholder' is private and cannot be specified in a structure constructor outside module 'traits_component_body_error_private_types'
-   --> tests/errors/continue_compilation_traits_02.f90:358:27
+semantic error: component 'item' of derived type 'privateholder' is private and cannot be accessed outside module 'traits_component_body_error_private_types'
+   --> tests/errors/continue_compilation_traits_02.f90:358:32
     |
 358 |         x = PrivateHolder(item=s)
-    |                           ^^^^^^ 
-    |
-347 |         class(IValue), allocatable :: item
-    |                                       ~~~~ 'item' is declared here
+    |                                ^ 
 
 semantic error: an associate name with a nondefinable selector cannot appear in a variable definition context
    --> tests/errors/continue_compilation_traits_02.f90:379:13

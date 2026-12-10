@@ -162,8 +162,8 @@
                                     )]
                                     (Var 20 res)
                                     Public
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             __instantiated_read_value1:
@@ -301,8 +301,8 @@
                                     )]
                                     (Var 22 res)
                                     Public
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             __trait_adapter:
@@ -409,8 +409,8 @@
                                     )]
                                     (Var 19 res)
                                     Private
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             __trait_adapter1:
@@ -517,8 +517,8 @@
                                     )]
                                     (Var 21 res)
                                     Private
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             ivalue:
@@ -926,8 +926,8 @@
                                                     )]
                                                     (Var 17 res)
                                                     Private
-                                                    .false.
-                                                    .false.
+                                                    .true.
+                                                    .true.
                                                     ()
                                                 )
                                         })
@@ -1073,8 +1073,8 @@
                                                     )]
                                                     (Var 15 res)
                                                     Private
-                                                    .false.
-                                                    .false.
+                                                    .true.
+                                                    .true.
                                                     ()
                                                 )
                                         })

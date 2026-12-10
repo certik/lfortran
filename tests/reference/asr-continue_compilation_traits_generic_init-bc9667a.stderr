@@ -23,7 +23,7 @@ semantic error: generic initializers 'pair_a' and 'pair_b' of type 'pair' are no
 semantic error: no initializer of type 'factory' accepts this reference, nor does its structure constructor:
     init0: the actual argument does not match the interface of dummy procedure 'ctor': it is not a procedure
     init1: the actual argument does not match the interface of dummy procedure 'ctor': it is not a procedure
-    structure constructor: component 'arity' of type 'factory' is private and cannot be specified in a structure constructor outside module 'continue_compilation_traits_generic_init_m'
+    structure constructor: component 'arity' of derived type 'factory' is private and cannot be accessed outside module 'continue_compilation_traits_generic_init_m'
    --> tests/errors/continue_compilation_traits_generic_init.f90:151:9
     |
 151 |     f = Factory("text")
@@ -32,7 +32,7 @@ semantic error: no initializer of type 'factory' accepts this reference, nor doe
 semantic error: no initializer of type 'factory' accepts this reference, nor does its structure constructor:
     init0: procedure 'make_num' does not match the interface of dummy procedure 'ctor': it has 1 dummy argument, but the interface has 0
     init1: no visible nominal implementation of trait 'iprinter' for generic type parameter 'u'
-    structure constructor: component 'arity' of type 'factory' is private and cannot be specified in a structure constructor outside module 'continue_compilation_traits_generic_init_m'
+    structure constructor: component 'arity' of derived type 'factory' is private and cannot be accessed outside module 'continue_compilation_traits_generic_init_m'
    --> tests/errors/continue_compilation_traits_generic_init.f90:153:9
     |
 153 |     f = Factory(make_num)

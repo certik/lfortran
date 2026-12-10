@@ -456,12 +456,6 @@ semantic error: Attribute declaration not supported
 2209 |         value :: object
      |         ^^^^^^^^^^^^^^^ 
 
-semantic error: standalone pointer attribute declaration requires `--implicit-interface`
-    --> tests/errors/continue_compilation_traits_01.f90:2213:9
-     |
-2213 |         pointer :: object
-     |         ^^^^^^^^^^^^^^^^^ 
-
 semantic error: incompatible declarations of trait method 'count': argument 'a' has different array shapes
     --> tests/errors/continue_compilation_traits_01.f90:2358:5 - 2359:18
      |

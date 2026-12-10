@@ -425,7 +425,7 @@
                     (Assignment
                         (Var 8 char_str_hash1)
                         (FunctionCall
-                            8 fnv_1a_char@fnv_1a
+                            8 fnv_1a_char
                             8 fnv_1a
                             [((Var 8 char_str))
                             ((IntegerConstant 2166136261 (Integer 8) Decimal))]
@@ -442,7 +442,7 @@
                     (Assignment
                         (Var 8 char_str_hash2)
                         (FunctionCall
-                            8 fnv_1a_char@fnv_1a
+                            8 fnv_1a_char
                             8 fnv_1a
                             [((Var 8 char_str))
                             (())]

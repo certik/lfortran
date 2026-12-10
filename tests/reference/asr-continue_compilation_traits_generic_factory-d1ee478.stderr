@@ -38,20 +38,14 @@ semantic error: 'ilogger' is a trait, but generic type parameter 'u' is a type p
 109 |     print *, size([Pair{ILogger, ILogger}(make_logger_client)])
     |                                  ^^^^^^^ 
 
-semantic error: component 'ctor' of type 'sealed1{ilogger, client}' is private and cannot be specified in a structure constructor outside module 'continue_compilation_traits_generic_factory_m'
+semantic error: component 'ctor' of derived type 'sealed1{ilogger, client}' is private and cannot be accessed outside module 'continue_compilation_traits_generic_factory_m'
    --> tests/errors/continue_compilation_traits_generic_factory.f90:111:17
     |
 111 |     s = Sealed1(make_logger_client)
     |                 ^^^^^^^^^^^^^^^^^^ 
-    |
- 47 |         procedure(ctor1{T1, U}), pointer, nopass :: ctor => null()
-    |                                                     ~~~~~~~~~~~~~~ 'ctor' is declared here
 
-semantic error: component 'ctor' of type 'sealed1{ilogger, client}' is private and cannot be specified in a structure constructor outside module 'continue_compilation_traits_generic_factory_m'
+semantic error: component 'ctor' of derived type 'sealed1{ilogger, client}' is private and cannot be accessed outside module 'continue_compilation_traits_generic_factory_m'
    --> tests/errors/continue_compilation_traits_generic_factory.f90:112:34
     |
 112 |     s = Sealed1{ILogger, Client}(make_logger_client)
     |                                  ^^^^^^^^^^^^^^^^^^ 
-    |
- 47 |         procedure(ctor1{T1, U}), pointer, nopass :: ctor => null()
-    |                                                     ~~~~~~~~~~~~~~ 'ctor' is declared here

@@ -615,8 +615,8 @@
                                                     )]
                                                     (Var 14 r)
                                                     Private
-                                                    .false.
-                                                    .false.
+                                                    .true.
+                                                    .true.
                                                     ()
                                                 )
                                         })
@@ -764,8 +764,8 @@
                                                     )]
                                                     (Var 16 r)
                                                     Private
-                                                    .false.
-                                                    .false.
+                                                    .true.
+                                                    .true.
                                                     ()
                                                 )
                                         })
@@ -1084,8 +1084,8 @@
                                     )]
                                     (Var 12 r)
                                     Public
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             direct_value:
@@ -1493,8 +1493,8 @@
                                     )]
                                     (Var 11 r)
                                     Public
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             scaled_value:

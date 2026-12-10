@@ -52,7 +52,7 @@ call expect_real64(numeric_sum(reals(1:3:2)), 5.0_real64)
 call expect_integer(numeric_average(integers(1:3:2)), 2)
 call expect_real64(numeric_average(reals(1:3:2)), 2.5_real64)
 call expect_integer(numeric_average(-integers), -2)
-call expect_real64(numeric_average(-reals), (-7.0_real64)/3.0_real64)
+call expect_real64(numeric_average(-reals), -7.0_real64/3.0_real64)
 if (kind(numeric_sum(integers)) /= kind(0)) error stop
 if (kind(numeric_average(reals)) /= real64) error stop
 

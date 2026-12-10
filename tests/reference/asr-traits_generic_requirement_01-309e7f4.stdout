@@ -1210,8 +1210,8 @@
                                     )]
                                     (Var 73 s)
                                     Public
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             __instantiated_twice_sum1:
@@ -1457,8 +1457,8 @@
                                     )]
                                     (Var 74 s)
                                     Public
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             __instantiated_twice_sum2:
@@ -1704,8 +1704,8 @@
                                     )]
                                     (Var 75 s)
                                     Public
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             __instantiated_twice_sum3:
@@ -1951,8 +1951,8 @@
                                     )]
                                     (Var 76 s)
                                     Public
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             __trait_adapter:
@@ -2138,8 +2138,8 @@
                                     )]
                                     (Var 83 s)
                                     Private
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             __trait_adapter1:
@@ -2325,8 +2325,8 @@
                                     )]
                                     (Var 87 s)
                                     Private
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             __trait_adapter2:
@@ -2512,8 +2512,8 @@
                                     )]
                                     (Var 91 s)
                                     Private
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             __trait_adapter3:
@@ -2699,8 +2699,8 @@
                                     )]
                                     (Var 95 s)
                                     Private
-                                    .false.
-                                    .false.
+                                    .true.
+                                    .true.
                                     ()
                                 ),
                             __type_set_selected:
@@ -5522,8 +5522,8 @@
                                                     )]
                                                     (Var 41 s)
                                                     Private
-                                                    .false.
-                                                    .false.
+                                                    .true.
+                                                    .true.
                                                     ()
                                                 ),
                                             __implements_scaledsum_isum_witness_1:
@@ -5723,8 +5723,8 @@
                                                     )]
                                                     (Var 42 s)
                                                     Private
-                                                    .false.
-                                                    .false.
+                                                    .true.
+                                                    .true.
                                                     ()
                                                 )
                                         })
@@ -5961,8 +5961,8 @@
                                                     )]
                                                     (Var 34 s)
                                                     Private
-                                                    .false.
-                                                    .false.
+                                                    .true.
+                                                    .true.
                                                     ()
                                                 ),
                                             __implements_simplesum_isum_witness_1:
@@ -6162,8 +6162,8 @@
                                                     )]
                                                     (Var 35 s)
                                                     Private
-                                                    .false.
-                                                    .false.
+                                                    .true.
+                                                    .true.
                                                     ()
                                                 )
                                         })
