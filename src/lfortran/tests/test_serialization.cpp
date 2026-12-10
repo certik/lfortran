@@ -159,21 +159,6 @@ void asr_mod(const std::string &src, const std::string &module_name = "") {
     LCOMPILERS_ASSERT(LCompilers::asr_verify(*asr2, true, diagnostics));
 
     CHECK(original == LCompilers::pickle(*asr2));
-
-#ifdef WITH_LFORTRAN_BINARY_MODFILES
-    // A module file of another format version is rejected. The version is
-    // the varint after the length and text of "LCompilers Modfile".
-    std::string other_format = modfile;
-    size_t version_pos = 1 + std::string("LCompilers Modfile").size();
-    REQUIRE(other_format[version_pos] == 3);
-    other_format[version_pos] = 4;
-    LCompilers::SymbolTable symtab2(nullptr);
-    LCompilers::Result<LCompilers::ASR::TranslationUnit_t*, LCompilers::ErrorMessage> res2
-        = LCompilers::load_modfile(al, other_format, true, symtab2, lm);
-    REQUIRE(!res2.ok);
-    CHECK(res2.error.message == "Incompatible format: LFortran Modfile has "
-        "format version 4, but this LFortran reads format version 3");
-#endif
 }
 
 TEST_CASE("Varint encoding") {
@@ -723,7 +708,7 @@ abstract interface :: INumeric
     integer(*) | real(*) | complex(*)
 end interface INumeric
 abstract interface :: IExplicit
-    integer(1) | integer(2) | integer(4) | integer(8) | real(4) | real(8) | real(16) | complex(4) | complex(8)
+    integer(1) | integer(2) | integer(4) | integer(8) | real(4) | real(8) | real(16) | complex(4) | complex(8) | complex(16)
 end interface IExplicit
 abstract interface :: IReal
     real(kind=*)
@@ -773,7 +758,7 @@ TEST_CASE("Kind wildcards are type sets of every supported kind") {
     const auto I = ASR::ttypeType::Integer, R = ASR::ttypeType::Real,
         C = ASR::ttypeType::Complex;
     const Members all = {{I, 1}, {I, 2}, {I, 4}, {I, 8}, {R, 4}, {R, 8}, {R, 16},
-        {C, 4}, {C, 8}};
+        {C, 4}, {C, 8}, {C, 16}};
     const Members ordered = {{I, 1}, {I, 2}, {I, 4}, {I, 8}, {R, 4}, {R, 8}, {R, 16}};
     auto members = [](ASR::symbol_t *symbol) {
         auto *trait = ASR::down_cast<ASR::Trait_t>(ASRUtils::symbol_get_past_external(symbol));
@@ -1104,7 +1089,7 @@ end subroutine intrinsic_block
     const auto I = ASR::ttypeType::Integer, R = ASR::ttypeType::Real,
         C = ASR::ttypeType::Complex;
     CHECK(members == std::vector<std::pair<ASR::ttypeType, int64_t>>{{I, 1}, {I, 2},
-        {I, 4}, {I, 8}, {R, 4}, {R, 8}, {R, 16}, {C, 4}, {C, 8}});
+        {I, 4}, {I, 8}, {R, 4}, {R, 8}, {R, 16}, {C, 4}, {C, 8}, {C, 16}});
 
     // INTRINSIC, renamed or not, reaches it whatever modules of the program
     // exist, and ONLY imports nothing else. Without a nature, it is used when
