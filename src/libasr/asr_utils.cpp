@@ -9550,6 +9550,26 @@ static bool trait_shapes_equal(ASR::ttype_t *left, ASR::ttype_t *right,
     return true;
 }
 
+static bool intrinsic_conformance_dummy_matches(ASR::ttype_t *actual,
+    ASR::ttype_t *implementing_type)
+{
+    if (!actual || !implementing_type || actual->type != implementing_type->type) {
+        return false;
+    }
+    if (ASR::is_a<ASR::String_t>(*implementing_type)) {
+        if (!types_equal(actual, implementing_type, nullptr, nullptr)) return false;
+        if (is_type_set_length_wildcard(implementing_type)) {
+            return is_type_set_length_wildcard(actual);
+        }
+        return type_argument_types_equal(actual, implementing_type);
+    }
+    return (ASR::is_a<ASR::Integer_t>(*implementing_type) ||
+            ASR::is_a<ASR::Real_t>(*implementing_type) ||
+            ASR::is_a<ASR::Complex_t>(*implementing_type) ||
+            ASR::is_a<ASR::Logical_t>(*implementing_type)) &&
+        types_equal(actual, implementing_type, nullptr, nullptr);
+}
+
 bool trait_implemented_types_equal(ASR::expr_t *required, ASR::expr_t *actual,
     ASR::symbol_t *type_declaration, ASR::ttype_t *type,
     const std::map<ASR::symbol_t*, ASR::symbol_t*> &parameters,
@@ -9572,7 +9592,7 @@ bool trait_implemented_types_equal(ASR::expr_t *required, ASR::expr_t *actual,
             symbol_get_past_external(get_struct_sym_from_struct_expr(actual)) ==
                 type_declaration;
     }
-    return type && b->type == type->type && types_equal(b, type, nullptr, nullptr);
+    return intrinsic_conformance_dummy_matches(b, type);
 }
 
 bool trait_operation_signatures_equal(const ASR::Function_t &left,
@@ -10784,14 +10804,8 @@ bool trait_receiver_type_matches(const ASR::Variable_t &receiver,
     ASR::symbol_t *implementing_type, ASR::ttype_t *intrinsic_type)
 {
     if (!implementing_type) {
-        return intrinsic_type && receiver.m_type &&
-            receiver.m_type->type == intrinsic_type->type &&
-            !receiver.m_type_declaration &&
-            (ASR::is_a<ASR::Integer_t>(*intrinsic_type) ||
-             ASR::is_a<ASR::Real_t>(*intrinsic_type) ||
-             ASR::is_a<ASR::Complex_t>(*intrinsic_type) ||
-             ASR::is_a<ASR::Logical_t>(*intrinsic_type)) &&
-            ASRUtils::types_equal(receiver.m_type, intrinsic_type, nullptr, nullptr);
+        return !receiver.m_type_declaration &&
+            intrinsic_conformance_dummy_matches(receiver.m_type, intrinsic_type);
     }
     if (!receiver.m_type || !ASR::is_a<ASR::StructType_t>(*receiver.m_type)) {
         return false;
@@ -10811,8 +10825,14 @@ bool trait_implementation_matches_type(const ASR::TraitImplementation_t &impleme
     auto *provided = symbol_get_past_external(implementation.m_type_declaration);
     declaration = symbol_get_past_external(declaration);
     if (provided || declaration) return provided && provided == declaration;
-    return type && implementation.m_implementing_type->type == type->type &&
-        types_equal(implementation.m_implementing_type, type, nullptr, nullptr);
+    if (!type || implementation.m_implementing_type->type != type->type) return false;
+    if (ASR::is_a<ASR::String_t>(*implementation.m_implementing_type)) {
+        if (is_type_set_length_wildcard(implementation.m_implementing_type)) {
+            return types_equal(implementation.m_implementing_type, type, nullptr, nullptr);
+        }
+        return type_argument_types_equal(implementation.m_implementing_type, type);
+    }
+    return types_equal(implementation.m_implementing_type, type, nullptr, nullptr);
 }
 
 ASR::symbol_t *nested_symbol_unit(ASR::symbol_t *symbol, std::vector<char*> &scopes)

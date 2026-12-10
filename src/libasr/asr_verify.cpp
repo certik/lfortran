@@ -2736,9 +2736,9 @@ public:
                 "a derived-type conformance must identify its nominal type");
         } else {
             require_id(x.m_type_declaration == nullptr &&
-                    type_set_concrete_kind(x.m_implementing_type),
+                    type_set_member_type(x.m_implementing_type),
                 "asr.verify.trait_implementation.intrinsic_type",
-                "An intrinsic conformance requires a scalar numeric or logical type and no nominal declaration");
+                "An intrinsic conformance requires a scalar intrinsic type and no nominal declaration");
         }
         ASR::symbol_t *trait = check_external
             ? ASRUtils::symbol_get_past_external(x.m_trait) : x.m_trait;
@@ -4170,7 +4170,9 @@ public:
             auto *self = ASRUtils::EXPR2VAR(procedure->m_args[receiver]);
             require_with_loc_id((!explicit_receiver || self->m_intent ==
                         ASRUtils::EXPR2VAR(required->m_args[required_receiver])->m_intent) &&
-                    ASRUtils::trait_receiver_type_matches(*self, type_declaration, implementing_type),
+                    (ASRUtils::trait_receiver_type_matches(*self, type_declaration, implementing_type) ||
+                        (!type_declaration && !self->m_type_declaration &&
+                            length_wildcard_dummy_type(*procedure, self->m_type, implementing_type))),
                 "asr.verify.trait_witness.receiver_type",
                 "A witness receiver must have its nominal implementing type, or a polymorphic "
                 "ancestor, and exactly the intent of its message's receiver", loc);
@@ -4209,9 +4211,20 @@ public:
                 "asr.verify.trait_witness.associated_type",
                 "An associated type must be one type for each conformance, not a type "
                 "parameter of its binding's generic procedure", loc);
-            require_with_loc_id(ASRUtils::trait_implemented_types_equal(
-                        required_arg, procedure->m_args[i], type_declaration,
-                        implementing_type, parameters, associated) &&
+            bool arg_type_ok = ASRUtils::trait_implemented_types_equal(
+                    required_arg, procedure->m_args[i], type_declaration,
+                    implementing_type, parameters, associated) ||
+                (!type_declaration &&
+                    ASRUtils::contains_trait_itself(ASRUtils::expr_type(required_arg)) &&
+                    ASRUtils::is_pointer(ASRUtils::expr_type(required_arg)) ==
+                        ASRUtils::is_pointer(actual->m_type) &&
+                    ASRUtils::is_allocatable(ASRUtils::expr_type(required_arg)) ==
+                        ASRUtils::is_allocatable(actual->m_type) &&
+                    ASRUtils::extract_n_dims_from_ttype(ASRUtils::expr_type(required_arg)) ==
+                        ASRUtils::extract_n_dims_from_ttype(actual->m_type) &&
+                    length_wildcard_dummy_type(*procedure,
+                        ASRUtils::extract_type(actual->m_type), implementing_type));
+            require_with_loc_id(arg_type_ok &&
                     actual->m_intent == formal->m_intent &&
                     actual->m_presence == formal->m_presence &&
                     actual->m_value_attr == formal->m_value_attr,

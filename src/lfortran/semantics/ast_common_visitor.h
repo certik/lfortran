@@ -38617,7 +38617,8 @@ public:
                 ASR::is_a<ASR::TypeParameter_t>(*type)) return true;
         bool structure = ASR::is_a<ASR::StructType_t>(*type);
         if (!structure && !ASR::is_a<ASR::Integer_t>(*type) && !ASR::is_a<ASR::Real_t>(*type) &&
-                !ASR::is_a<ASR::Complex_t>(*type) && !ASR::is_a<ASR::Logical_t>(*type)) {
+                !ASR::is_a<ASR::Complex_t>(*type) && !ASR::is_a<ASR::Logical_t>(*type) &&
+                !ASR::is_a<ASR::String_t>(*type)) {
             return false;
         }
         ASR::symbol_t *declaration = structure
@@ -38882,7 +38883,8 @@ public:
                 abstract_method = true;
             } else if (ASR::is_a<ASR::StructType_t>(*type) ||
                     ASR::is_a<ASR::Integer_t>(*type) || ASR::is_a<ASR::Real_t>(*type) ||
-                    ASR::is_a<ASR::Complex_t>(*type) || ASR::is_a<ASR::Logical_t>(*type)) {
+                    ASR::is_a<ASR::Complex_t>(*type) || ASR::is_a<ASR::Logical_t>(*type) ||
+                    ASR::is_a<ASR::String_t>(*type)) {
                 // The nominal conformance of the designated value's declared type.
                 ASR::symbol_t *declaration = variable
                     ? ASR::down_cast<ASR::Variable_t>(variable)->m_type_declaration

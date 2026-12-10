@@ -4322,13 +4322,15 @@ end module
 module traits_intrinsic_errors_character
     use traits_intrinsic_errors_contracts
     implements IEmpty :: character(8)
-    end implements character(8)
+    end implements character(4)
 end module
 
 module traits_intrinsic_errors_wildcard
     use traits_intrinsic_errors_contracts
-    implements IEmpty :: real(*)
-    end implements
+    implements IEmpty :: character(5)
+    end implements character(5)
+    implements IEmpty :: character(*)
+    end implements character(*)
 end module
 
 module traits_intrinsic_errors_array

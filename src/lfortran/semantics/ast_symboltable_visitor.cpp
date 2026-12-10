@@ -6956,7 +6956,7 @@ public:
         }
     }
 
-    ASR::ttype_t *resolve_implements_type(AST::decl_attribute_t *attribute,
+    std::vector<ASR::ttype_t*> resolve_implements_types(AST::decl_attribute_t *attribute,
             ASR::symbol_t *&type_symbol, const Location &loc) {
         type_symbol = nullptr;
         std::string type_name;
@@ -6972,7 +6972,7 @@ public:
                     "' must be in the module that defines it", loc);
             }
             type_symbol = symbol;
-            return ASRUtils::make_StructType_t_util(al, loc, symbol, true);
+            return {ASRUtils::make_StructType_t_util(al, loc, symbol, true)};
         }
         if (AST::is_a<AST::AttrName_t>(*attribute)) {
             auto *name = AST::down_cast<AST::AttrName_t>(attribute);
@@ -6988,7 +6988,7 @@ public:
             if (symbol && ASR::is_a<ASR::Struct_t>(
                     *ASRUtils::symbol_get_past_external(symbol))) {
                 type_symbol = symbol;
-                return ASRUtils::make_StructType_t_util(al, loc, symbol, true);
+                return {ASRUtils::make_StructType_t_util(al, loc, symbol, true)};
             }
             attribute = bare_type_set_member(type_name, loc);
         }
@@ -6996,36 +6996,67 @@ public:
             trait_error("implements requires a concrete derived or intrinsic type", loc);
         }
         auto *spec = AST::down_cast<AST::AttrType_t>(attribute);
-        for (size_t i = 0; i < spec->n_kind; i++) {
-            if (spec->m_kind[i].m_type == AST::kind_item_typeType::Star) {
-                trait_error("an intrinsic implementation requires a concrete kind",
-                    spec->m_kind[i].loc);
+        std::string name = "__trait_implementation";
+        if (spec->m_type == AST::TypeCharacter) {
+            // Treat deferred length (`character(len=:)`) in `implements` as the
+            // length wildcard (`character(len=*)`) so one conformance covers
+            // strings of any length.
+            AST::AttrType_t normalized = *spec;
+            Vec<AST::kind_item_t> items;
+            items.reserve(al, spec->n_kind);
+            for (size_t i = 0; i < spec->n_kind; i++) {
+                AST::kind_item_t item = spec->m_kind[i];
+                std::string id = item.m_id ? to_lower(item.m_id) : "";
+                if (item.m_type == AST::kind_item_typeType::Colon &&
+                        (id == "len" || (id.empty() && i == 0))) {
+                    item.m_type = AST::kind_item_typeType::Star;
+                }
+                items.push_back(al, item);
             }
+            normalized.m_kind = items.size() ? items.p : nullptr;
+            normalized.n_kind = items.size();
+            return character_type_set_members(normalized, name);
         }
         if (spec->m_type != AST::TypeInteger && spec->m_type != AST::TypeReal &&
                 spec->m_type != AST::TypeComplex && spec->m_type != AST::TypeLogical &&
                 spec->m_type != AST::TypeDoublePrecision &&
                 spec->m_type != AST::TypeDoubleComplex) {
-            trait_error("intrinsic implementations currently require a scalar numeric or logical type", loc);
+            trait_error("intrinsic implementations require a scalar intrinsic type", loc);
+        }
+        if (auto category = type_set_kind_wildcard(*spec)) {
+            std::vector<ASR::ttype_t*> types;
+            for (int64_t kind : ASRUtils::supported_kinds(*category)) {
+                types.push_back(ASRUtils::TYPE(
+                    *category == ASR::ttypeType::Integer ? ASR::make_Integer_t(al, loc, kind) :
+                    *category == ASR::ttypeType::Real ? ASR::make_Real_t(al, loc, kind) :
+                    *category == ASR::ttypeType::Logical ? ASR::make_Logical_t(al, loc, kind) :
+                    ASR::make_Complex_t(al, loc, kind)));
+            }
+            return types;
         }
         Vec<ASR::dimension_t> dims;
         dims.reserve(al, 0);
-        std::string name = "__trait_implementation";
-        return determine_type(loc, name, attribute, false, false, dims,
-            nullptr, type_symbol, current_procedure_abi_type);
+        return {determine_type(loc, name, attribute, false, false, dims,
+            nullptr, type_symbol, current_procedure_abi_type)};
     }
 
     void complete_trait_implementation(const AST::Implements_t &x) {
         ASR::symbol_t *type_symbol = nullptr;
-        auto *type = resolve_implements_type(x.m_implementing_type, type_symbol,
+        auto types = resolve_implements_types(x.m_implementing_type, type_symbol,
             x.m_implementing_type->base.loc);
         if (x.m_end_type) {
             ASR::symbol_t *end_symbol = nullptr;
-            auto *end_type = resolve_implements_type(x.m_end_type, end_symbol,
+            auto end_types = resolve_implements_types(x.m_end_type, end_symbol,
                 x.m_end_type->base.loc);
-            if (ASRUtils::symbol_get_past_external(type_symbol) !=
-                    ASRUtils::symbol_get_past_external(end_symbol) ||
-                    (!type_symbol && !ASRUtils::types_equal(type, end_type, nullptr, nullptr))) {
+            bool matches = ASRUtils::symbol_get_past_external(type_symbol) ==
+                ASRUtils::symbol_get_past_external(end_symbol);
+            if (matches && !type_symbol) {
+                matches = types.size() == end_types.size();
+                for (size_t i = 0; matches && i < types.size(); i++) {
+                    matches = ASRUtils::type_set_members_equal(types[i], end_types[i]);
+                }
+            }
+            if (!matches) {
                 trait_error("end implements type does not match its implementing type",
                     x.m_end_type->base.loc);
             }
@@ -7167,8 +7198,10 @@ public:
         for (size_t i = 0; i < x.n_traits; i++) {
             traits.push_back(&resolve_trait(x.m_traits[i], x.base.base.loc)->base);
         }
-        complete_trait_implementation(type, type_symbol, traits, declared,
-            x.base.base.loc, false, &operations);
+        for (ASR::ttype_t *type : types) {
+            complete_trait_implementation(type, type_symbol, traits, declared,
+                x.base.base.loc, false, &operations);
+        }
         for (const auto &operation : operations) {
             // Further initializers only overload the constructor.
             if (!operation.used && !ASR::is_a<ASR::TypeSetConversion_t>(*operation.operation)) {
@@ -7241,8 +7274,8 @@ public:
         for (const auto &entry : current_scope->get_scope()) {
             if (!ASR::is_a<ASR::TraitImplementation_t>(*entry.second)) continue;
             auto *previous = ASR::down_cast<ASR::TraitImplementation_t>(entry.second);
-            if (previous->m_type_declaration || !ASRUtils::types_equal(
-                    previous->m_implementing_type, type, nullptr, nullptr)) continue;
+            if (previous->m_type_declaration || !ASRUtils::type_set_members_equal(
+                    previous->m_implementing_type, type)) continue;
             for (size_t i = 0; i < previous->n_bindings; i++) {
                 if (acknowledges(previous->m_bindings[i])) {
                     return previous->m_bindings[i].m_procedure;
@@ -7739,11 +7772,18 @@ public:
                 bindings.push_back(al, binding);
             }
             if (!complete) continue;
+            auto overlaps = [&](const ASR::TraitImplementation_t &previous) {
+                return ASRUtils::trait_implementation_matches_type(previous, type_symbol, type) ||
+                    (!type_symbol && !previous.m_type_declaration &&
+                        ASRUtils::is_type_set_length_wildcard(type) &&
+                        ASR::is_a<ASR::String_t>(*previous.m_implementing_type) &&
+                        ASRUtils::types_equal(type, previous.m_implementing_type, nullptr, nullptr));
+            };
             for (const auto &entry : current_scope->get_scope()) {
                 if (!ASR::is_a<ASR::TraitImplementation_t>(*entry.second)) continue;
                 auto *previous = ASR::down_cast<ASR::TraitImplementation_t>(entry.second);
                 if (ASRUtils::symbol_get_past_external(previous->m_trait) == &trait->base
-                        && ASRUtils::trait_implementation_matches_type(*previous, type_symbol, type)) {
+                        && overlaps(*previous)) {
                     trait_error("duplicate implementation of trait '"
                         + std::string(trait->m_name) + "'", loc);
                 }
@@ -7759,7 +7799,7 @@ public:
                     bindings.p, bindings.size(),
                     ASR::accessType::Public));
             for (auto *previous : visible_trait_implementations()) {
-                if (!ASRUtils::trait_implementation_matches_type(*previous, type_symbol, type)) continue;
+                if (!overlaps(*previous)) continue;
                 ASR::symbol_t *conflict = ASRUtils::conflicting_trait_binding(
                     *previous, *ASR::down_cast<ASR::TraitImplementation_t>(implementation));
                 if (conflict) {

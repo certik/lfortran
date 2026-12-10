@@ -830,108 +830,112 @@ semantic error: end implements type does not match its implementing type
 4319 |     end implements real(4)
      |                    ^^^^^^^ 
 
-semantic error: intrinsic implementations currently require a scalar numeric or logical type
-    --> tests/errors/continue_compilation_traits_01.f90:4324:26
+semantic error: end implements type does not match its implementing type
+    --> tests/errors/continue_compilation_traits_01.f90:4325:20
      |
-4324 |     implements IEmpty :: character(8)
-     |                          ^^^^^^^^^^^^ 
+4325 |     end implements character(4)
+     |                    ^^^^^^^^^^^^ 
 
-semantic error: an intrinsic implementation requires a concrete kind
-    --> tests/errors/continue_compilation_traits_01.f90:4330:31
+semantic error: duplicate implementation of trait 'iempty'
+    --> tests/errors/continue_compilation_traits_01.f90:4332:5 - 4333:32
      |
-4330 |     implements IEmpty :: real(*)
-     |                               ^ 
+4332 |        implements IEmpty :: character(*)
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+     |
+4333 |        end implements character(*)
+     | ...^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
 
 semantic error: initializer 'make' must return a nonpointer, nonallocatable scalar of type 'box'
-    --> tests/errors/continue_compilation_traits_01.f90:4411:9
+    --> tests/errors/continue_compilation_traits_01.f90:4413:9
      |
-4411 |         initial :: make
+4413 |         initial :: make
      |         ^^^^^^^^^^^^^^^^ 
 
 semantic error: initializer 'make' must be a function returning type 'box'
-    --> tests/errors/continue_compilation_traits_01.f90:4423:9
+    --> tests/errors/continue_compilation_traits_01.f90:4425:9
      |
-4423 |         initial :: make
+4425 |         initial :: make
      |         ^^^^^^^^^^^^^^^^ 
 
 semantic error: initializer 'missing' must be a function returning type 'box'
-    --> tests/errors/continue_compilation_traits_01.f90:4433:9
+    --> tests/errors/continue_compilation_traits_01.f90:4435:9
      |
-4433 |         initial :: missing
+4435 |         initial :: missing
      |         ^^^^^^^^^^^^^^^^^^^ 
 
 semantic error: initializer 'make' is declared more than once
-    --> tests/errors/continue_compilation_traits_01.f90:4440:9
+    --> tests/errors/continue_compilation_traits_01.f90:4442:9
      |
-4440 |         initial :: make, make
+4442 |         initial :: make, make
      |         ^^^^^^^^^^^^^^^^^^^^^^ 
 
 semantic error: initializer 'make' must return a nonpointer, nonallocatable scalar of type 'box'
-    --> tests/errors/continue_compilation_traits_01.f90:4451:9
+    --> tests/errors/continue_compilation_traits_01.f90:4453:9
      |
-4451 |         initial :: make
+4453 |         initial :: make
      |         ^^^^^^^^^^^^^^^^ 
 
 semantic error: runtime trait components currently require allocatable or pointer storage
-    --> tests/errors/continue_compilation_traits_01.f90:4474:9
+    --> tests/errors/continue_compilation_traits_01.f90:4476:9
      |
-4474 |         class(IValue) :: item
+4476 |         class(IValue) :: item
      |         ^^^^^^^^^^^^^^^^^^^^^ 
 
 semantic error: runtime trait arrays other than assumed-shape dummy arguments without the allocatable or pointer attribute and deferred-shape allocatable dummy arguments, local variables and components are not implemented yet
-    --> tests/errors/continue_compilation_traits_01.f90:4488:9
+    --> tests/errors/continue_compilation_traits_01.f90:4490:9
      |
-4488 |         class(IValue), pointer :: items(:)
+4490 |         class(IValue), pointer :: items(:)
      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
 
 semantic error: runtime trait component intent(out) cleanup with unchecked dynamic lifecycle effects is not allowed inside a pure procedure
-    --> tests/errors/continue_compilation_traits_01.f90:4496:38
+    --> tests/errors/continue_compilation_traits_01.f90:4498:38
      |
-4496 |         type(Holder), intent(out) :: object
+4498 |         type(Holder), intent(out) :: object
      |                                      ^^^^^^ 
 
 semantic error: runtime trait component cleanup with unchecked dynamic lifecycle effects is not allowed inside a pure procedure
-    --> tests/errors/continue_compilation_traits_01.f90:4503:5 - 4505:18
+    --> tests/errors/continue_compilation_traits_01.f90:4505:5 - 4507:18
      |
-4503 |        pure subroutine local()
+4505 |        pure subroutine local()
      |        ^^^^^^^^^^^^^^^^^^^^^^^...
 ...
      |
-4505 |        end subroutine
+4507 |        end subroutine
      | ...^^^^^^^^^^^^^^^^^^ 
 
 semantic error: runtime trait component cleanup with unchecked dynamic lifecycle effects is not allowed inside a pure procedure
-    --> tests/errors/continue_compilation_traits_01.f90:4511:5 - 4513:16
+    --> tests/errors/continue_compilation_traits_01.f90:4513:5 - 4515:16
      |
-4511 |        pure function make() result(object)
+4513 |        pure function make() result(object)
      |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
 ...
      |
-4513 |        end function
+4515 |        end function
      | ...^^^^^^^^^^^^^^^^ 
 
 semantic error: value dummies with runtime trait components are not implemented yet
-    --> tests/errors/continue_compilation_traits_01.f90:4520:32
+    --> tests/errors/continue_compilation_traits_01.f90:4522:32
      |
-4520 |         type(Holder), value :: x
+4522 |         type(Holder), value :: x
      |                                ^ 
 
 semantic error: a sequence derived type cannot have a runtime trait component
-    --> tests/errors/continue_compilation_traits_01.f90:4528:39
+    --> tests/errors/continue_compilation_traits_01.f90:4530:39
      |
-4528 |         class(IValue), allocatable :: item
+4530 |         class(IValue), allocatable :: item
      |                                       ^^^^ 
 
 semantic error: a bind(c) derived type cannot have a runtime trait component
-    --> tests/errors/continue_compilation_traits_01.f90:4535:39
+    --> tests/errors/continue_compilation_traits_01.f90:4537:39
      |
-4535 |         class(IValue), allocatable :: item
+4537 |         class(IValue), allocatable :: item
      |                                       ^^^^ 
 
 semantic error: runtime trait coarray components are not implemented yet
-    --> tests/errors/continue_compilation_traits_01.f90:4542:39
+    --> tests/errors/continue_compilation_traits_01.f90:4544:39
      |
-4542 |         class(IValue), allocatable :: item[:]
+4544 |         class(IValue), allocatable :: item[:]
      |                                       ^^^^^^^ 
 
 semantic error: no visible nominal implementation of trait 'ivalue' for generic type parameter 't'
@@ -2425,33 +2429,33 @@ semantic error: no visible intrinsic trait method 'value' for real(4); use its i
      |                  ^^^^^^^^^ 
 
 semantic error: intrinsic trait method calls currently require a scalar receiver
-    --> tests/errors/continue_compilation_traits_01.f90:4339:18
+    --> tests/errors/continue_compilation_traits_01.f90:4341:18
      |
-4339 |         print *, x%value()
+4341 |         print *, x%value()
      |                  ^^^^^^^^^ 
 
 semantic error: runtime trait packing currently requires a scalar derived type
-    --> tests/errors/continue_compilation_traits_01.f90:4352:22
+    --> tests/errors/continue_compilation_traits_01.f90:4354:22
      |
-4352 |         call consume(x)
+4354 |         call consume(x)
      |                      ^ 
 
 semantic error: no visible intrinsic trait method 'value' for real(8); use its implementation module
-    --> tests/errors/continue_compilation_traits_01.f90:4368:18
+    --> tests/errors/continue_compilation_traits_01.f90:4370:18
      |
-4368 |         print *, x%value()
+4370 |         print *, x%value()
      |                  ^^^^^^^^^ 
 
 semantic error: ambiguous visible implementations of trait 'ivalue' for method 'value': procedure and receiver bindings must agree
-    --> tests/errors/continue_compilation_traits_01.f90:4390:18
+    --> tests/errors/continue_compilation_traits_01.f90:4392:18
      |
-4390 |         print *, x%value()
+4392 |         print *, x%value()
      |                  ^^^^^^^^^ 
 
 semantic error: a non-elemental trait method requires a scalar receiver
-    --> tests/errors/continue_compilation_traits_01.f90:4400:13
+    --> tests/errors/continue_compilation_traits_01.f90:4402:13
      |
-4400 |         n = x%value()
+4402 |         n = x%value()
      |             ^^^^^^^^^ 
 
 semantic error: erased generic local storage, ownership, arrays and mutable arguments are not implemented yet
