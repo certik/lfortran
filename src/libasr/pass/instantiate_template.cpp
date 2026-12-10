@@ -1885,6 +1885,7 @@ public:
         ASR::expr_t* var_expr = ASRUtils::EXPR(ASR::make_Var_t(al, x->base.base.loc, &x->base));
         ASR::ttype_t *new_type = substitute_type(var_expr, x->m_type);
         new_type = fix_substituted_array_physical_type(x, new_type);
+        new_type = fix_substituted_string_type(x, new_type);
 
         ASR::symbol_t* type_decl = nullptr;
         if (!ASR::is_a<ASR::TypeParameter_t>(*ASRUtils::extract_type(x->m_type))
@@ -2424,6 +2425,65 @@ public:
         return ASRUtils::make_Array_t_util(al, type->base.loc, a->m_type,
             new_dims.p, new_dims.size(), ASR::abiType::Source, false,
             ASR::array_physical_typeType::FixedSizeArray, true);
+    }
+
+    ASR::ttype_t* fix_substituted_string_type(ASR::Variable_t* x,
+            ASR::ttype_t* type) {
+        if (!type || !ASRUtils::is_character(*type)) {
+            return type;
+        }
+        ASR::String_t *str = ASR::down_cast<ASR::String_t>(ASRUtils::extract_type(type));
+        if (str->m_len_kind != ASR::string_length_kindType::DeferredLength &&
+                str->m_len_kind != ASR::string_length_kindType::ExistentialLength) {
+            return type;
+        }
+        bool is_alloc = ASRUtils::is_allocatable(type);
+        bool is_ptr = ASRUtils::is_pointer(type);
+        bool is_arr = ASRUtils::is_array(type);
+        if (!is_arr) {
+            if (ASRUtils::is_arg_dummy(x->m_intent) &&
+                    x->m_intent == ASR::intentType::In && !is_alloc && !is_ptr) {
+                return ASRUtils::TYPE(ASR::make_String_t(al, type->base.loc,
+                    str->m_kind, nullptr,
+                    ASR::string_length_kindType::AssumedLength,
+                    ASR::string_physical_typeType::DescriptorString));
+            }
+            if (str->m_len_kind == ASR::string_length_kindType::ExistentialLength) {
+                ASR::ttype_t *deferred = ASRUtils::TYPE(ASR::make_String_t(al,
+                    type->base.loc, str->m_kind, nullptr,
+                    ASR::string_length_kindType::DeferredLength,
+                    ASR::string_physical_typeType::DescriptorString));
+                if (is_ptr) {
+                    return ASRUtils::TYPE(ASR::make_Pointer_t(al, type->base.loc, deferred));
+                }
+                return ASRUtils::TYPE(ASR::make_Allocatable_t(al, type->base.loc, deferred));
+            }
+            return type;
+        }
+        ASR::Array_t *arr = ASR::down_cast<ASR::Array_t>(
+            ASRUtils::type_get_past_allocatable(ASRUtils::type_get_past_pointer(type)));
+        if (str->m_len_kind == ASR::string_length_kindType::DeferredLength &&
+                ASRUtils::is_arg_dummy(x->m_intent) &&
+                x->m_intent == ASR::intentType::In && !is_alloc && !is_ptr) {
+            ASR::ttype_t *assumed = ASRUtils::TYPE(ASR::make_String_t(al,
+                str->base.base.loc, str->m_kind, nullptr,
+                ASR::string_length_kindType::AssumedLength,
+                ASR::string_physical_typeType::DescriptorString));
+            return ASRUtils::make_Array_t_util(al, arr->base.base.loc, assumed,
+                arr->m_dims, arr->n_dims, ASR::abiType::Source, true,
+                arr->m_physical_type, true);
+        }
+        if (str->m_len_kind == ASR::string_length_kindType::ExistentialLength &&
+                arr->m_physical_type != ASR::array_physical_typeType::DescriptorArray &&
+                arr->m_physical_type != ASR::array_physical_typeType::AssumedRankArray) {
+            ASR::ttype_t *new_arr = ASRUtils::make_Array_t_util(al, arr->base.base.loc,
+                arr->m_type, arr->m_dims, arr->n_dims, ASR::abiType::Source, true,
+                ASR::array_physical_typeType::DescriptorArray, true);
+            if (is_ptr) return ASRUtils::TYPE(ASR::make_Pointer_t(al, type->base.loc, new_arr));
+            if (is_alloc) return ASRUtils::TYPE(ASR::make_Allocatable_t(al, type->base.loc, new_arr));
+            return new_arr;
+        }
+        return type;
     }
 
     // A variable declared in the scope that hosts the template (a module or

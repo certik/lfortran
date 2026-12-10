@@ -6169,6 +6169,32 @@ inline bool is_trait_array_owning_designator(ASR::expr_t *value) {
             ASR::is_a<ASR::StructInstanceMember_t>(*value)) &&
         is_trait_array_owning_type(expr_type(value));
 }
+
+// String existential helpers (C2: `class(character(len=:))`).
+inline bool is_existential_string(const ASR::ttype_t *type) {
+    if (!type) return false;
+    const ASR::ttype_t *t = type;
+    if (ASR::is_a<ASR::Pointer_t>(*t)) t = ASR::down_cast<ASR::Pointer_t>(t)->m_type;
+    if (ASR::is_a<ASR::Allocatable_t>(*t)) t = ASR::down_cast<ASR::Allocatable_t>(t)->m_type;
+    return t && ASR::is_a<ASR::String_t>(*t) &&
+        ASR::down_cast<ASR::String_t>(t)->m_len_kind ==
+            ASR::string_length_kindType::ExistentialLength;
+}
+
+inline bool is_existential_string_array(const ASR::ttype_t *type) {
+    if (!type) return false;
+    const ASR::ttype_t *t = type;
+    if (ASR::is_a<ASR::Pointer_t>(*t)) t = ASR::down_cast<ASR::Pointer_t>(t)->m_type;
+    if (ASR::is_a<ASR::Allocatable_t>(*t)) t = ASR::down_cast<ASR::Allocatable_t>(t)->m_type;
+    return t && ASR::is_a<ASR::Array_t>(*t) &&
+        is_existential_string(ASR::down_cast<ASR::Array_t>(t)->m_type);
+}
+
+inline bool is_existential_string_array_element(const ASR::expr_t *expr) {
+    if (!expr || !ASR::is_a<ASR::ArrayItem_t>(*expr)) return false;
+    auto *item = ASR::down_cast<ASR::ArrayItem_t>(expr);
+    return item->m_v && is_existential_string_array(expr_type(item->m_v));
+}
 bool association_has_target(ASR::expr_t *value);
 ASR::Variable_t *trait_owner_variable(ASR::expr_t *value);
 // The declared variable or component of the allocatable runtime trait array

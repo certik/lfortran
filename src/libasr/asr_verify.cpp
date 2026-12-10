@@ -5982,6 +5982,39 @@ public:
                         ASRUtils::symbol_get_past_external(instance_declaration) ==
                             ASRUtils::symbol_get_past_external(argument.m_type_declaration);
                 }
+                if (ASRUtils::is_existential_string(argument.m_type)) {
+                    int expected_kind = ASR::down_cast<ASR::String_t>(
+                        ASRUtils::extract_type(argument.m_type))->m_kind;
+                    if (ASR::is_a<Allocatable_t>(*instance)) {
+                        ASR::ttype_t *inner = ASR::down_cast<Allocatable_t>(instance)->m_type;
+                        if (ASR::is_a<String_t>(*inner)) {
+                            auto *s = ASR::down_cast<String_t>(inner);
+                            return s->m_kind == expected_kind &&
+                                s->m_len_kind == ASR::string_length_kindType::DeferredLength;
+                        }
+                    }
+                    if (ASR::is_a<StructType_t>(*instance) && !ASRUtils::is_class_type(instance) &&
+                            instance_declaration) {
+                        ASR::symbol_t *decl = ASRUtils::symbol_get_past_external(instance_declaration);
+                        if (decl && ASR::is_a<Struct_t>(*decl)) {
+                            auto *st = ASR::down_cast<Struct_t>(decl);
+                            if (st->n_members == 1 && std::string(st->m_members[0]) == "value") {
+                                ASR::symbol_t *mem = st->m_symtab->get_symbol("value");
+                                if (mem && ASR::is_a<Variable_t>(*mem)) {
+                                    ASR::ttype_t *mt = ASR::down_cast<Variable_t>(mem)->m_type;
+                                    if (ASR::is_a<Allocatable_t>(*mt)) {
+                                        ASR::ttype_t *inner = ASR::down_cast<Allocatable_t>(mt)->m_type;
+                                        if (ASR::is_a<String_t>(*inner)) {
+                                            auto *s = ASR::down_cast<String_t>(inner);
+                                            return s->m_kind == expected_kind &&
+                                                s->m_len_kind == ASR::string_length_kindType::DeferredLength;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 return ASRUtils::types_equal(instance, argument.m_type, nullptr, nullptr);
             }
             return false;
@@ -6097,7 +6130,8 @@ public:
                         (!ASRUtils::is_class_type(type) ||
                             ASRUtils::is_unlimited_polymorphic_type(type))
                     : !argument.m_type_declaration && (type_set_concrete_kind(type) ||
-                        constant_length_character(type))),
+                        constant_length_character(type) ||
+                        ASRUtils::is_existential_string(type))),
                 "asr.verify.generic_type.instance_arguments",
                 "A generic type argument must be a concrete scalar intrinsic type, "
                 "character of a constant length included, or a visible nonpolymorphic "
@@ -7072,6 +7106,10 @@ public:
             String_t* str = down_cast<String_t>(ASRUtils::extract_type(x.m_type));
             require(str->m_len_kind != ASR::ImplicitLength,
                 "Variable symbol of string type can't have a length of kind \"ImplicitLength\"")
+            if(str->m_len_kind == ASR::ExistentialLength){
+                require(ASRUtils::is_array(x.m_type),
+                    "Variable of string type with length kind \"ExistentialLength\" must be an array");
+            }
             if(str->m_len_kind == ASR::DeferredLength){
                 /* 
                     String type Varaible + DeferredLength ==> Must be allocatable or pointer(atleast for Fortran frontend)
@@ -11406,11 +11444,12 @@ public:
             } else {
                 require(x.m_len_kind == AssumedLength ||
                         x.m_len_kind == DeferredLength ||
-                        x.m_len_kind == ImplicitLength,
+                        x.m_len_kind == ImplicitLength ||
+                        x.m_len_kind == ExistentialLength,
                     "String of physical type " +
                     type_as_str +
                     " + non-existing length => must have length kind of"
-                    " \"AssumedLength\" OR \"DeferredLength\" OR \"ImplicitLength\".")
+                    " \"AssumedLength\" OR \"DeferredLength\" OR \"ImplicitLength\" OR \"ExistentialLength\".")
             }
         } else {
             throw LCompilersException("PhysicalType not checked (Probably a new physical type).");

@@ -472,6 +472,7 @@ public:
                             r += "*";
                             break;
                         case ASR::string_length_kindType::DeferredLength:
+                        case ASR::string_length_kindType::ExistentialLength:
                             r += ":";
                             break;
                         case ASR::ImplicitLength:

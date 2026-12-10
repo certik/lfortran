@@ -12122,10 +12122,11 @@ public:
                 if (x.m_vartype && AST::is_a<AST::AttrType_t>(*x.m_vartype)) {
                     AST::AttrType_t *sym_type = AST::down_cast<AST::AttrType_t>(x.m_vartype);
                     if (sym_type->m_type == AST::decl_typeType::TypeClass) {
+                        bool class_intrinsic = is_class_intrinsic_ast(x.m_vartype);
                         auto *declaration = sym_type->m_name
                             ? ASRUtils::symbol_get_past_external(current_scope->resolve_symbol(
                                 to_lower(sym_type->m_name))) : nullptr;
-                        bool trait_storage = declaration && ASR::is_a<ASR::Trait_t>(*declaration);
+                        bool trait_storage = class_intrinsic || (declaration && ASR::is_a<ASR::Trait_t>(*declaration));
                         if (!trait_storage && declaration && ASR::is_a<ASR::Variable_t>(*declaration)) {
                             auto *var_type = ASRUtils::type_get_past_array(
                                 ASR::down_cast<ASR::Variable_t>(declaration)->m_type);
@@ -12140,6 +12141,15 @@ public:
                                     Label("", {x.base.base.loc})
                                 }));
                             throw SemanticAbort();
+                        }
+                        // C2: scalar `class(character(len=:))` local/component/result
+                        // or non-intent(in) dummy owns its string as allocatable.
+                        if (class_intrinsic && dims.size() == 0 && !is_assumed_rank &&
+                                !is_pointer && !is_allocatable) {
+                            if (!is_argument || s_intent != ASRUtils::intent_in) {
+                                is_allocatable = true;
+                                check_allocatable_pointer_conflicts();
+                            }
                         }
                     }
                     // C757: a procedure component declared with `procedure()`
@@ -15578,6 +15588,165 @@ public:
         return TypeSpecMismatch::Type;
     }
 
+    bool is_class_intrinsic_ast(const AST::decl_attribute_t *attr) const {
+        if (!attr || !AST::is_a<AST::AttrType_t>(*attr)) return false;
+        auto *at = AST::down_cast<AST::AttrType_t>(attr);
+        return at->m_type == AST::decl_typeType::TypeClass &&
+            at->m_attr && AST::is_a<AST::AttrType_t>(*at->m_attr);
+    }
+
+    int resolve_class_character_kind(const AST::AttrType_t *class_attr,
+            const Location &loc) {
+        if (!class_attr || !class_attr->m_attr ||
+                !AST::is_a<AST::AttrType_t>(*class_attr->m_attr)) {
+            diag.semantic_error_label(
+                "class(...) with an intrinsic type is only supported for character(len=:)",
+                {loc}, "");
+            throw SemanticAbort();
+        }
+        auto *char_attr = AST::down_cast<AST::AttrType_t>(class_attr->m_attr);
+        if (char_attr->m_type != AST::decl_typeType::TypeCharacter) {
+            diag.semantic_error_label(
+                "class(...) with an intrinsic type is only supported for character(len=:)",
+                {loc}, "");
+            throw SemanticAbort();
+        }
+        bool has_deferred_len = false;
+        int char_kind = 1;
+        for (size_t i = 0; i < char_attr->n_kind; i++) {
+            const AST::kind_item_t &item = char_attr->m_kind[i];
+            std::string kw = item.m_id ? to_lower(item.m_id) : "";
+            bool is_len = (kw == "len") || (kw.empty() && i == 0);
+            bool is_kind = (kw == "kind") || (kw.empty() && i == 1);
+            if (is_len) {
+                if (item.m_type != AST::kind_item_typeType::Colon) {
+                    diag.semantic_error_label(
+                        "class(character(...)) requires deferred length len=:",
+                        {item.loc}, "");
+                    throw SemanticAbort();
+                }
+                has_deferred_len = true;
+            } else if (is_kind) {
+                if (item.m_type != AST::kind_item_typeType::Value || !item.m_value) {
+                    diag.semantic_error_label(
+                        "expected initialization expression for character kind",
+                        {item.loc}, "");
+                    throw SemanticAbort();
+                }
+                visit_restricted_expr(*item.m_value, RestrictedExprContext::KindParameter);
+                ASR::expr_t *kind_expr = ASRUtils::EXPR(tmp);
+                char_kind = ASRUtils::extract_kind<SemanticAbort>(kind_expr, item.loc, diag);
+            } else {
+                diag.semantic_error_label(
+                    "unknown parameter '" + kw + "' in class(character(...))",
+                    {item.loc}, "");
+                throw SemanticAbort();
+            }
+        }
+        if (!has_deferred_len) {
+            diag.semantic_error_label(
+                "class(character(...)) requires deferred length len=:",
+                {loc}, "");
+            throw SemanticAbort();
+        }
+        return char_kind;
+    }
+
+    void visit_class_character_array_initializer(const AST::ArrayInitializer_t &x,
+            const AST::AttrType_t *class_attr) {
+        const Location &loc = x.base.base.loc;
+        int char_kind = resolve_class_character_kind(class_attr, loc);
+        ASR::ttype_t *elem_type = ASRUtils::TYPE(ASR::make_String_t(al, loc,
+            char_kind, nullptr,
+            ASR::string_length_kindType::ExistentialLength,
+            ASR::string_physical_typeType::DescriptorString));
+        ASR::ttype_t *i32 = ASRUtils::TYPE(ASR::make_Integer_t(al, loc, 4));
+        Vec<ASR::expr_t*> args;
+        args.reserve(al, x.n_args);
+        int64_t const_len = 0;
+        bool all_const_len = true;
+        ASR::expr_t *dyn_len = nullptr;
+        auto add_len = [&](ASR::expr_t *part) {
+            if (!dyn_len) {
+                if (const_len > 0) {
+                    dyn_len = ASRUtils::EXPR(ASR::make_IntegerConstant_t(al, loc, const_len, i32));
+                    dyn_len = ASRUtils::EXPR(ASR::make_IntegerBinOp_t(al, loc, dyn_len,
+                        ASR::binopType::Add, part, i32, nullptr));
+                } else {
+                    dyn_len = part;
+                }
+            } else {
+                dyn_len = ASRUtils::EXPR(ASR::make_IntegerBinOp_t(al, loc, dyn_len,
+                    ASR::binopType::Add, part, i32, nullptr));
+            }
+            all_const_len = false;
+        };
+        for (size_t i = 0; i < x.n_args; i++) {
+            this->visit_expr(*x.m_args[i]);
+            ASR::expr_t *elem = ASRUtils::EXPR(tmp);
+            ASR::ttype_t *et = ASRUtils::expr_type(elem);
+            if (!ASRUtils::is_character(*et)) {
+                diag.semantic_error_label(
+                    "element of class(character(len=:)) array constructor must be of character type",
+                    {elem->base.loc}, "");
+                throw SemanticAbort();
+            }
+            int elem_kind = ASRUtils::extract_kind_from_ttype_t(et);
+            if (elem_kind != char_kind) {
+                diag.semantic_error_label(
+                    "character kind mismatch in class(character(len=:)) array constructor",
+                    {elem->base.loc}, "");
+                throw SemanticAbort();
+            }
+            if (ASR::is_a<ASR::ImpliedDoLoop_t>(*elem)) {
+                auto *idl = ASR::down_cast<ASR::ImpliedDoLoop_t>(elem);
+                ASR::expr_t *step = idl->m_increment
+                    ? idl->m_increment
+                    : ASRUtils::EXPR(ASR::make_IntegerConstant_t(al, loc, 1, i32));
+                ASR::expr_t *diff = ASRUtils::EXPR(ASR::make_IntegerBinOp_t(al, loc,
+                    idl->m_end, ASR::binopType::Sub, idl->m_start, i32, nullptr));
+                ASR::expr_t *div = ASRUtils::EXPR(ASR::make_IntegerBinOp_t(al, loc,
+                    diff, ASR::binopType::Div, step, i32, nullptr));
+                ASR::expr_t *cnt = ASRUtils::EXPR(ASR::make_IntegerBinOp_t(al, loc,
+                    div, ASR::binopType::Add,
+                    ASRUtils::EXPR(ASR::make_IntegerConstant_t(al, loc, 1, i32)),
+                    i32, nullptr));
+                if (idl->n_values > 1) {
+                    cnt = ASRUtils::EXPR(ASR::make_IntegerBinOp_t(al, loc, cnt,
+                        ASR::binopType::Mul,
+                        ASRUtils::EXPR(ASR::make_IntegerConstant_t(al, loc,
+                            static_cast<int64_t>(idl->n_values), i32)),
+                        i32, nullptr));
+                }
+                add_len(cnt);
+            } else if (ASRUtils::is_array(et)) {
+                ASR::expr_t *sz = ASRUtils::EXPR(ASR::make_ArraySize_t(al, loc, elem,
+                    nullptr, i32, nullptr));
+                add_len(sz);
+            } else if (all_const_len) {
+                const_len += 1;
+            } else {
+                add_len(ASRUtils::EXPR(ASR::make_IntegerConstant_t(al, loc, 1, i32)));
+            }
+            args.push_back(al, elem);
+        }
+        ASR::expr_t *total_len = all_const_len
+            ? ASRUtils::EXPR(ASR::make_IntegerConstant_t(al, loc, const_len, i32))
+            : dyn_len;
+        Vec<ASR::dimension_t> dims;
+        dims.reserve(al, 1);
+        ASR::dimension_t dim;
+        dim.loc = loc;
+        dim.m_start = ASRUtils::EXPR(ASR::make_IntegerConstant_t(al, loc, 1, i32));
+        dim.m_length = total_len;
+        dims.push_back(al, dim);
+        ASR::ttype_t *arr_type = ASRUtils::make_Array_t_util(al, loc, elem_type,
+            dims.p, dims.size(), ASR::abiType::Source, false,
+            ASR::array_physical_typeType::DescriptorArray, true);
+        tmp = ASR::make_ArrayConstructor_t(al, loc, args.p, args.size(), arr_type,
+            nullptr, ASR::arraystorageType::ColMajor, nullptr);
+    }
+
     ASR::ttype_t* determine_type(const Location &loc, std::string& sym,
         AST::decl_attribute_t* decl_attribute, bool is_pointer,
         bool is_allocatable, Vec<ASR::dimension_t>& dims,
@@ -16305,6 +16474,47 @@ public:
                     is_pointer, is_allocatable, dims, var_sym, type_declaration, abi,
                     is_argument))); 
         } else if (sym_type->m_type == AST::decl_typeType::TypeClass) {
+            if (sym_type->m_attr && AST::is_a<AST::AttrType_t>(*sym_type->m_attr)) {
+                int char_kind = resolve_class_character_kind(sym_type, loc);
+                type_declaration = nullptr;
+                if (dims.size() > 0 || is_assumed_rank) {
+                    ASR::ttype_t *elem = ASRUtils::TYPE(ASR::make_String_t(al, loc,
+                        char_kind, nullptr,
+                        ASR::string_length_kindType::ExistentialLength,
+                        ASR::string_physical_typeType::DescriptorString));
+                    if (is_assumed_rank) {
+                        type = ASRUtils::TYPE(ASR::make_Array_t(al, loc, elem, nullptr, 0,
+                            ASR::array_physical_typeType::AssumedRankArray,
+                            ASR::memory_spaceType::Global));
+                    } else {
+                        type = ASRUtils::make_Array_t_util(al, loc, elem, dims.p, dims.size(),
+                            abi, is_argument, ASR::array_physical_typeType::DescriptorArray, true);
+                    }
+                    if (is_pointer) {
+                        type = ASRUtils::TYPE(ASR::make_Pointer_t(al, loc,
+                            ASRUtils::type_get_past_allocatable(type)));
+                    }
+                    if (is_allocatable) {
+                        type = ASRUtils::TYPE(ASR::make_Allocatable_t(al, loc,
+                            ASRUtils::type_get_past_allocatable(type)));
+                    }
+                    ensure_deferred_shape_for_allocatable_or_pointer_array(type, sym);
+                    return type;
+                }
+                if (is_argument && !is_allocatable && !is_pointer) {
+                    return ASRUtils::TYPE(ASR::make_String_t(al, loc, char_kind, nullptr,
+                        ASR::string_length_kindType::AssumedLength,
+                        ASR::string_physical_typeType::DescriptorString));
+                }
+                ASR::ttype_t *deferred = ASRUtils::TYPE(ASR::make_String_t(al, loc,
+                    char_kind, nullptr,
+                    ASR::string_length_kindType::DeferredLength,
+                    ASR::string_physical_typeType::DescriptorString));
+                if (is_pointer) {
+                    return ASRUtils::TYPE(ASR::make_Pointer_t(al, loc, deferred));
+                }
+                return ASRUtils::TYPE(ASR::make_Allocatable_t(al, loc, deferred));
+            }
             std::string derived_type_name;
             if( !sym_type->m_name ) {
                 derived_type_name = "~unlimited_polymorphic_type";
@@ -19687,6 +19897,11 @@ public:
             type = ASRUtils::make_StructType_t_util(al, x.base.base.loc,
                 type_declaration, true);
         } else if (x.m_vartype != nullptr) {
+            if (is_class_intrinsic_ast(x.m_vartype)) {
+                visit_class_character_array_initializer(x,
+                    AST::down_cast<AST::AttrType_t>(x.m_vartype));
+                return;
+            }
             std::string sym = "";
             type = determine_type(x.base.base.loc, sym, x.m_vartype, false, false,
                 dims, nullptr, type_declaration, ASR::abiType::Source);
@@ -31383,11 +31598,19 @@ public:
                 throw SemanticAbort();
             }
         } else if (AST::is_a<AST::AttrType_t>(*argument)) {
-            Vec<ASR::dimension_t> dimensions;
-            dimensions.reserve(al, 0);
-            std::string parameter = "type_name";
-            type = determine_type(arg_loc, parameter, argument, false, false,
-                dimensions, nullptr, declaration, current_procedure_abi_type);
+            if (is_class_intrinsic_ast(argument)) {
+                int char_kind = resolve_class_character_kind(
+                    AST::down_cast<AST::AttrType_t>(argument), arg_loc);
+                type = ASRUtils::TYPE(ASR::make_String_t(al, arg_loc, char_kind, nullptr,
+                    ASR::string_length_kindType::ExistentialLength,
+                    ASR::string_physical_typeType::DescriptorString));
+            } else {
+                Vec<ASR::dimension_t> dimensions;
+                dimensions.reserve(al, 0);
+                std::string parameter = "type_name";
+                type = determine_type(arg_loc, parameter, argument, false, false,
+                    dimensions, nullptr, declaration, current_procedure_abi_type);
+            }
         } else {
             diag.semantic_error_label("the type argument of type_name must name a "
                 "type or a trait", {arg_loc}, "");
@@ -34986,10 +35209,29 @@ public:
         forward_trait_out_arguments(*adapter);
         ASR::Variable_t *receiver = ASRUtils::EXPR2VAR(adapter->m_args[0]);
         receiver->m_pass_attr = ASR::pass_attrType::NotMethod;
-        receiver->m_type = witness
+        ASR::ttype_t *receiver_type = witness
             ? ASRUtils::TYPE(ASR::make_TraitObjectType_t(al, loc,
                 make_operator_proc_visible(witness->m_contract, "trait", adapter->m_symtab)))
             : ASRUtils::duplicate_type(al, type);
+        if (!witness && receiver_type && ASR::is_a<ASR::String_t>(*receiver_type)) {
+            auto *str = ASR::down_cast<ASR::String_t>(receiver_type);
+            if (str->m_len_kind == ASR::string_length_kindType::DeferredLength ||
+                    str->m_len_kind == ASR::string_length_kindType::ExistentialLength) {
+                if (receiver->m_intent == ASR::intentType::In) {
+                    receiver_type = ASRUtils::TYPE(ASR::make_String_t(al, loc,
+                        str->m_kind, nullptr,
+                        ASR::string_length_kindType::AssumedLength,
+                        ASR::string_physical_typeType::DescriptorString));
+                } else if (str->m_len_kind == ASR::string_length_kindType::ExistentialLength) {
+                    receiver_type = ASRUtils::TYPE(ASR::make_Allocatable_t(al, loc,
+                        ASRUtils::TYPE(ASR::make_String_t(al, loc,
+                            str->m_kind, nullptr,
+                            ASR::string_length_kindType::DeferredLength,
+                            ASR::string_physical_typeType::DescriptorString))));
+                }
+            }
+        }
+        receiver->m_type = receiver_type;
         receiver->m_type_declaration = !witness && type_declaration
             ? ASRUtils::import_type_declaration(al, type_declaration, adapter->m_symtab)
             : nullptr;
@@ -37353,7 +37595,8 @@ public:
                                 ASR::is_a<ASR::String_t>(*type) &&
                                 ASRUtils::types_equal(trait->m_member_types[i], type,
                                     nullptr, nullptr) &&
-                                !ASRUtils::constant_string_length(type, length)) {
+                                !ASRUtils::constant_string_length(type, length) &&
+                                !ASRUtils::is_existential_string(type)) {
                             trait_call_error("a character generic type argument requires a "
                                 "constant length", loc);
                         }
@@ -41373,6 +41616,15 @@ public:
             trait_call_error("a generic type argument must name a type", loc);
         }
         if (AST::is_a<AST::AttrType_t>(*argument)) {
+            if (is_class_intrinsic_ast(argument)) {
+                int char_kind = resolve_class_character_kind(
+                    AST::down_cast<AST::AttrType_t>(argument), loc);
+                ASR::ttype_t *existential = ASRUtils::TYPE(ASR::make_String_t(al, loc,
+                    char_kind, nullptr,
+                    ASR::string_length_kindType::ExistentialLength,
+                    ASR::string_physical_typeType::DescriptorString));
+                return {existential, nullptr};
+            }
             Vec<ASR::dimension_t> dims;
             dims.reserve(al, 0);
             ASR::symbol_t *declaration = nullptr;
@@ -41389,6 +41641,12 @@ public:
                     trait_call_error("a generic type argument must name a type", loc);
                 }
                 return {type, declaration};
+            }
+            if (ASR::is_a<ASR::String_t>(*element) &&
+                    ASR::down_cast<ASR::String_t>(element)->m_len_kind ==
+                        ASR::string_length_kindType::DeferredLength) {
+                trait_call_error("character(len=:) is not admissible as a generic type "
+                    "argument; use class(character(len=:)) instead", loc);
             }
             if (!ASR::is_a<ASR::Integer_t>(*element) && !ASR::is_a<ASR::Real_t>(*element) &&
                     !ASR::is_a<ASR::Complex_t>(*element) && !ASR::is_a<ASR::Logical_t>(*element) &&
@@ -41854,12 +42112,17 @@ public:
     // length (`Vector("John ")` is `Vector{character(len=5)}`). Other lengths
     // are not type arguments in this prototype.
     ASR::ttype_t *generic_character_argument(ASR::ttype_t *type, const Location &loc) {
+        auto *string = ASR::down_cast<ASR::String_t>(ASRUtils::extract_type(type));
+        if (ASRUtils::is_existential_string(type)) {
+            return ASRUtils::TYPE(ASR::make_String_t(al, loc, string->m_kind,
+                nullptr, ASR::string_length_kindType::ExistentialLength,
+                ASR::string_physical_typeType::DescriptorString));
+        }
         int64_t length;
         if (!ASRUtils::constant_string_length(type, length)) {
             trait_call_error("a character generic type argument requires a constant "
                 "length", loc);
         }
-        auto *string = ASR::down_cast<ASR::String_t>(ASRUtils::extract_type(type));
         auto *length_type = ASRUtils::TYPE(ASR::make_Integer_t(al, loc, 4));
         return ASRUtils::TYPE(ASR::make_String_t(al, loc, string->m_kind,
             ASRUtils::EXPR(ASR::make_IntegerConstant_t(al, loc, length, length_type,

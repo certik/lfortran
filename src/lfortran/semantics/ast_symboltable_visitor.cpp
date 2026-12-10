@@ -3814,10 +3814,11 @@ public:
                             else if (sa->m_attr == AST::simple_attributeType::AttrPointer) is_ptr = true;
                         }
                     }
+                    bool class_intrinsic = is_class_intrinsic_ast((AST::decl_attribute_t*)return_type);
                     auto *declaration = return_type->m_name
                         ? ASRUtils::symbol_get_past_external(current_scope->resolve_symbol(
                             to_lower(return_type->m_name))) : nullptr;
-                    bool trait_storage = declaration && ASR::is_a<ASR::Trait_t>(*declaration);
+                    bool trait_storage = class_intrinsic || (declaration && ASR::is_a<ASR::Trait_t>(*declaration));
                     if (!trait_storage && declaration && ASR::is_a<ASR::Variable_t>(*declaration)) {
                         auto *var_type = ASRUtils::type_get_past_array(
                             ASR::down_cast<ASR::Variable_t>(declaration)->m_type);

@@ -8186,6 +8186,12 @@ std::string type_argument_name(ASR::ttype_t *type, ASR::symbol_t *declaration,
     } else if (ASR::is_a<ASR::TypeParameter_t>(*type) ||
             ASR::is_a<ASR::TraitErasedType_t>(*type)) {
         return "";
+    } else if (ASR::is_a<ASR::String_t>(*type) &&
+            ASR::down_cast<ASR::String_t>(type)->m_len_kind ==
+                ASR::string_length_kindType::ExistentialLength) {
+        auto *str = ASR::down_cast<ASR::String_t>(type);
+        if (str->m_kind == 1) return "class(character(len=:))";
+        return "class(character(len=:, kind=" + std::to_string(str->m_kind) + "))";
     } else if (!ASR::is_a<ASR::StructType_t>(*type)) {
         return type_to_str_fortran_symbol(type, nullptr, true);
     }
@@ -10180,6 +10186,9 @@ bool type_argument_types_equal(ASR::ttype_t *a, ASR::ttype_t *b)
 {
     if (!types_equal(a, b, nullptr, nullptr)) return false;
     if (!ASR::is_a<ASR::String_t>(*a)) return true;
+    if (is_existential_string(a) || is_existential_string(b)) {
+        return is_existential_string(a) && is_existential_string(b);
+    }
     // A character type argument is a complete type: its constant length is
     // part of it.
     int64_t a_length = -1, b_length = -1;
@@ -10208,7 +10217,8 @@ bool type_set_member_admits(ASR::ttype_t *member, ASR::ttype_t *type)
     if (!is_type_set_length_wildcard(member)) return type_argument_types_equal(member, type);
     int64_t length;
     return type && ASR::is_a<ASR::String_t>(*type) &&
-        types_equal(member, type, nullptr, nullptr) && constant_string_length(type, length);
+        types_equal(member, type, nullptr, nullptr) &&
+        (constant_string_length(type, length) || is_existential_string(type));
 }
 
 bool constant_string_length(ASR::ttype_t *type, int64_t &length)
@@ -16288,8 +16298,9 @@ ASR::ttype_t* make_Array_t_util(Allocator& al, const Location& loc,
     // Compile-time-know-size Array of strings must be `PointerArray` physical type
     if(type && is_character(*type) && (physical_type == ASR::FixedSizeArray)){physical_type = ASR::PointerArray;}
 
-    // Arrays of runtime trait objects always use DescriptorArray storage.
-    if (type && ASR::is_a<ASR::TraitObjectType_t>(*type)) {
+    // Arrays of runtime trait objects and existential strings always use DescriptorArray storage.
+    if (type && (ASR::is_a<ASR::TraitObjectType_t>(*type) ||
+            is_existential_string(type))) {
         physical_type = ASR::array_physical_typeType::DescriptorArray;
     }
 

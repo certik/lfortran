@@ -52,6 +52,7 @@ set(SRC
     pass/procedure_argument_utils.cpp
     pass/specialize_frame_arguments.cpp
     pass/array_struct_temporary.cpp
+    pass/existential_string_array.cpp
     pass/function_result_scope.cpp
     pass/where.cpp
     pass/function_call_in_declaration.cpp

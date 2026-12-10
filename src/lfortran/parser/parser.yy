@@ -2024,13 +2024,15 @@ declaration_type_spec
     | KW_TYPE "(" id "{" instantiate_symbol_list "}" ")" {
         $$ = ATTR_TYPE_ATTR(Type, GENERIC_TYPE_ARGS(p.m_a, $3, $5, @$), @$); }
     | KW_TYPE "(" "*" ")" { $$ = ATTR_TYPE_STAR(Type, Asterisk, @$); }
-    | KW_CLASS "(" id ")" { $$ = ATTR_TYPE_NAME(Class, $3, @$); }
+    | KW_CLASS "(" intrinsic_type_spec ")" %dprec 2 { $$ = ATTR_TYPE_ATTR(
+        Class, $3, @$); }
+    | KW_CLASS "(" id ")" %dprec 1 { $$ = ATTR_TYPE_NAME(Class, $3, @$); }
     | KW_CLASS "(" trait_name_list "+" id ")" {
         Vec<ast_t*> names = $3;
         names.push_back(p.m_a, $5);
         $$ = make_AttrTraitClass_t(p.m_a, @$, REDUCE_ARGS(p.m_a, names), names.size());
       }
-    | KW_CLASS "(" id "(" kind_arg_list ")" ")" { $$ = ATTR_TYPE_NAME_KIND(Class, $3, $5, @$); }
+    | KW_CLASS "(" id "(" kind_arg_list ")" ")" %dprec 1 { $$ = ATTR_TYPE_NAME_KIND(Class, $3, $5, @$); }
     | KW_CLASS "(" id "{" instantiate_symbol_list "}" ")" {
         $$ = ATTR_TYPE_ATTR(Class, GENERIC_TYPE_ARGS(p.m_a, $3, $5, @$), @$); }
     | KW_CLASS "(" "*" ")" { $$ = ATTR_TYPE_STAR(Class, Asterisk, @$); }

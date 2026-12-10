@@ -53,6 +53,7 @@
 #include <libasr/pass/unique_symbols.h>
 #include <libasr/pass/intent_out_deallocate.h>
 #include <libasr/pass/array_struct_temporary.h>
+#include <libasr/pass/existential_string_array.h>
 #include <libasr/pass/function_result_scope.h>
 #include <libasr/pass/conditional_expr.h>
 #include <libasr/pass/replace_print_struct_type.h>
@@ -207,6 +208,7 @@ namespace LCompilers {
             {"gpu_struct_component_copies", &pass_gpu_struct_component_copies},
             {"conditional_expr", &pass_replace_conditional_expr},
             {"array_struct_temporary", &pass_array_struct_temporary},
+            {"existential_string_array", &pass_existential_string_array},
             {"function_result_scope", &pass_function_result_scope},
             {"coarray", &pass_replace_coarray}
         };
@@ -405,6 +407,7 @@ namespace LCompilers {
                 // Each statement that references a function whose result is
                 // finalized after the statement becomes a BLOCK here, before
                 // the passes below split it into several statements.
+                {"existential_string_array"},
                 {"function_result_scope"},
                 {"implied_do_loops"},
                 // Every loop the dispatch assigned to the device becomes a
