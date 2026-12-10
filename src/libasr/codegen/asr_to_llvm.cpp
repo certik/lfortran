@@ -15030,7 +15030,7 @@ public:
                 // A runtime trait array keeps its element size, storage mode
                 // flag (uniform vs element-wise), and uniform header view.
                 if (ASRUtils::is_trait_array(symbol_type)) {
-                    for (int field : {1, 6, 9}) {
+                    for (int field : {1, 6, 10}) {
                         llvm::Type *field_type = llvm::cast<llvm::StructType>(
                             desc_array_type)->getElementType(field);
                         builder->CreateStore(llvm_utils->CreateLoad2(field_type,
