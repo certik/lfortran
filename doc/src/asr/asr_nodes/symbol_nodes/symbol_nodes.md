@@ -20,7 +20,6 @@ ExternalSymbol
 Function
 GenericProcedure
 GenericTypeExtension
-IntentOutReset
 Module
 Namelist
 Program

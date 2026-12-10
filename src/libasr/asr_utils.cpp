@@ -2982,6 +2982,10 @@ ASR::asr_t* getStructInstanceMember_t(Allocator& al, const Location& loc,
             member_variable->base.base.loc, member_type));
         }
         member_type = ASRUtils::import_procedure_type(al, member_type, current_scope);
+        member_type = ASRUtils::import_trait_type(al, member_type, current_scope);
+        member_type_ = ASRUtils::type_get_past_array(
+            ASRUtils::type_get_past_pointer(
+                ASRUtils::type_get_past_allocatable(member_type)));
 
         if (ASR::is_a<ASR::ArrayItem_t>(*ASRUtils::EXPR(v_var))) {
             ASR::ArrayItem_t *t = ASR::down_cast<ASR::ArrayItem_t>(ASRUtils::EXPR(v_var));
@@ -12869,113 +12873,6 @@ std::string get_format_type_code(ASR::ttype_t* type) {
     }
 }
 
-static bool intent_out_reset_has_effect(const ASR::Struct_t &type,
-    std::set<const ASR::Struct_t*> &visited)
-{
-    if (!visited.insert(&type).second) return false;
-    for (const ASR::Struct_t *level = &type; level != nullptr;
-            level = level->m_parent ? ASR::down_cast<ASR::Struct_t>(
-                symbol_get_past_external(level->m_parent)) : nullptr) {
-        if (level->n_member_functions > 0) return true;
-        for (const auto &entry : level->m_symtab->get_scope()) {
-            if (!ASR::is_a<ASR::Variable_t>(*entry.second)) continue;
-            auto *component = ASR::down_cast<ASR::Variable_t>(entry.second);
-            if (component->m_symbolic_value || component->m_value ||
-                    is_allocatable(component->m_type)) return true;
-            if (is_pointer(component->m_type) || is_class_type(component->m_type) ||
-                    !ASR::is_a<ASR::StructType_t>(*type_get_past_array(component->m_type)) ||
-                    !component->m_type_declaration) continue;
-            ASR::symbol_t *declaration = symbol_get_past_external(
-                component->m_type_declaration);
-            if (ASR::is_a<ASR::Struct_t>(*declaration) && intent_out_reset_has_effect(
-                    *ASR::down_cast<ASR::Struct_t>(declaration), visited)) return true;
-        }
-    }
-    return false;
-}
-
-bool struct_intent_out_reset_has_effect(const ASR::Struct_t &type)
-{
-    std::set<const ASR::Struct_t*> visited;
-    return intent_out_reset_has_effect(type, visited);
-}
-
-static const ASR::symbol_t *scope_owner_symbol(const SymbolTable &scope)
-{
-    return scope.asr_owner && ASR::is_a<ASR::symbol_t>(*scope.asr_owner)
-        ? ASR::down_cast<ASR::symbol_t>(scope.asr_owner) : nullptr;
-}
-
-bool intent_out_reset_walks(const SymbolTable &scope)
-{
-    if (scope.asr_owner && ASR::is_a<ASR::unit_t>(*scope.asr_owner)) return true;
-    const ASR::symbol_t *owner = scope_owner_symbol(scope);
-    if (!owner) return false;
-    switch (owner->type) {
-        case ASR::symbolType::Function:
-            return get_FunctionType(ASR::down_cast<ASR::Function_t>(owner))->m_deftype !=
-                ASR::deftypeType::Interface;
-        case ASR::symbolType::Module:
-        case ASR::symbolType::Program:
-        case ASR::symbolType::Block:
-        case ASR::symbolType::AssociateBlock:
-        case ASR::symbolType::TraitWitness:
-        case ASR::symbolType::TraitErasure:
-        case ASR::symbolType::TraitDictionary:
-            return true;
-        default:
-            return false;
-    }
-}
-
-bool intent_out_reset_holds(const SymbolTable &scope)
-{
-    if (scope.asr_owner && ASR::is_a<ASR::unit_t>(*scope.asr_owner)) return true;
-    const ASR::symbol_t *owner = scope_owner_symbol(scope);
-    if (!owner) return false;
-    switch (owner->type) {
-        case ASR::symbolType::Function:
-            return get_FunctionType(ASR::down_cast<ASR::Function_t>(owner))->m_deftype !=
-                ASR::deftypeType::Interface;
-        case ASR::symbolType::Module:
-        case ASR::symbolType::Program:
-        case ASR::symbolType::Block:
-            return true;
-        default:
-            return false;
-    }
-}
-
-bool intent_out_reset_recorded(const ASR::Struct_t &type, const SymbolTable &unit)
-{
-    const SymbolTable *scope = type.m_symtab->parent;
-    if (!scope || !intent_out_reset_holds(*scope) ||
-            is_unlimited_polymorphic_type(const_cast<ASR::Struct_t*>(&type))) {
-        return false;
-    }
-    if (intent_out_reset_earlier_unit_type(type, unit)) return true;
-    for (const SymbolTable *s = scope; s != nullptr; s = s->parent) {
-        if (s == &unit) return true;
-        if (!intent_out_reset_walks(*s)) return false;
-    }
-    return false;
-}
-
-bool intent_out_reset_earlier_unit_type(const ASR::Struct_t &type, const SymbolTable &unit)
-{
-    const SymbolTable *scope = type.m_symtab->parent;
-    const ASR::symbol_t *owner = scope ? scope_owner_symbol(*scope) : nullptr;
-    if (owner && ASR::is_a<ASR::Module_t>(*owner)) scope = scope->parent;
-    if (!scope || !scope->asr_owner || !ASR::is_a<ASR::unit_t>(*scope->asr_owner) ||
-            is_unlimited_polymorphic_type(const_cast<ASR::Struct_t*>(&type))) {
-        return false;
-    }
-    for (const SymbolTable *s = unit.parent; s != nullptr; s = s->parent) {
-        if (s == scope) return true;
-    }
-    return false;
-}
-
 namespace {
 
 // Replaces the variable `var` by the expression `value`.
@@ -13573,7 +13470,6 @@ std::string symbol_type_name(const ASR::symbol_t &s)
         case ASR::symbolType::TraitDictionaryContract: return "TraitDictionaryContract";
         case ASR::symbolType::TraitDictionary: return "TraitDictionary";
         case ASR::symbolType::GenericTypeExtension: return "GenericTypeExtension";
-        case ASR::symbolType::IntentOutReset: return "IntentOutReset";
         case ASR::symbolType::AssociateBlock: return "AssociateBlock";
         case ASR::symbolType::Block: return "Block";
         case ASR::symbolType::Requirement: return "Requirement";
@@ -13836,8 +13732,6 @@ std::string symbol_to_str_fortran(const ASR::symbol_t &s, bool add_symbol_access
         case ASR::symbolType::TraitDictionary:
         case ASR::symbolType::GenericTypeExtension:
             return "! runtime trait evidence " + std::string(symbol_name(&s));
-        case ASR::symbolType::IntentOutReset:
-            return "! intent(out) reset " + std::string(symbol_name(&s));
         case ASR::symbolType::AssociateBlock: {
             const ASR::AssociateBlock_t *ab = ASR::down_cast<ASR::AssociateBlock_t>(&s);
             return "associate (" + std::string(ab->m_name) + ")";
@@ -14015,9 +13909,6 @@ char *symbol_name(const ASR::symbol_t *f)
         }
         case ASR::symbolType::GenericTypeExtension: {
             return ASR::down_cast<ASR::GenericTypeExtension_t>(f)->m_name;
-        }
-        case ASR::symbolType::IntentOutReset: {
-            return ASR::down_cast<ASR::IntentOutReset_t>(f)->m_name;
         }
         case ASR::symbolType::CustomOperator: {
             return ASR::down_cast<ASR::CustomOperator_t>(f)->m_name;
@@ -14507,9 +14398,6 @@ std::pair<char**, size_t> symbol_dependencies(const ASR::symbol_t *f)
         case ASR::symbolType::GenericTypeExtension:
             // Runtime dependencies belong to the specialized procedures.
             return std::make_pair(nullptr, size_t(0));
-        case ASR::symbolType::IntentOutReset:
-            // Its procedure has its own.
-            return std::make_pair(nullptr, size_t(0));
         case ASR::symbolType::TraitDictionary: {
             auto *dictionary = ASR::down_cast<ASR::TraitDictionary_t>(f);
             return std::make_pair(dictionary->m_dependencies, dictionary->n_dependencies);
@@ -14591,9 +14479,6 @@ SymbolTable *symbol_parent_symtab(const ASR::symbol_t *f)
         }
         case ASR::symbolType::GenericTypeExtension: {
             return ASR::down_cast<ASR::GenericTypeExtension_t>(f)->m_symtab->parent;
-        }
-        case ASR::symbolType::IntentOutReset: {
-            return ASR::down_cast<ASR::IntentOutReset_t>(f)->m_parent_symtab;
         }
         case ASR::symbolType::CustomOperator: {
             return ASR::down_cast<ASR::CustomOperator_t>(f)->m_parent_symtab;
@@ -14713,9 +14598,6 @@ SymbolTable *symbol_symtab(const ASR::symbol_t *f)
         }
         case ASR::symbolType::GenericTypeExtension: {
             return ASR::down_cast<ASR::GenericTypeExtension_t>(f)->m_symtab;
-        }
-        case ASR::symbolType::IntentOutReset: {
-            return nullptr;
         }
         case ASR::symbolType::AssociateBlock: {
             return ASR::down_cast<ASR::AssociateBlock_t>(f)->m_symtab;
@@ -22387,12 +22269,6 @@ void SymbolDuplicator::duplicate_symbol(ASR::symbol_t* symbol,
             ASR::CommonBlock_t* common_block = ASR::down_cast<ASR::CommonBlock_t>(symbol);
             new_symbol = duplicate_CommonBlock(common_block, destination_symtab);
             new_symbol_name = common_block->m_name;
-            break;
-        }
-        case ASR::symbolType::IntentOutReset: {
-            ASR::IntentOutReset_t* reset = ASR::down_cast<ASR::IntentOutReset_t>(symbol);
-            new_symbol = duplicate_IntentOutReset(reset, destination_symtab);
-            new_symbol_name = reset->m_name;
             break;
         }
         default: {

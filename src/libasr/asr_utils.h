@@ -4436,27 +4436,6 @@ class SymbolDuplicator {
     void duplicate_symbol(ASR::symbol_t* symbol,
         SymbolTable* destination_symtab);
 
-    // The copy names the copies of the type and of the procedure, both of
-    // the same scope, which are made first if the scope has not been copied
-    // that far yet.
-    ASR::symbol_t* duplicate_IntentOutReset(ASR::IntentOutReset_t* reset,
-        SymbolTable* destination_symtab) {
-        auto copy = [&](ASR::symbol_t* original) -> ASR::symbol_t* {
-            if (original == nullptr) return nullptr;
-            duplicate_symbol(original, destination_symtab);
-            return destination_symtab->get_symbol(ASRUtils::symbol_name(original));
-        };
-        ASR::symbol_t* type_declaration = copy(reset->m_type_declaration);
-        ASR::symbol_t* procedure = copy(reset->m_procedure);
-        if (type_declaration == nullptr ||
-                (reset->m_procedure != nullptr && procedure == nullptr)) {
-            return nullptr;
-        }
-        return ASR::down_cast<ASR::symbol_t>(ASR::make_IntentOutReset_t(al,
-            reset->base.base.loc, destination_symtab, reset->m_name,
-            type_declaration, procedure));
-    }
-
     // A copied Variable has storage of its own: when it was in a common
     // block, the copy of that block puts it back in, see
     // duplicate_CommonBlock.
@@ -6796,36 +6775,6 @@ std::string get_format_type_code(ASR::ttype_t* type);
 ASR::symbol_t *default_transfer_blocking_component(ASR::symbol_t *declaration,
     const std::function<bool(ASR::symbol_t*)> &defined = nullptr,
     bool *by_definition = nullptr);
-
-// Whether resetting an object of exactly the derived type `type` for a
-// nonpointer, nonallocatable intent(out) dummy argument can have an effect
-// (F2018 7.5.6.3, 8.5.10): the type or a parent type has a final subroutine,
-// or a component (also an inherited one) is allocatable, has a default
-// initialization, or is a nonpointer, nonpolymorphic object (or array) of a
-// derived type for which this holds. A record of the reset
-// (IntentOutReset) has a procedure exactly when this holds for a type that
-// is not abstract.
-bool struct_intent_out_reset_has_effect(const ASR::Struct_t &type);
-// The scopes in which the intent_out_deallocate pass records the derived
-// types of a translation unit (IntentOutReset): it walks the unit's scope
-// and those of its modules, programs, procedures with a body, BLOCK and
-// ASSOCIATE constructs and runtime trait evidence, and records each derived
-// type defined directly in the unit, a module, a program, a BLOCK or a
-// procedure with a body there, except the placeholder of an unlimited
-// polymorphic type. Generic definitions, traits and interface bodies have no
-// objects of their own types.
-bool intent_out_reset_walks(const SymbolTable &scope);
-bool intent_out_reset_holds(const SymbolTable &scope);
-// Whether that pass records `type` when it records the derived types of the
-// translation unit whose scope is `unit`.
-bool intent_out_reset_recorded(const ASR::Struct_t &type, const SymbolTable &unit);
-// Whether `type` is defined at the top level, or in a module, of a
-// translation unit that the one whose scope is `unit` extends: an earlier
-// cell of an interactive session, whose scope is an ancestor of `unit`. Code
-// generation for `unit` can describe an object of such a type at run time,
-// so the pass records the type in `unit` itself; the earlier unit's own
-// records were made after its scope was handed on, and are not part of it.
-bool intent_out_reset_earlier_unit_type(const ASR::Struct_t &type, const SymbolTable &unit);
 
 // Order SELECT TYPE guards so exact TYPE IS guards precede CLASS IS guards
 // and more specific CLASS IS extensions precede their ancestors (F2018 11.1.11.3).

@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <libasr/pass/gpu_offload_rewrite.h>
+#include <libasr/pass/intent_out_deallocate.h>
 
 #include <algorithm>
 #include <optional>
@@ -632,19 +633,10 @@ public:
         require(ASRUtils::symbol_symtab(down_cast<symbol_t>(current_symtab->asr_owner)) == current_symtab,
             "The asr_owner invariant failed");
         id_symtab_map[x.m_symtab->counter] = x.m_symtab;
-        // The intent(out) reset procedure of a type of the BLOCK is defined
-        // with the reset record that names it.
-        std::set<ASR::symbol_t*> reset_procedures;
-        for (auto &a : x.m_symtab->get_scope()) {
-            if (ASR::is_a<ASR::IntentOutReset_t>(*a.second)) {
-                reset_procedures.insert(
-                    ASR::down_cast<ASR::IntentOutReset_t>(a.second)->m_procedure);
-            }
-        }
         for (auto &a : x.m_symtab->get_scope()) {
             // The backends only declare the procedures of a BLOCK: the
             // procedures of its interface blocks and its external procedures.
-            if (ASR::is_a<ASR::Function_t>(*a.second) && !reset_procedures.count(a.second)) {
+            if (ASR::is_a<ASR::Function_t>(*a.second)) {
                 bool implementation = ASRUtils::get_FunctionType(
                     *ASR::down_cast<ASR::Function_t>(a.second))->m_deftype ==
                         ASR::deftypeType::Implementation;
@@ -6577,6 +6569,7 @@ public:
         for (const auto &entry : x.m_symtab->get_scope()) {
             // A member slot binds a member entry of a copy, not a copy.
             if (!ASR::is_a<StructMethodDeclaration_t>(*entry.second) ||
+                    entry.first == intent_out_reset_binding_name ||
                     ASRUtils::dispatch_slot(
                         *ASR::down_cast<StructMethodDeclaration_t>(entry.second))) continue;
             bindings++;
@@ -6634,6 +6627,7 @@ public:
         }
         for (const auto &entry : x.m_symtab->get_scope()) {
             if (!procedures || !ASR::is_a<StructMethodDeclaration_t>(*entry.second) ||
+                    entry.first == intent_out_reset_binding_name ||
                     ASRUtils::dispatch_slot(
                         *ASR::down_cast<StructMethodDeclaration_t>(entry.second))) continue;
             procedures = ASRUtils::generic_instance_procedure(instance,
@@ -6968,82 +6962,6 @@ public:
 
     void visit_Union(const Union_t& x) {
         visit_UserDefinedType(x);
-    }
-
-    // See IntentOutReset in ASR.asdl.
-    void visit_IntentOutReset(const IntentOutReset_t &x) {
-        require_id(x.m_parent_symtab == current_symtab &&
-                current_symtab->get_symbol(std::string(x.m_name)) == &x.base,
-            "asr.verify.intent_out_reset.scope",
-            "An intent(out) reset must be a symbol of the scope it names as its own");
-        // The type is one of the record's own scope or, in the scope of a
-        // translation unit, one of an earlier unit that it extends, named by
-        // itself or by an import of the unit.
-        auto unit_scope = [](const SymbolTable *scope) {
-            return scope->asr_owner && ASR::is_a<unit_t>(*scope->asr_owner);
-        };
-        ASR::symbol_t *declaration = x.m_type_declaration;
-        ASR::symbol_t *type = declaration ? ASRUtils::symbol_get_past_external(declaration)
-            : nullptr;
-        bool own = false;
-        if (type != nullptr && ASR::is_a<Struct_t>(*type)) {
-            bool earlier = unit_scope(x.m_parent_symtab) &&
-                ASRUtils::intent_out_reset_earlier_unit_type(
-                    *ASR::down_cast<Struct_t>(type), *x.m_parent_symtab);
-            SymbolTable *defined = ASRUtils::symbol_parent_symtab(type);
-            own = declaration == type
-                ? defined == x.m_parent_symtab || (earlier && unit_scope(defined))
-                : ASRUtils::symbol_parent_symtab(declaration) == x.m_parent_symtab &&
-                    earlier;
-        }
-        require_id(own, "asr.verify.intent_out_reset.type",
-            "An intent(out) reset must name a derived type of its own scope, or of "
-            "an earlier translation unit that the unit of the reset extends");
-        if (!own) return;
-        auto *structure = ASR::down_cast<Struct_t>(type);
-        size_t records = 0;
-        for (const auto &entry : x.m_parent_symtab->get_scope()) {
-            records += ASR::is_a<IntentOutReset_t>(*entry.second) &&
-                ASRUtils::symbol_get_past_external(ASR::down_cast<IntentOutReset_t>(
-                    entry.second)->m_type_declaration) == type;
-        }
-        require_id(records == 1, "asr.verify.intent_out_reset.unique",
-            "Derived type '" + std::string(structure->m_name) +
-            "' must have one intent(out) reset");
-        bool effect = !structure->m_is_abstract &&
-            ASRUtils::struct_intent_out_reset_has_effect(*structure);
-        require_id(effect == (x.m_procedure != nullptr),
-            "asr.verify.intent_out_reset.effect",
-            "The intent(out) reset of derived type '" + std::string(structure->m_name) +
-            "' must have a procedure exactly when resetting an object of the type "
-            "has an effect");
-        if (x.m_procedure == nullptr) return;
-        bool procedure = ASR::is_a<Function_t>(*x.m_procedure) &&
-            ASRUtils::symbol_parent_symtab(x.m_procedure) == x.m_parent_symtab;
-        if (procedure) {
-            auto *function = ASR::down_cast<Function_t>(x.m_procedure);
-            auto *signature = ASRUtils::get_FunctionType(function);
-            procedure = function->m_access == accessType::Private &&
-                signature->m_abi == abiType::Source &&
-                signature->m_deftype == deftypeType::Implementation &&
-                function->m_return_var == nullptr && function->n_args == 1 &&
-                function->m_args[0] != nullptr && ASR::is_a<Var_t>(*function->m_args[0]) &&
-                ASR::is_a<Variable_t>(*ASR::down_cast<Var_t>(function->m_args[0])->m_v);
-            if (procedure) {
-                auto *object = ASR::down_cast<Variable_t>(
-                    ASR::down_cast<Var_t>(function->m_args[0])->m_v);
-                procedure = object->m_intent == intentType::Out &&
-                    object->m_presence == presenceType::Required &&
-                    ASR::is_a<StructType_t>(*object->m_type) &&
-                    !ASRUtils::is_class_type(object->m_type) &&
-                    object->m_type_declaration != nullptr &&
-                    ASRUtils::symbol_get_past_external(object->m_type_declaration) == type;
-            }
-        }
-        require_id(procedure, "asr.verify.intent_out_reset.procedure",
-            "The procedure of the intent(out) reset of derived type '" +
-            std::string(structure->m_name) + "' must be a private subroutine of the "
-            "same scope whose only dummy is an intent(out) object of exactly that type");
     }
 
     // Whether `function` is a signature that can mark an explicit receiver: a

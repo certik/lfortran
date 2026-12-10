@@ -14,11 +14,26 @@
 namespace LCompilers {
 namespace {
 
+// The derived types of a translation unit, outside of templates.
+class ResetTypeCollector : public ASR::BaseWalkVisitor<ResetTypeCollector> {
+public:
+    std::vector<ASR::Struct_t*> structs;
+
+    void visit_Struct(const ASR::Struct_t &x) {
+        structs.push_back(const_cast<ASR::Struct_t*>(&x));
+        ASR::BaseWalkVisitor<ResetTypeCollector>::visit_Struct(x);
+    }
+
+    // An uninstantiated template has no code of its own.
+    void visit_Template(const ASR::Template_t &/*x*/) {}
+    void visit_Requirement(const ASR::Requirement_t &/*x*/) {}
+};
+
 // The symbols that a default value of a component references, imported into
 // `scope` (with `do_import`) or only recorded as needing it, the way
 // ASRUtils::ProcedureTypeImporter does for a procedure type. A default can
 // name what only the type's own scope sees (`c_null_ptr`, or the `c_funptr`
-// that `c_null_funptr` refers to), while an intent(out) reset procedure can be
+// that `c_null_funptr` refers to), while a reset binding's procedure can be
 // outside that scope. Unlike a procedure type, a default can also be an
 // array constant whose elements are expressions.
 class DefaultValueImporter
@@ -138,9 +153,88 @@ ASR::Function_t *select_final_procedure(ASR::Struct_t *st, int rank) {
 // - We intentionally skip compiler-generated intrinsic implementations
 //   (`deftype == Implementation`) to avoid changing their internal ownership
 //   conventions.
+//
+// - A scalar polymorphic dummy is cleaned up and default-initialized
+//   according to its dynamic type, by calling a binding that every derived
+//   type gets for it (add_reset_bindings).
 class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDeallocateVisitor>
 {
     Allocator &al;
+    // The binding that resets an object of each type that has one.
+    std::map<ASR::Struct_t*, ASR::symbol_t*> reset_bindings;
+
+    // Whether `st` is a specialization of a parameterized type: no ordinary
+    // component is a named constant, but its kind parameters are.
+    static bool has_kind_param_component(ASR::Struct_t* st) {
+        for (auto& m : st->m_symtab->get_scope()) {
+            if (ASR::is_a<ASR::Variable_t>(*m.second) &&
+                    ASR::down_cast<ASR::Variable_t>(m.second)->m_storage ==
+                        ASR::storage_typeType::Parameter) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether `st` gets a reset binding. This depends only on the type and
+    // its ancestors, so that every translation unit that sees the type
+    // agrees on its bindings, and so on the layout of its vtable.
+    static bool can_have_reset_binding(SymbolTable* tu_scope,
+            ASR::Struct_t* st) {
+        ASR::symbol_t* owner = ASRUtils::get_asr_owner(&st->base);
+        // A type declared in a BLOCK or ASSOCIATE construct has its binding's
+        // procedure in the scope of that construct, which is implemented by
+        // the procedure or program that contains it.
+        while (owner != nullptr && (ASR::is_a<ASR::Block_t>(*owner) ||
+                ASR::is_a<ASR::AssociateBlock_t>(*owner))) {
+            owner = ASRUtils::get_asr_owner(owner);
+        }
+        bool tu_owned = owner == nullptr && st->m_symtab->parent != nullptr &&
+            st->m_symtab->parent->asr_owner != nullptr &&
+            ASR::is_a<ASR::unit_t>(*st->m_symtab->parent->asr_owner);
+        if (owner == nullptr && !tu_owned) return false;
+        if (owner != nullptr && ASR::is_a<ASR::Function_t>(*owner)) {
+            // Only a procedure this unit defines can hold the procedure
+            // that the binding names.
+            ASR::FunctionType_t* ftype = ASRUtils::get_FunctionType(
+                ASR::down_cast<ASR::Function_t>(owner));
+            if (ftype->m_abi == ASR::abiType::ExternalUndefined ||
+                    ftype->m_deftype != ASR::deftypeType::Implementation) {
+                return false;
+            }
+        } else if (owner != nullptr && !ASR::is_a<ASR::Module_t>(*owner) &&
+                !ASR::is_a<ASR::Program_t>(*owner)) {
+            return false;
+        }
+        for (ASR::Struct_t* s = st; s != nullptr; ) {
+            // A parameterized type has a layout only once it is specialized,
+            // and its specializations keep the declared-type reset too.
+            if (s->n_kind_params > 0 || has_kind_param_component(s) ||
+                    (s->m_is_sealed && s->m_parent == nullptr) ||
+                    ASRUtils::is_unlimited_polymorphic_type(&s->base) ||
+                    s->m_abi == ASR::abiType::BindC || s->m_is_sequence ||
+                    ASRUtils::is_iso_c_ptr_type_symbol(tu_scope, &s->base) ||
+                    ASRUtils::is_iso_c_funptr_type_symbol(tu_scope,
+                        &s->base)) {
+                return false;
+            }
+            // The types of an intrinsic module (team_type, ...), which any
+            // unit that uses the module sees, keep the declared-type reset.
+            ASR::symbol_t* s_owner = ASRUtils::get_asr_owner(&s->base);
+            if (s_owner != nullptr && ASR::is_a<ASR::Module_t>(*s_owner) &&
+                    ASR::down_cast<ASR::Module_t>(s_owner)->m_intrinsic) {
+                return false;
+            }
+            if (s->m_parent == nullptr) break;
+            ASR::symbol_t* parent = ASRUtils::symbol_get_past_external(
+                s->m_parent);
+            LCOMPILERS_ASSERT(parent != nullptr &&
+                ASR::is_a<ASR::Struct_t>(*parent));
+            s = ASR::down_cast<ASR::Struct_t>(parent);
+        }
+        return true;
+    }
+
     static bool struct_hierarchy_has_finalizer(ASR::Struct_t* st) {
         while (st != nullptr) {
             if (st->n_member_functions > 0) return true;
@@ -525,13 +619,12 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
                             ASR::make_TraitAssociate_t(al, loc, member_expr, nullptr));
                     } else {
                         // A null default is rebuilt as a PointerNullConstant
-                        // using `member_expr` as its `var_expr`, and its
-                        // type, so codegen can resolve the underlying
-                        // procedure interface (when the pointer targets a
-                        // procedure) without relying on a symbol from the
-                        // declaring module's scope. The type of the default
-                        // itself can be the interface as a template declares
-                        // it.
+                        // using `member_expr` as its `var_expr`, and its type, so
+                        // codegen can resolve the underlying procedure interface
+                        // (when the pointer targets a procedure) without relying
+                        // on a symbol from the declaring module's scope. The
+                        // type of the default itself can be the interface as a
+                        // template declares it.
                         ASR::expr_t* null_value = ASRUtils::EXPR(
                             ASR::make_PointerNullConstant_t(al, loc,
                                 ASRUtils::expr_type(member_expr), member_expr));
@@ -953,57 +1046,6 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
         emit_array_loops(arr_expr, idx_vars, innermost_body, loc, out_stmts);
     }
 
-    // The statements that reset `entity`, a present scalar intent(out) dummy
-    // argument of derived type `struct_type`, at the start of its procedure.
-    // Fortran 2018 7.5.6.3 p7: an actual argument corresponding to a
-    // nonpointer, nonallocatable `intent(out)` dummy is finalized when the
-    // procedure is invoked.  7.5.6.2 defines that as calling the type's own
-    // final subroutines, then finalizing its finalizable components and then
-    // its parent component, so a type without a final subroutine of its own
-    // still has work to do here.  Its allocatable components are then
-    // deallocated.  For a polymorphic dummy, only the declared type is known
-    // here, and neither its components nor its parent component are
-    // finalized.
-    //
-    // With `element_default_init`, as for the reset procedure of a type, the
-    // elements of its array components are also default-initialized when
-    // nothing was finalized, after the cleanup: the code generator's entry
-    // initialization of an intent(out) dummy covers every other component
-    // (see emit_array_element_default_init_stmts).
-    void emit_struct_entry_stmts(ASR::expr_t* entity, ASR::Struct_t* struct_type,
-            bool is_polymorphic, SymbolTable* scope, const Location& loc,
-            ASR::ttype_t* logical_type, Vec<ASR::stmt_t*>& out_stmts,
-            bool element_default_init = false) {
-        bool has_finalizer = struct_hierarchy_has_finalizer(struct_type);
-        Vec<ASR::stmt_t*> entry_stmts;
-        entry_stmts.reserve(al, 1);
-        if (has_finalizer) {
-            emit_final_calls(entity, struct_type, scope, loc, entry_stmts);
-        }
-        if (!is_polymorphic) {
-            emit_struct_component_finalize_stmts(entity, struct_type, scope,
-                loc, entry_stmts, true);
-        }
-        bool default_init = has_finalizer || entry_stmts.size() > 0;
-        if (default_init) {
-            // Finalization leaves the dummy with whatever its final
-            // subroutines left behind, so its default initialization is
-            // applied afterwards (F2018 8.5.10).  A component that was
-            // finalized needs this as much as a dummy that was.
-            emit_struct_default_init_stmts(entity, struct_type, scope, loc,
-                entry_stmts);
-        }
-        for (size_t k = 0; k < entry_stmts.size(); k++) {
-            out_stmts.push_back(al, entry_stmts[k]);
-        }
-        emit_struct_cleanup_stmts(entity, struct_type, scope, loc,
-            logical_type, out_stmts);
-        if (element_default_init && !default_init) {
-            emit_array_element_default_init_stmts(entity, struct_type, scope,
-                loc, out_stmts);
-        }
-    }
-
     // Helper: Wrap statement in optional presence check if needed
     ASR::stmt_t* wrap_optional_check(Location loc, ASR::expr_t* var_expr,
                                       ASR::presenceType presence, ASR::stmt_t* stmt_to_wrap) {
@@ -1032,24 +1074,149 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
     }
 
 public:
-    // See PassOptions::dynamic_intent_out_reset.
-    bool dynamic_reset = false;
-    // The procedures of the unit's IntentOutReset records.
-    std::set<const ASR::Function_t*> reset_procedures;
-
     IntentOutDeallocateVisitor(Allocator& al_) : al(al_) {}
 
-    // See make_intent_out_reset_procedure.
-    void emit_entity_intent_out_reset(ASR::expr_t *entity, SymbolTable *scope,
-            Vec<ASR::stmt_t*> &out_stmts) {
-        ASR::symbol_t* decl_sym = ASRUtils::symbol_get_past_external(
-            ASRUtils::get_struct_sym_from_struct_expr(entity));
-        LCOMPILERS_ASSERT(decl_sym != nullptr &&
-            ASR::is_a<ASR::Struct_t>(*decl_sym));
-        const Location &loc = entity->base.loc;
-        emit_struct_entry_stmts(entity, ASR::down_cast<ASR::Struct_t>(decl_sym),
-            false, scope, loc, ASRUtils::TYPE(ASR::make_Logical_t(al, loc, 4)),
-            out_stmts, true);
+    // Give every derived type of `unit` a binding to a procedure that
+    // finalizes an object of that type (its own final subroutines, its
+    // finalizable components and its parent component), deallocates its
+    // allocatable components and applies its default initialization. Each
+    // type's binding overrides its parent's, so a call through a polymorphic
+    // object reaches the one of its dynamic type.
+    //
+    // A type gets the binding in every unit that sees it, whether or not the
+    // unit has a polymorphic entity or an intent(out) dummy: any unit can
+    // lay out the type's vtable (to copy an object of the type, say), and
+    // all of them have to lay out the same one. Module files are written
+    // before this pass, so the procedure of a module's type is a private
+    // procedure of each unit that sees the type, not a procedure of the
+    // module.
+    void add_reset_bindings(ASR::TranslationUnit_t &unit) {
+        ResetTypeCollector collector;
+        collector.visit_TranslationUnit(unit);
+        // An interactive cell extends earlier cells whose snapshotted types
+        // do not carry pass-synthesized reset bindings yet.
+        for (SymbolTable *earlier = unit.m_symtab->parent; earlier != nullptr;
+                earlier = earlier->parent) {
+            if (!earlier->asr_owner || !ASR::is_a<ASR::unit_t>(*earlier->asr_owner)) {
+                continue;
+            }
+            for (const auto &entry : earlier->get_scope()) {
+                if (ASR::is_a<ASR::Struct_t>(*entry.second)) {
+                    collector.structs.push_back(ASR::down_cast<ASR::Struct_t>(entry.second));
+                    continue;
+                }
+                if (!ASR::is_a<ASR::Module_t>(*entry.second)) continue;
+                auto *module = ASR::down_cast<ASR::Module_t>(entry.second);
+                for (const auto &item : module->m_symtab->get_scope()) {
+                    if (ASR::is_a<ASR::Struct_t>(*item.second)) {
+                        collector.structs.push_back(ASR::down_cast<ASR::Struct_t>(item.second));
+                    }
+                }
+            }
+        }
+        auto is_in_unit = [&](SymbolTable *s) {
+            for (; s != nullptr; s = s->parent) {
+                if (s == unit.m_symtab) return true;
+            }
+            return false;
+        };
+        std::set<ASR::Struct_t*> seen;
+        // The parent of a type can be loaded from a module without being
+        // in this unit's scope.
+        for (size_t i = 0; i < collector.structs.size(); i++) {
+            ASR::Struct_t* st = collector.structs[i];
+            if (!seen.insert(st).second || st->m_parent == nullptr) continue;
+            ASR::symbol_t* parent = ASRUtils::symbol_get_past_external(
+                st->m_parent);
+            LCOMPILERS_ASSERT(parent != nullptr &&
+                ASR::is_a<ASR::Struct_t>(*parent));
+            collector.structs.push_back(ASR::down_cast<ASR::Struct_t>(parent));
+        }
+        seen.clear();
+        for (ASR::Struct_t* st : collector.structs) {
+            if (!seen.insert(st).second ||
+                    !can_have_reset_binding(unit.m_symtab, st)) {
+                continue;
+            }
+            // A type of an earlier unit of an interactive session may have
+            // its binding already; refresh its procedure if it belonged to a
+            // previous cell's pass-only scope that is no longer in this unit.
+            ASR::symbol_t* existing = st->m_symtab->get_symbol(
+                intent_out_reset_binding_name);
+            if (existing != nullptr) {
+                LCOMPILERS_ASSERT(
+                    ASR::is_a<ASR::StructMethodDeclaration_t>(*existing));
+                auto *existing_md = ASR::down_cast<ASR::StructMethodDeclaration_t>(existing);
+                SymbolTable *existing_proc_scope =
+                    ASRUtils::symbol_parent_symtab(existing_md->m_proc);
+                if (is_in_unit(existing_proc_scope)) {
+                    reset_bindings[st] = existing;
+                    continue;
+                }
+            }
+            ASR::symbol_t* owner = ASRUtils::get_asr_owner(&st->base);
+            SymbolTable* proc_scope = ((owner != nullptr && ASR::is_a<ASR::Module_t>(*owner))
+                    || !is_in_unit(st->m_symtab->parent))
+                ? unit.m_symtab : st->m_symtab->parent;
+            const Location &loc = st->base.base.loc;
+            std::string proc_name = proc_scope->get_unique_name(
+                std::string(intent_out_reset_binding_name) + "_" + st->m_name,
+                false);
+            SymbolTable* fn_scope = al.make_new<SymbolTable>(proc_scope);
+            ASR::symbol_t* type_decl = ASRUtils::import_type_declaration(al,
+                &st->base, fn_scope);
+            ASR::symbol_t* self = ASR::down_cast<ASR::symbol_t>(
+                ASRUtils::make_Variable_t_util(al, loc, fn_scope,
+                    s2c(al, "self"), nullptr, 0, ASR::intentType::InOut,
+                    nullptr, nullptr, ASR::storage_typeType::Default,
+                    ASRUtils::make_StructType_t_util(al, loc, type_decl,
+                        false),
+                    type_decl, ASR::abiType::Source, ASR::accessType::Public,
+                    ASR::presenceType::Required, false));
+            fn_scope->add_symbol("self", self);
+            ASR::expr_t* self_expr = ASRUtils::EXPR(
+                ASR::make_Var_t(al, loc, self));
+            Vec<ASR::stmt_t*> body;
+            body.reserve(al, 1);
+            if (!st->m_is_abstract) {
+                if (struct_hierarchy_has_finalizer(st)) {
+                    emit_final_calls(self_expr, st, fn_scope, loc, body);
+                }
+                emit_struct_component_finalize_stmts(self_expr, st, fn_scope,
+                    loc, body, true);
+            }
+            emit_struct_cleanup_stmts(self_expr, st, fn_scope, loc,
+                ASRUtils::TYPE(ASR::make_Logical_t(al, loc, 4)), body);
+            emit_struct_default_init_stmts(self_expr, st, fn_scope, loc,
+                body);
+            Vec<ASR::expr_t*> args;
+            args.reserve(al, 1);
+            args.push_back(al, self_expr);
+            ASR::symbol_t* proc = ASR::down_cast<ASR::symbol_t>(
+                ASRUtils::make_Function_t_util(al, loc, fn_scope,
+                    s2c(al, proc_name), nullptr, 0, args.p, args.n,
+                    body.p, body.n, nullptr, ASR::abiType::Source,
+                    ASR::accessType::Private,
+                    ASR::deftypeType::Implementation, nullptr, false, false,
+                    false, false, false, nullptr, 0, false, false, false));
+            proc_scope->add_symbol(proc_name, proc);
+            if (existing != nullptr) {
+                auto *existing_md = ASR::down_cast<ASR::StructMethodDeclaration_t>(existing);
+                existing_md->m_proc = proc;
+                existing_md->m_proc_name = s2c(al, proc_name);
+                reset_bindings[st] = existing;
+            } else {
+                // Public, so that the binding of an extension declared in
+                // another module overrides it.
+                ASR::symbol_t* binding = ASR::down_cast<ASR::symbol_t>(
+                    ASR::make_StructMethodDeclaration_t(al, loc, st->m_symtab,
+                        s2c(al, intent_out_reset_binding_name), nullptr,
+                        s2c(al, proc_name), proc, ASR::abiType::Source, false,
+                        false, ASR::accessType::Public));
+                st->m_symtab->add_symbol(intent_out_reset_binding_name, binding);
+                reset_bindings[st] = binding;
+            }
+        }
     }
 
     // What an intent(out) dummy of derived type gets on entry, less the
@@ -1212,21 +1379,66 @@ public:
             // final subroutine of its own still has work to do here.
             bool is_polymorphic = ASRUtils::is_class_type(
                 arg_var->m_type);
-            // Its reset follows the dynamic type, which the code
-            // generator dispatches on (see PassOptions).
-            if (is_polymorphic && dynamic_reset &&
-                    !ASRUtils::is_unlimited_polymorphic_type(struct_type)) {
-                return;
-            }
             ASR::expr_t* var_expr = ASRUtils::EXPR(
                 ASR::make_Var_t(al, loc, arg_sym));
+            // For a polymorphic dummy whose declared type has a reset binding,
+            // dispatching through that binding finalizes, cleans up and
+            // default-initializes the object by its dynamic type.
+            auto reset_binding = is_polymorphic
+                ? reset_bindings.find(struct_type) : reset_bindings.end();
             Vec<ASR::stmt_t*> entry_stmts;
             entry_stmts.reserve(al, 1);
-            emit_struct_entry_stmts(var_expr, struct_type, is_polymorphic,
-                xx.m_symtab, loc, logical_type, entry_stmts, true);
+            Vec<ASR::stmt_t*> cleanup;
+            cleanup.reserve(al, 1);
+            if (reset_binding != reset_bindings.end()) {
+                ASR::symbol_t* local_binding = ASRUtils::import_symbol(al,
+                    reset_binding->second, xx.m_symtab,
+                    ASR::accessType::Private, "1_");
+                Vec<ASR::call_arg_t> call_args;
+                call_args.reserve(al, 1);
+                ASR::call_arg_t call_arg;
+                call_arg.loc = loc;
+                call_arg.m_value = var_expr;
+                call_args.push_back(al, call_arg);
+                cleanup.push_back(al, ASRUtils::STMT(
+                    ASR::make_SubroutineCall_t(al, loc, local_binding,
+                        local_binding, call_args.p, call_args.n, var_expr,
+                        false)));
+            } else {
+                bool has_finalizer =
+                    struct_hierarchy_has_finalizer(struct_type);
+                if (has_finalizer) {
+                    emit_final_calls(var_expr, struct_type, xx.m_symtab, loc,
+                        entry_stmts);
+                }
+                if (!is_polymorphic) {
+                    emit_struct_component_finalize_stmts(var_expr,
+                        struct_type, xx.m_symtab, loc, entry_stmts, true);
+                }
+                bool default_init = has_finalizer || entry_stmts.size() > 0;
+                if (default_init) {
+                    // Finalization leaves the dummy with whatever its final
+                    // subroutines left behind, so its default initialization
+                    // is applied afterwards (F2018 8.5.10).  A component that
+                    // was finalized needs this as much as a dummy that was.
+                    emit_struct_default_init_stmts(var_expr, struct_type,
+                        xx.m_symtab, loc, entry_stmts);
+                }
+                emit_struct_cleanup_stmts(var_expr, struct_type, xx.m_symtab,
+                    loc, logical_type, cleanup);
+                if (!default_init) {
+                    emit_array_element_default_init_stmts(var_expr,
+                        struct_type, xx.m_symtab, loc, cleanup);
+                }
+            }
             for (size_t k = 0; k < entry_stmts.size(); k++) {
                 ASR::stmt_t* wrapped_stmt = wrap_optional_check(loc,
                     var_expr, arg_var->m_presence, entry_stmts[k]);
+                dealloc_stmts.push_back(al, wrapped_stmt);
+            }
+            for (size_t k = 0; k < cleanup.size(); k++) {
+                ASR::stmt_t* wrapped_stmt = wrap_optional_check(loc,
+                    var_expr, arg_var->m_presence, cleanup[k]);
                 dealloc_stmts.push_back(al, wrapped_stmt);
             }
         } else if (is_array_of_struct) {
@@ -1251,9 +1463,8 @@ public:
             // dummy is initialized with the defaults of its declared
             // type; the components that a dynamic extension type adds
             // need the dynamic type, which this pass cannot see, and are
-            // left alone.  (A scalar polymorphic dummy is instead reset
-            // from its dynamic type by the code generator when
-            // PassOptions::dynamic_intent_out_reset is set.)
+            // left alone -- which is what a scalar polymorphic
+            // `intent(out)` dummy already does.
             //
             // 7.5.6.3 requires the dummy to be finalized before that, but
             // which final procedures run is decided by the dynamic type,
@@ -1311,10 +1522,6 @@ public:
                 func_type->m_deftype == ASR::deftypeType::Interface) {
             return;
         }
-        // The procedure of an IntentOutReset record is the reset itself.
-        if (reset_procedures.count(&x)) {
-            return;
-        }
         if (is_compiler_generated(x)) {
             for (auto &a : x.m_symtab->get_scope()) {
                 visit_symbol(*a.second);
@@ -1341,205 +1548,11 @@ public:
 };
 
 
-// The procedure of an IntentOutReset record: `subroutine name(object)` with
-// `type(T), intent(out) :: object`, in `parent`, the scope of the record,
-// where `declaration` names T, whose body resets the object as the start of
-// any procedure with such a dummy does. The visitor below knows it from its
-// record and does not add the same statements to it again.
-static ASR::Function_t *make_intent_out_reset_procedure(Allocator &al,
-        ASR::Struct_t *type, ASR::symbol_t *declaration, SymbolTable *parent,
-        const std::string &name) {
-    const Location &loc = type->base.base.loc;
-    SymbolTable *scope = al.make_new<SymbolTable>(parent);
-    ASR::symbol_t *object = ASR::down_cast<ASR::symbol_t>(
-        ASRUtils::make_Variable_t_util(al, loc, scope, s2c(al, "object"),
-            nullptr, 0, ASR::intentType::Out, nullptr, nullptr,
-            ASR::storage_typeType::Default,
-            ASRUtils::make_StructType_t_util(al, loc, declaration, true),
-            declaration, ASR::abiType::Source, ASR::accessType::Public,
-            ASR::presenceType::Required, false));
-    scope->add_symbol("object", object);
-    ASR::expr_t *entity = ASRUtils::EXPR(ASR::make_Var_t(al, loc, object));
-    Vec<ASR::stmt_t*> body;
-    body.reserve(al, 1);
-    IntentOutDeallocateVisitor iod(al);
-    iod.emit_entity_intent_out_reset(entity, scope, body);
-    Vec<ASR::expr_t*> args;
-    args.reserve(al, 1);
-    args.push_back(al, entity);
-    return ASR::down_cast2<ASR::Function_t>(ASRUtils::make_Function_t_util(
-        al, loc, scope, s2c(al, name), nullptr, 0, args.p, args.size(),
-        body.p, body.size(), nullptr, ASR::abiType::Source,
-        ASR::accessType::Private, ASR::deftypeType::Implementation, nullptr,
-        false, false, false, false, false, nullptr, 0, false, false, false));
-}
-
-// Records the intent(out) reset (IntentOutReset) of every derived type of a
-// translation unit that can have objects: those of the unit itself, of the
-// modules it uses, of its procedures, BLOCKs and generic instances, whether
-// or not the unit has a polymorphic dummy of them, because a code generator
-// can describe any of them at run time and another unit can pass such an
-// object to a polymorphic intent(out) dummy. Generic definitions, traits and
-// interface bodies have no objects of their own types. The unit of an
-// interactive cell records the types of the earlier cells as well (see
-// ASRUtils::intent_out_reset_earlier_unit_type). A type that already has a
-// record keeps it.
-class IntentOutResetRecorder {
-    Allocator &al;
-    // Procedure names are unique in the unit, not only in their scopes, so
-    // that two BLOCKs of one procedure never give a code generator the same
-    // name for two procedures.
-    std::set<std::string> procedure_names;
-    // The types that have a record, by the scope of the record.
-    std::map<const SymbolTable*, std::set<const ASR::symbol_t*>> recorded;
-
-    std::string unique_name(SymbolTable *scope, const std::string &stem,
-            std::set<std::string> *taken) {
-        std::string name = scope->get_unique_name(stem, false);
-        for (int i = 1; taken && taken->count(name); i++) {
-            name = scope->get_unique_name(stem + "_" + std::to_string(i), false);
-        }
-        if (taken) taken->insert(name);
-        return name;
-    }
-
-    // `declaration` names `type` in `scope`.
-    void record_type(SymbolTable *scope, ASR::Struct_t *type,
-            ASR::symbol_t *declaration) {
-        if (ASRUtils::is_unlimited_polymorphic_type(type) ||
-                !recorded[scope].insert(&type->base).second) return;
-        std::string type_name = type->m_name;
-        ASR::symbol_t *procedure = nullptr;
-        if (!type->m_is_abstract && ASRUtils::struct_intent_out_reset_has_effect(*type)) {
-            std::string name = unique_name(scope, "__libasr_intent_out_reset_" + type_name,
-                &procedure_names);
-            ASR::Function_t *function = make_intent_out_reset_procedure(al, type,
-                declaration, scope, name);
-            scope->add_symbol(name, &function->base);
-            procedure = &function->base;
-            procedures.insert(function);
-        }
-        std::string name = unique_name(scope,
-            "__libasr_intent_out_reset_record_" + type_name, nullptr);
-        scope->add_symbol(name, ASR::down_cast<ASR::symbol_t>(ASR::make_IntentOutReset_t(
-            al, type->base.base.loc, scope, s2c(al, name), declaration, procedure)));
-    }
-
-    // The symbol of the unit scope `unit` that names `type`, a type of a
-    // module of an earlier unit: an import of it into `unit`, which is made
-    // when there is none. Its name is one no other symbol of `unit` or of
-    // the scopes around it has, so that it hides nothing.
-    ASR::symbol_t *import_earlier_type(SymbolTable *unit, ASR::Struct_t *type,
-            ASR::Module_t *module) {
-        for (const auto &entry : unit->get_scope()) {
-            if (ASR::is_a<ASR::ExternalSymbol_t>(*entry.second) &&
-                    ASRUtils::symbol_get_past_external(entry.second) == &type->base) {
-                return entry.second;
-            }
-        }
-        std::string name = std::string(type->m_name) + "@" + module->m_name;
-        for (int i = 1; unit->resolve_symbol(name) != nullptr; i++) {
-            name = std::string(type->m_name) + "@" + module->m_name + "_" +
-                std::to_string(i);
-        }
-        ASR::symbol_t *imported = ASR::down_cast<ASR::symbol_t>(ASR::make_ExternalSymbol_t(
-            al, type->base.base.loc, unit, s2c(al, name), &type->base,
-            module->m_name, nullptr, 0, type->m_name, ASR::accessType::Private));
-        unit->add_symbol(name, imported);
-        return imported;
-    }
-
-public:
-    // The procedures of the unit's records, those it had and those made.
-    std::set<const ASR::Function_t*> procedures;
-
-    IntentOutResetRecorder(Allocator &al_) : al(al_) {}
-
-    // Takes note of the records the unit already has.
-    void collect(SymbolTable *scope) {
-        for (const auto &entry : scope->get_scope()) {
-            ASR::symbol_t *symbol = entry.second;
-            if (ASR::is_a<ASR::IntentOutReset_t>(*symbol)) {
-                auto *reset = ASR::down_cast<ASR::IntentOutReset_t>(symbol);
-                recorded[scope].insert(ASRUtils::symbol_get_past_external(
-                    reset->m_type_declaration));
-                if (reset->m_procedure) {
-                    auto *function = ASR::down_cast<ASR::Function_t>(
-                        ASRUtils::symbol_get_past_external(reset->m_procedure));
-                    procedures.insert(function);
-                    procedure_names.insert(function->m_name);
-                }
-                continue;
-            }
-            SymbolTable *nested = ASRUtils::symbol_symtab(symbol);
-            if (nested && nested->parent == scope && ASRUtils::intent_out_reset_walks(*nested)) {
-                collect(nested);
-            }
-        }
-    }
-
-    void record(SymbolTable *scope) {
-        // The symbols are taken first, as records are added to the scope.
-        std::vector<ASR::symbol_t*> symbols;
-        for (const auto &entry : scope->get_scope()) symbols.push_back(entry.second);
-        for (ASR::symbol_t *symbol : symbols) {
-            if (ASR::is_a<ASR::Struct_t>(*symbol)) {
-                if (ASRUtils::intent_out_reset_holds(*scope)) {
-                    record_type(scope, ASR::down_cast<ASR::Struct_t>(symbol), symbol);
-                }
-                continue;
-            }
-            SymbolTable *nested = ASRUtils::symbol_symtab(symbol);
-            if (nested && nested->parent == scope && ASRUtils::intent_out_reset_walks(*nested)) {
-                record(nested);
-            }
-        }
-    }
-
-    // Records in the unit scope `unit` the types of the units it extends.
-    void record_earlier_units(SymbolTable *unit) {
-        for (SymbolTable *earlier = unit->parent; earlier != nullptr;
-                earlier = earlier->parent) {
-            if (!earlier->asr_owner || !ASR::is_a<ASR::unit_t>(*earlier->asr_owner)) {
-                continue;
-            }
-            for (const auto &entry : earlier->get_scope()) {
-                if (ASR::is_a<ASR::Struct_t>(*entry.second)) {
-                    record_type(unit, ASR::down_cast<ASR::Struct_t>(entry.second),
-                        entry.second);
-                    continue;
-                }
-                if (!ASR::is_a<ASR::Module_t>(*entry.second)) continue;
-                auto *module = ASR::down_cast<ASR::Module_t>(entry.second);
-                for (const auto &item : module->m_symtab->get_scope()) {
-                    if (!ASR::is_a<ASR::Struct_t>(*item.second)) continue;
-                    auto *type = ASR::down_cast<ASR::Struct_t>(item.second);
-                    if (ASRUtils::is_unlimited_polymorphic_type(type) ||
-                            recorded[unit].count(item.second)) continue;
-                    record_type(unit, type, import_earlier_type(unit, type, module));
-                }
-            }
-        }
-    }
-};
-
 void pass_intent_out_deallocate(Allocator &al, ASR::TranslationUnit_t &unit,
-                                const PassOptions &pass_options) {
-    // Each derived type's own reset, which the code generator dispatches to
-    // from the dynamic type of a polymorphic intent(out) dummy, is recorded
-    // before the procedures are visited, so that what follows (dependencies,
-    // verification and the passes after this one) treats its procedure like
-    // any other.
-    IntentOutResetRecorder recorder(al);
-    recorder.collect(unit.m_symtab);
-    if (pass_options.dynamic_intent_out_reset) {
-        recorder.record(unit.m_symtab);
-        recorder.record_earlier_units(unit.m_symtab);
-    }
+                                const PassOptions &/*pass_options*/) {
     // Deallocate intent(out) allocatable arguments at function entry
     IntentOutDeallocateVisitor iod(al);
-    iod.dynamic_reset = pass_options.dynamic_intent_out_reset;
-    iod.reset_procedures = recorder.procedures;
+    iod.add_reset_bindings(unit);
     iod.visit_TranslationUnit(unit);
 
     PassUtils::UpdateDependenciesVisitor u(al);

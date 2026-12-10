@@ -774,13 +774,6 @@ class UniqueSymbolVisitor: public ASR::BaseWalkVisitor<UniqueSymbolVisitor> {
         rename_names(xx.m_dependencies, xx.n_dependencies);
     }
 
-    void visit_IntentOutReset(const ASR::IntentOutReset_t &x) {
-        ASR::symbol_t *sym = ASR::down_cast<ASR::symbol_t>((ASR::asr_t*)&x);
-        if (sym_to_new_name.find(sym) != sym_to_new_name.end()) {
-            const_cast<ASR::IntentOutReset_t&>(x).m_name = s2c(al, sym_to_new_name[sym]);
-        }
-    }
-
     void visit_StructMethodDeclaration(const ASR::StructMethodDeclaration_t &x) {
         ASR::StructMethodDeclaration_t& xx = const_cast<ASR::StructMethodDeclaration_t&>(x);
         ASR::symbol_t *sym = ASR::down_cast<ASR::symbol_t>((ASR::asr_t*)&x);
