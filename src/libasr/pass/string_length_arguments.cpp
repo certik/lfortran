@@ -203,7 +203,8 @@ void collect_procedures(SymbolTable *symtab,
             case ASR::symbolType::TraitWitness:
             case ASR::symbolType::TraitErasure:
             case ASR::symbolType::TraitDictionaryContract:
-            case ASR::symbolType::TraitDictionary: {
+            case ASR::symbolType::TraitDictionary:
+            case ASR::symbolType::GenericTypeExtension: {
                 collect_procedures(ASRUtils::symbol_symtab(sym), procedures);
                 break;
             }

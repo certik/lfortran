@@ -1582,6 +1582,7 @@ std::string token2text(const int token)
         T(KW_WAIT, "wait")
         T(KW_WHERE, "where")
         T(KW_WHILE, "while")
+        T(KW_WITH, "with")
         T(KW_WRITE, "write")
         default : {
             std::cout << "TOKEN: " << token << std::endl;

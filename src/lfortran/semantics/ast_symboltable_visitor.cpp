@@ -7015,6 +7015,12 @@ public:
             type_name = to_lower(AST::down_cast<AST::AttrGenericTypeParams_t>(
                 attribute)->m_name);
             auto *symbol = current_scope->get_symbol(type_name);
+            if (!symbol && current_scope->parent && current_scope->asr_owner &&
+                    ASR::is_a<ASR::symbol_t>(*current_scope->asr_owner) &&
+                    ASR::is_a<ASR::GenericTypeExtension_t>(*ASR::down_cast<ASR::symbol_t>(
+                        current_scope->asr_owner))) {
+                symbol = current_scope->parent->get_symbol(type_name);
+            }
             if (!symbol || !ASR::is_a<ASR::Struct_t>(*symbol) ||
                     !ASRUtils::generic_type_definition_metadata(
                         *ASR::down_cast<ASR::Struct_t>(symbol))) {
@@ -7150,10 +7156,6 @@ public:
             }
             if (AST::is_a<AST::OperatorProcedure_t>(*x.m_procedures[i])) {
                 auto *bound = AST::down_cast<AST::OperatorProcedure_t>(x.m_procedures[i]);
-                if (generic_definition) {
-                    trait_error("operator bindings of a generic type are not implemented yet",
-                        bound->base.base.loc);
-                }
                 bool is_static = false;
                 for (size_t j = 0; j < bound->n_attr; j++) {
                     auto *attribute = bound->m_attr[j];
@@ -11411,8 +11413,10 @@ public:
                 metadata->m_parent_arguments = parent_arguments.p;
                 metadata->n_parent_arguments = parent_arguments.size();
             }
+            std::set<std::string> cond_only_procs = generic_conditional_only_procedures(package);
             for (auto *implements : package.implements) {
                 check_generic_type_implements(*implements, generic, name);
+                if (implements->n_with_constraints > 0) continue;
                 for (size_t i = 0; i < implements->n_procedures; i++) {
                     if (!AST::is_a<AST::InitialProcedure_t>(*implements->m_procedures[i])) {
                         continue;
@@ -11430,6 +11434,8 @@ public:
                 visit_Implements(*implements);
             }
             for (size_t i = 0; i < x.n_contains; i++) {
+                const char *proc_name = program_unit_name(*x.m_contains[i]);
+                if (proc_name && cond_only_procs.count(to_lower(proc_name))) continue;
                 try {
                     visit_program_unit(*x.m_contains[i]);
                 } catch (SemanticAbort &e) {
@@ -11453,6 +11459,162 @@ public:
             bind_inherent_implements();
             add_class_procedures();
             complete_trait_implementations();
+            // Conditional extensions and conditional conformances (`implements ... with ...`).
+            size_t ext_idx = 0;
+            for (auto *implements : package.implements) {
+                if (implements->n_with_constraints == 0) continue;
+                warn_traits_extension(implements->base.base.loc);
+                // Validate and resolve the `with` constraints against `generic`'s parameters.
+                std::vector<std::vector<ASR::symbol_t*>> ext_traits = parameter_traits;
+                for (size_t wi = 0; wi < implements->n_with_constraints; wi++) {
+                    const auto &wp = implements->m_with_constraints[wi];
+                    std::string wp_name = to_lower(wp.m_name);
+                    size_t param_idx = generic.n_parameters;
+                    for (size_t pi = 0; pi < generic.n_parameters; pi++) {
+                        if (to_lower(generic.m_parameters[pi].m_name) == wp_name) {
+                            param_idx = pi;
+                            break;
+                        }
+                    }
+                    if (param_idx == generic.n_parameters) {
+                        trait_error("parameter '" + wp_name + "' in with clause is not a "
+                            "generic parameter of '" + name + "'", wp.loc);
+                    }
+                    if (wp.n_traits == 0 && wp.n_member_types == 0) {
+                        trait_error("with clause for parameter '" + wp_name +
+                            "' must specify at least one trait constraint", wp.loc);
+                    }
+                    for (size_t tj = 0; tj < wp.n_traits; tj++) {
+                        std::string trait_name = to_lower(wp.m_traits[tj].m_name);
+                        if (is_any_type_constraint(trait_name)) continue;
+                        resolve_trait(wp.m_traits[tj].m_name, wp.loc);
+                        ASR::symbol_t *tsym = scope->resolve_symbol(trait_name);
+                        if (tsym && std::find(ext_traits[param_idx].begin(),
+                                ext_traits[param_idx].end(), tsym) == ext_traits[param_idx].end()) {
+                            ext_traits[param_idx].push_back(tsym);
+                        }
+                    }
+                }
+                SymbolTable *ext_scope = al.make_new<SymbolTable>(scope);
+                std::string ext_name = "__extension_" + std::to_string(ext_idx++);
+                auto *ext = ASR::down_cast2<ASR::GenericTypeExtension_t>(
+                    ASR::make_GenericTypeExtension_t(al, implements->base.base.loc,
+                        ext_scope, s2c(al, ext_name), nullptr, 0));
+                scope->add_symbol(ext_name, &ext->base);
+                current_scope = ext_scope;
+                // Shadow binders in ext_scope so TraitConstraints live in the binder's scope.
+                Vec<ASR::symbol_t*> ext_binders;
+                ext_binders.reserve(al, generic.n_parameters);
+                for (size_t pi = 0; pi < generic.n_parameters; pi++) {
+                    const auto &parameter = generic.m_parameters[pi];
+                    std::string binder = to_lower(parameter.m_name);
+                    bool trait_parameter = !parameter.n_member_types && parameter.n_traits &&
+                        is_trait_meta_constraint(to_lower(parameter.m_traits[0].m_name));
+                    ASR::ttype_t *binder_type = ASRUtils::TYPE(ASR::make_TypeParameter_t(al,
+                        parameter.loc, s2c(al, binder), trait_parameter
+                            ? ASR::deferred_type_attrType::TraitParameter
+                            : ASR::deferred_type_attrType::NonExtensible, false));
+                    ASR::symbol_t *decl = ASR::down_cast<ASR::symbol_t>(
+                        ASRUtils::make_Variable_t_util(al, parameter.loc, ext_scope,
+                            s2c(al, binder), nullptr, 0, ASRUtils::intent_in, nullptr, nullptr,
+                            ASR::storage_typeType::Default, binder_type, nullptr,
+                            ASR::abiType::Source, ASR::accessType::Public,
+                            ASR::presenceType::Required, false));
+                    ext_scope->add_symbol(binder, decl);
+                    ext_binders.push_back(al, decl);
+                }
+                for (size_t pi = 0; pi < generic.n_parameters; pi++) {
+                    const auto &parameter = generic.m_parameters[pi];
+                    auto same_types = resolve_trait_same_types(ext_scope, parameter);
+                    add_trait_parameter_constraints(ext_scope, ext_binders[pi], ext_traits[pi],
+                        parameter.loc, true, same_types);
+                }
+                // Visit procedures bound by this conditional implements that are conditional-only.
+                std::map<std::string, bool> ext_bound_procs;
+                generic_type_bound_procedures(implements->m_procedures,
+                    implements->n_procedures, ext_bound_procs);
+                for (size_t ci = 0; ci < x.n_contains; ci++) {
+                    const char *proc_name = program_unit_name(*x.m_contains[ci]);
+                    if (!proc_name) continue;
+                    std::string lowered = to_lower(proc_name);
+                    if (!cond_only_procs.count(lowered) || !ext_bound_procs.count(lowered)) {
+                        continue;
+                    }
+                    try {
+                        visit_program_unit(*x.m_contains[ci]);
+                    } catch (SemanticAbort &e) {
+                        current_scope = ext_scope;
+                        if (!compiler_options.continue_compilation) throw e;
+                    }
+                }
+                if (implements->n_traits == 0) {
+                    check_inherent_implements(*implements);
+                    Vec<ASR::generic_extension_binding_t> ext_bindings;
+                    ext_bindings.reserve(al, implements->n_procedures);
+                    std::set<std::string> seen_binding_names;
+                    for (size_t bi = 0; bi < implements->n_procedures; bi++) {
+                        if (!AST::is_a<AST::DerivedTypeProc_t>(*implements->m_procedures[bi])) {
+                            trait_error("only procedure bindings are supported in a conditional "
+                                "implements extension", implements->m_procedures[bi]->base.loc);
+                        }
+                        auto *decl = AST::down_cast<AST::DerivedTypeProc_t>(
+                            implements->m_procedures[bi]);
+                        bool is_nopass = false;
+                        char *self_arg = nullptr;
+                        ASR::accessType access = ASR::accessType::Public;
+                        for (size_t ai = 0; ai < decl->n_attr; ai++) {
+                            AST::decl_attribute_t *attr = decl->m_attr[ai];
+                            if (AST::is_a<AST::AttrPass_t>(*attr)) {
+                                auto *pass = AST::down_cast<AST::AttrPass_t>(attr);
+                                if (pass->m_name) self_arg = s2c(al, to_lower(pass->m_name));
+                            } else if (AST::is_a<AST::SimpleAttribute_t>(*attr)) {
+                                auto sa = AST::down_cast<AST::SimpleAttribute_t>(attr)->m_attr;
+                                if (sa == AST::simple_attributeType::AttrNoPass) is_nopass = true;
+                                else if (sa == AST::simple_attributeType::AttrPrivate)
+                                    access = ASR::accessType::Private;
+                            }
+                        }
+                        for (size_t si = 0; si < decl->n_symbols; si++) {
+                            auto *use_sym = AST::down_cast<AST::UseSymbol_t>(decl->m_symbols[si]);
+                            std::string bname = to_lower(use_sym->m_local_rename
+                                ? use_sym->m_local_rename : use_sym->m_remote_sym);
+                            std::string pname = to_lower(use_sym->m_remote_sym);
+                            if (definition->m_symtab->get_symbol(bname) ||
+                                    !seen_binding_names.insert(bname).second) {
+                                trait_error("duplicate binding '" + bname + "' for type '" +
+                                    name + "'", decl->base.base.loc);
+                            }
+                            ASR::symbol_t *proc = ext_scope->resolve_symbol(pname);
+                            if (!proc || !ASRUtils::trait_method_function(proc)) {
+                                trait_error("procedure '" + pname + "' is not defined",
+                                    decl->base.base.loc);
+                            }
+                            if (!is_nopass && !self_arg) {
+                                ASR::Function_t *fn = ASRUtils::trait_method_function(proc);
+                                if (fn && fn->n_args > 0) {
+                                    self_arg = ASRUtils::EXPR2VAR(fn->m_args[0])->m_name;
+                                }
+                            }
+                            ASR::generic_extension_binding_t binding;
+                            binding.loc = decl->base.base.loc;
+                            binding.m_name = s2c(al, bname);
+                            binding.m_self_argument = self_arg;
+                            binding.m_proc_name = s2c(al, pname);
+                            binding.m_proc = proc;
+                            binding.m_abi = ASR::abiType::Source;
+                            binding.m_is_deferred = false;
+                            binding.m_is_nopass = is_nopass;
+                            binding.m_access = access;
+                            ext_bindings.push_back(al, binding);
+                        }
+                    }
+                    ext->m_bindings = ext_bindings.p;
+                    ext->n_bindings = ext_bindings.size();
+                } else {
+                    complete_trait_implementation(*implements);
+                }
+                current_scope = scope;
+            }
         } catch (const SemanticAbort &) {
             discard();
             throw;

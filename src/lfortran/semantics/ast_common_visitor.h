@@ -1938,12 +1938,18 @@ public:
 // type which is not generic extends, before the bodies of the package exist;
 // the body visitor then instantiates the bodies of its procedure copies.
 struct GenericInstanceCompletions {
+    struct ExtensionBodies {
+        std::map<std::string, std::pair<ASR::ttype_t*, ASR::symbol_t*>> types;
+        std::map<std::string, ASR::symbol_t*> symbols;
+        std::vector<std::pair<ASR::symbol_t*, ASR::symbol_t*>> functions, methods;
+    };
     struct Bodies {
         ASR::Template_t *package;
         std::map<std::string, std::pair<ASR::ttype_t*, ASR::symbol_t*>> types;
         std::map<std::string, ASR::symbol_t*> symbols;
         std::map<ASR::symbol_t*, ASR::symbol_t*> copies;
         std::vector<std::pair<ASR::symbol_t*, ASR::symbol_t*>> functions, methods;
+        std::vector<ExtensionBodies> extensions;
     };
     std::set<ASR::Struct_t*> completed;
     std::map<ASR::Struct_t*, Bodies> pending_bodies;
@@ -22734,10 +22740,96 @@ public:
                     ASRUtils::generic_type_spelling(*der_type) + "', whose type arguments are "
                     "generic parameters, is not implemented yet", loc);
             }
+            // Check conditional extensions on this symbolic generic instance.
+            {
+                auto *package = ASR::down_cast<ASR::Template_t>(
+                    ASRUtils::get_asr_owner(&definition->base));
+                for (const auto &entry : package->m_symtab->get_scope()) {
+                    if (!ASR::is_a<ASR::GenericTypeExtension_t>(*entry.second)) continue;
+                    auto *ext = ASR::down_cast<ASR::GenericTypeExtension_t>(entry.second);
+                    for (size_t bi = 0; bi < ext->n_bindings; bi++) {
+                        const auto &binding = ext->m_bindings[bi];
+                        if (std::string(binding.m_name) != var_name) continue;
+                        size_t unmet_param = 0;
+                        std::string unmet_trait;
+                        if (generic_extension_evidence(*package, *ext, *metadata, loc,
+                                nullptr, &unmet_param, &unmet_trait)) {
+                            ASR::symbol_t *proc = ASRUtils::symbol_get_past_external(binding.m_proc);
+                            if (ASR::is_a<ASR::Function_t>(*proc)) {
+                                std::map<std::string, std::pair<ASR::ttype_t*, ASR::symbol_t*>> type_subs;
+                                for (size_t i = 0; i < package->n_args && i < metadata->n_arguments; i++) {
+                                    type_subs[package->m_args[i]] = {
+                                        metadata->m_arguments[i].m_type,
+                                        metadata->m_arguments[i].m_type_declaration
+                                    };
+                                }
+                                std::map<std::string, ASR::symbol_t*> symbol_subs;
+                                symbol_subs[definition->m_name] = &der_type->base;
+                                std::string sym_name = der_type->m_symtab->get_unique_name(
+                                    "__symbolic_method_" + var_name, false);
+                                size_t n_diagnostics = diag.diagnostics.size();
+                                ASR::symbol_t *proc_copy = instantiate_symbol(al, der_type->m_symtab,
+                                    type_subs, symbol_subs, sym_name, proc, diag);
+                                if (proc_copy && diag.diagnostics.size() == n_diagnostics) {
+                                    ASR::symbol_t *method_copy = ASR::down_cast<ASR::symbol_t>(
+                                        ASR::make_StructMethodDeclaration_t(al, binding.loc,
+                                            der_type->m_symtab, binding.m_name, binding.m_self_argument,
+                                            ASRUtils::symbol_name(proc_copy), proc_copy, binding.m_abi,
+                                            binding.m_is_deferred, binding.m_is_nopass, binding.m_access,
+                                            nullptr));
+                                    der_type->m_symtab->add_symbol(var_name, method_copy);
+                                    scope = der_type->m_symtab;
+                                    return method_copy;
+                                }
+                            }
+                            trait_call_error("calling type-bound procedure '" + var_name + "' of '" +
+                                ASRUtils::generic_type_spelling(*der_type) + "', whose type arguments are "
+                                "generic parameters, is not implemented yet", loc);
+                        }
+                        std::string arg_name = unmet_param < metadata->n_arguments
+                            ? ASRUtils::type_to_str_fortran_symbol(
+                                metadata->m_arguments[unmet_param].m_type,
+                                metadata->m_arguments[unmet_param].m_type_declaration, true)
+                            : "";
+                        trait_call_error("binding '" + var_name + "' of '" +
+                            ASRUtils::generic_type_spelling(*der_type) +
+                            "' requires type argument '" + arg_name +
+                            "' to implement '" + unmet_trait + "'", loc);
+                    }
+                }
+            }
             diag.add(Diagnostic("Variable '" + dt_name + "' doesn't have any member named, '" + var_name + "'.",
                 Level::Error, Stage::Semantic, {Label("", {loc})}));
             throw SemanticAbort();
         } else {
+            // If `der_type` is a generic type instance and `var_name` is a conditional
+            // binding whose `with` constraint is not satisfied, name the unmet constraint.
+            if (auto *metadata = ASRUtils::generic_type_instance(*der_type)) {
+                auto *definition = ASRUtils::generic_instance_definition(*metadata);
+                auto *package = ASR::down_cast<ASR::Template_t>(
+                    ASRUtils::get_asr_owner(&definition->base));
+                for (const auto &entry : package->m_symtab->get_scope()) {
+                    if (!ASR::is_a<ASR::GenericTypeExtension_t>(*entry.second)) continue;
+                    auto *ext = ASR::down_cast<ASR::GenericTypeExtension_t>(entry.second);
+                    for (size_t bi = 0; bi < ext->n_bindings; bi++) {
+                        if (std::string(ext->m_bindings[bi].m_name) != var_name) continue;
+                        size_t unmet_param = 0;
+                        std::string unmet_trait;
+                        if (!generic_extension_evidence(*package, *ext, *metadata, loc,
+                                nullptr, &unmet_param, &unmet_trait)) {
+                            std::string arg_name = unmet_param < metadata->n_arguments
+                                ? ASRUtils::type_to_str_fortran_symbol(
+                                    metadata->m_arguments[unmet_param].m_type,
+                                    metadata->m_arguments[unmet_param].m_type_declaration, true)
+                                : "";
+                            trait_call_error("binding '" + var_name + "' of '" +
+                                ASRUtils::generic_type_spelling(*der_type) +
+                                "' requires type argument '" + arg_name +
+                                "' to implement '" + unmet_trait + "'", loc);
+                        }
+                    }
+                }
+            }
             diag.add(Diagnostic("Variable '" + dt_name + "' doesn't have any member named, '" + var_name + "'.",
                 Level::Error, Stage::Semantic, {Label("", {loc})}));
             throw SemanticAbort();
@@ -41807,8 +41899,17 @@ public:
                 ASR::symbol_t *param = metadata
                     ? metadata->m_parameters[i]
                     : enclosing_package->m_symtab->get_symbol(enclosing_package->m_args[i]);
-                identity = argument && ASRUtils::symbol_get_past_external(argument) ==
-                    ASRUtils::symbol_get_past_external(param);
+                ASR::symbol_t *arg_decl = argument
+                    ? ASRUtils::symbol_get_past_external(argument) : nullptr;
+                ASR::symbol_t *param_decl = ASRUtils::symbol_get_past_external(param);
+                identity = arg_decl && (arg_decl == param_decl ||
+                    (ASR::is_a<ASR::Variable_t>(*arg_decl) &&
+                     ASR::is_a<ASR::TypeParameter_t>(*ASRUtils::symbol_type(arg_decl)) &&
+                     std::string(ASRUtils::symbol_name(arg_decl)) ==
+                         std::string(ASRUtils::symbol_name(param_decl)) &&
+                     ASRUtils::symbol_parent_symtab(arg_decl) &&
+                     ASRUtils::symbol_parent_symtab(arg_decl)->parent ==
+                         ASRUtils::symbol_parent_symtab(param_decl)));
             }
             if (!identity) {
                 trait_call_error("inside its definition, generic type '" + name +
@@ -42131,18 +42232,125 @@ public:
 
     // The conformances the definition of the instance `x` adopts in its
     // package; the completed instance has a copy of each.
+    // Checks whether `metadata`'s arguments satisfy all TraitConstraints in
+    // `extension.m_symtab`. When `evidence` is non-null, populates the selected
+    // TraitImplementation for each universal TraitConstraint in `extension`.
+    // On failure, sets `*unmet_param` and `*unmet_trait` if provided.
+    bool generic_extension_evidence(ASR::Template_t &package,
+            ASR::GenericTypeExtension_t &extension,
+            const ASR::GenericTypeInstance_t &metadata,
+            const Location &loc,
+            std::map<ASR::TraitConstraint_t*, std::pair<size_t, ASR::TraitImplementation_t*>> *evidence = nullptr,
+            size_t *unmet_param = nullptr,
+            std::string *unmet_trait = nullptr) {
+        if (evidence) evidence->clear();
+        for (const auto &entry : extension.m_symtab->get_scope()) {
+            if (!ASR::is_a<ASR::TraitConstraint_t>(*entry.second)) continue;
+            auto *constraint = ASR::down_cast<ASR::TraitConstraint_t>(entry.second);
+            std::string param_name = ASRUtils::symbol_name(
+                ASRUtils::symbol_get_past_external(constraint->m_parameter));
+            size_t arg_idx = package.n_args;
+            for (size_t i = 0; i < package.n_args && i < metadata.n_arguments; i++) {
+                if (std::string(package.m_args[i]) == param_name) {
+                    arg_idx = i;
+                    break;
+                }
+            }
+            if (arg_idx >= metadata.n_arguments) return false;
+            const auto &argument = metadata.m_arguments[arg_idx];
+            auto *trait = ASR::down_cast<ASR::Trait_t>(
+                ASRUtils::symbol_get_past_external(constraint->m_trait));
+            if (trait->m_kind == ASR::trait_kindType::IntrinsicTypeSet) {
+                bool member = false;
+                for (size_t k = 0; k < trait->n_member_types; k++) {
+                    member = member || ASRUtils::type_set_member_admits(
+                        trait->m_member_types[k], argument.m_type);
+                }
+                if (!member) {
+                    if (unmet_param) *unmet_param = arg_idx;
+                    if (unmet_trait) *unmet_trait = trait->m_name;
+                    return false;
+                }
+                continue;
+            }
+            // Symbolic type parameter argument: check whether the parameter's
+            // own constraints imply `trait`.
+            if (argument.m_type && ASR::is_a<ASR::TypeParameter_t>(*argument.m_type)) {
+                ASR::symbol_t *binder = argument.m_type_declaration
+                    ? ASRUtils::symbol_get_past_external(argument.m_type_declaration)
+                    : current_scope->resolve_symbol(
+                        ASR::down_cast<ASR::TypeParameter_t>(argument.m_type)->m_param);
+                bool satisfied = false;
+                if (binder) {
+                    for (auto *own : nominal_trait_constraints(binder)) {
+                        auto *own_trait = ASR::down_cast<ASR::Trait_t>(
+                            ASRUtils::symbol_get_past_external(own->m_trait));
+                        auto hierarchy = checked_trait_hierarchy(*own_trait, loc);
+                        if (std::find(hierarchy.traits.begin(), hierarchy.traits.end(), trait)
+                                != hierarchy.traits.end()) {
+                            satisfied = true;
+                            break;
+                        }
+                    }
+                }
+                if (!satisfied) {
+                    if (unmet_param) *unmet_param = arg_idx;
+                    if (unmet_trait) *unmet_trait = trait->m_name;
+                    return false;
+                }
+                continue;
+            }
+            // Concrete type argument: look for a visible conformance (or pending
+            // generic instance conformance).
+            ASR::Struct_t *pending = pending_generic_instance(argument.m_type_declaration);
+            ASR::TraitImplementation_t *selected = nullptr;
+            for (auto *implementation : pending
+                    ? generic_definition_conformances(*pending)
+                    : trait_implementations_for_type(argument.m_type_declaration, loc,
+                        argument.m_type)) {
+                auto hierarchy = checked_trait_hierarchy(*ASR::down_cast<ASR::Trait_t>(
+                    ASRUtils::symbol_get_past_external(implementation->m_trait)), loc);
+                if (std::find(hierarchy.traits.begin(), hierarchy.traits.end(), trait)
+                        != hierarchy.traits.end()) {
+                    selected = implementation;
+                    break;
+                }
+            }
+            if (!selected) {
+                if (unmet_param) *unmet_param = arg_idx;
+                if (unmet_trait) *unmet_trait = trait->m_name;
+                return false;
+            }
+            if (evidence) (*evidence)[constraint] = {arg_idx, selected};
+        }
+        return true;
+    }
+
     std::vector<ASR::TraitImplementation_t*> generic_definition_conformances(
             const ASR::Struct_t &x) {
-        ASR::Struct_t *definition = ASRUtils::generic_instance_definition(
-            *ASRUtils::generic_type_instance(x));
+        auto *metadata = ASRUtils::generic_type_instance(x);
+        ASR::Struct_t *definition = ASRUtils::generic_instance_definition(*metadata);
         auto *package = ASR::down_cast<ASR::Template_t>(
             ASRUtils::get_asr_owner(&definition->base));
         std::vector<ASR::TraitImplementation_t*> conformances;
         for (const auto &entry : package->m_symtab->get_scope()) {
-            if (!ASR::is_a<ASR::TraitImplementation_t>(*entry.second)) continue;
-            auto *implementation = ASR::down_cast<ASR::TraitImplementation_t>(entry.second);
-            if (ASRUtils::symbol_get_past_external(implementation->m_type_declaration) ==
-                    &definition->base) conformances.push_back(implementation);
+            if (ASR::is_a<ASR::TraitImplementation_t>(*entry.second)) {
+                auto *implementation = ASR::down_cast<ASR::TraitImplementation_t>(entry.second);
+                if (ASRUtils::symbol_get_past_external(implementation->m_type_declaration) ==
+                        &definition->base) conformances.push_back(implementation);
+            } else if (ASR::is_a<ASR::GenericTypeExtension_t>(*entry.second)) {
+                auto *ext = ASR::down_cast<ASR::GenericTypeExtension_t>(entry.second);
+                if (!generic_extension_evidence(*package, *ext, *metadata, x.base.base.loc)) {
+                    continue;
+                }
+                for (const auto &ext_entry : ext->m_symtab->get_scope()) {
+                    if (!ASR::is_a<ASR::TraitImplementation_t>(*ext_entry.second)) continue;
+                    auto *implementation = ASR::down_cast<ASR::TraitImplementation_t>(
+                        ext_entry.second);
+                    if (ASRUtils::symbol_get_past_external(implementation->m_type_declaration) ==
+                            &definition->base) conformances.push_back(implementation);
+                }
+            }
         }
         return conformances;
     }
@@ -43415,9 +43623,22 @@ public:
             const std::map<ASR::symbol_t*, ASR::symbol_t*> &copies) {
         Vec<ASR::symbol_t*> procedures;
         procedures.reserve(al, copies.size());
+        std::set<ASR::symbol_t*> recorded;
         for (const auto &entry : package.m_symtab->get_scope()) {
             auto copy = copies.find(entry.second);
-            if (copy != copies.end() && copy->second) procedures.push_back(al, copy->second);
+            if (copy != copies.end() && copy->second && recorded.insert(copy->second).second) {
+                procedures.push_back(al, copy->second);
+            }
+        }
+        for (const auto &entry : package.m_symtab->get_scope()) {
+            if (!ASR::is_a<ASR::GenericTypeExtension_t>(*entry.second)) continue;
+            auto *ext = ASR::down_cast<ASR::GenericTypeExtension_t>(entry.second);
+            for (const auto &ext_entry : ext->m_symtab->get_scope()) {
+                auto copy = copies.find(ext_entry.second);
+                if (copy != copies.end() && copy->second && recorded.insert(copy->second).second) {
+                    procedures.push_back(al, copy->second);
+                }
+            }
         }
         metadata.m_procedures = procedures.p;
         metadata.n_procedures = procedures.size();
@@ -43717,8 +43938,173 @@ public:
                             const_cast<ASR::symbol_t*>(&provided->base)));
                 }
             }
+            // Conditional extensions (`implements ... :: T{U} with ...`):
+            // instantiate only those whose `with` constraints hold for this instance.
+            std::vector<GenericInstanceCompletions::ExtensionBodies> extension_bodies;
+            std::map<std::string, ASR::symbol_t*> ext_proc_by_name;
+            for (const auto &pkg_entry : package->m_symtab->get_scope()) {
+                if (!ASR::is_a<ASR::GenericTypeExtension_t>(*pkg_entry.second)) continue;
+                auto *ext = ASR::down_cast<ASR::GenericTypeExtension_t>(pkg_entry.second);
+                std::map<ASR::TraitConstraint_t*, std::pair<size_t, ASR::TraitImplementation_t*>> ext_ev;
+                if (!generic_extension_evidence(*package, *ext, *metadata, loc, &ext_ev)) {
+                    continue;
+                }
+                std::map<std::string, std::pair<ASR::ttype_t*, ASR::symbol_t*>> ext_type_subs = type_subs;
+                std::map<std::string, ASR::symbol_t*> ext_symbol_subs = symbol_subs;
+                std::set<ASR::symbol_t*> ext_requirements;
+                for (const auto &ext_entry : ext->m_symtab->get_scope()) {
+                    if (!ASR::is_a<ASR::TraitConstraint_t>(*ext_entry.second)) continue;
+                    auto *constraint = ASR::down_cast<ASR::TraitConstraint_t>(ext_entry.second);
+                    ext_requirements.insert(&constraint->base);
+                    for (size_t i = 0; i < constraint->n_requirements; i++) {
+                        ext_requirements.insert(ASRUtils::symbol_get_past_external(
+                            constraint->m_requirements[i].m_procedure));
+                    }
+                    for (size_t i = 0; i < constraint->n_intrinsic_requirements; i++) {
+                        const auto &req = constraint->m_intrinsic_requirements[i];
+                        ext_requirements.insert(req.m_procedure);
+                        for (size_t j = 0; j < req.n_witnesses; j++) {
+                            ext_requirements.insert(req.m_witnesses[j].m_procedure);
+                        }
+                    }
+                }
+                for (const auto &[constraint, sel] : ext_ev) {
+                    bind_trait_associated_types(*constraint,
+                        ASRUtils::trait_implementation_associated_types(*sel.second),
+                        ext_type_subs, loc, &definition->base, &instance.base);
+                }
+                for (const auto &[constraint, sel] : ext_ev) {
+                    auto &record = metadata->m_arguments[sel.first];
+                    auto *evidence = sel.second;
+                    auto *trait = ASR::down_cast<ASR::Trait_t>(
+                        ASRUtils::symbol_get_past_external(constraint->m_trait));
+                    for (size_t i = 0; i < constraint->n_requirements; i++) {
+                        auto *procedure = ASRUtils::symbol_get_past_external(
+                            constraint->m_requirements[i].m_procedure);
+                        if (!ASR::is_a<ASR::Function_t>(*procedure) ||
+                                ASRUtils::trait_requirement_specialization(*constraint, i)) continue;
+                        const auto *binding = ASRUtils::find_trait_binding(*evidence,
+                            constraint->m_requirements[i].m_member);
+                        LCOMPILERS_ASSERT(binding);
+                        ext_symbol_subs[ASRUtils::symbol_name(procedure)] = trait_adapter(
+                            ASR::down_cast<ASR::Function_t>(procedure), record.m_type,
+                            record.m_type_declaration, *binding, owner, loc,
+                            nullptr, 0, ASRUtils::trait_has_associated_types(*trait) ? ext_type_subs :
+                                std::map<std::string,
+                                    std::pair<ASR::ttype_t*, ASR::symbol_t*>>{}, ext_symbol_subs);
+                    }
+                }
+                std::vector<std::pair<ASR::symbol_t*, ASR::symbol_t*>> ext_functions, ext_methods;
+                for (const auto &ext_entry : ext->m_symtab->get_scope()) {
+                    ASR::symbol_t *member = ext_entry.second;
+                    if (ext_requirements.count(member)) continue;
+                    if (!ASR::is_a<ASR::Function_t>(*member) &&
+                            !ASR::is_a<ASR::Template_t>(*member)) continue;
+                    // Reuse an already-instantiated copy if another active extension
+                    // of this same instance bound the same source procedure name.
+                    auto prev = ext_proc_by_name.find(ext_entry.first);
+                    if (prev != ext_proc_by_name.end()) {
+                        copies[member] = prev->second;
+                        available[member] = prev->second;
+                        continue;
+                    }
+                    std::string proc_name = owner->get_unique_name(
+                        std::string(instance.m_name) + "_" + ext_entry.first, false);
+                    if (ASR::is_a<ASR::Function_t>(*member)) {
+                        ASR::symbol_t *copy = instantiate_symbol(al, owner, ext_type_subs,
+                            ext_symbol_subs, proc_name, member, diag);
+                        if (copy) {
+                            ASR::down_cast<ASR::Function_t>(copy)->m_access =
+                                ASR::accessType::Private;
+                        }
+                        copies[member] = copy;
+                        available[member] = copy;
+                        ext_proc_by_name[ext_entry.first] = copy;
+                        ext_functions.push_back({copy, member});
+                    } else {
+                        std::map<std::string, ASR::symbol_t*> method_subs = ext_symbol_subs;
+                        ASR::symbol_t *copy = instantiate_symbol(al, owner, ext_type_subs,
+                            method_subs, proc_name, member, diag);
+                        if (copy) {
+                            ASRUtils::trait_method_function(copy)->m_access =
+                                ASR::accessType::Private;
+                        }
+                        copies[member] = copy;
+                        available[member] = copy;
+                        ext_proc_by_name[ext_entry.first] = copy;
+                        ext_methods.push_back({copy, member});
+                    }
+                }
+                if (diag.diagnostics.size() > n_diagnostics) throw SemanticAbort();
+                // Materialize conditional method bindings on `instance`.
+                for (size_t bi = 0; bi < ext->n_bindings; bi++) {
+                    const auto &binding = ext->m_bindings[bi];
+                    ASR::symbol_t *procedure = generic_instance_procedure(binding.m_proc,
+                        available, owner, true);
+                    ASR::symbol_t *copy = ASR::down_cast<ASR::symbol_t>(
+                        ASR::make_StructMethodDeclaration_t(al, binding.loc,
+                            instance.m_symtab, binding.m_name, binding.m_self_argument,
+                            ASRUtils::symbol_name(procedure), procedure, binding.m_abi,
+                            binding.m_is_deferred, binding.m_is_nopass, binding.m_access,
+                            nullptr));
+                    instance.m_symtab->add_symbol(binding.m_name, copy);
+                }
+                // Materialize conditional conformances and their runtime witnesses.
+                std::vector<ASR::TraitImplementation_t*> ext_impls;
+                for (const auto &ext_entry : ext->m_symtab->get_scope()) {
+                    if (!ASR::is_a<ASR::TraitImplementation_t>(*ext_entry.second)) continue;
+                    auto *source = ASR::down_cast<ASR::TraitImplementation_t>(ext_entry.second);
+                    if (ASRUtils::symbol_get_past_external(source->m_type_declaration) !=
+                            &definition->base) continue;
+                    Vec<ASR::trait_binding_t> bindings;
+                    bindings.reserve(al, source->n_bindings);
+                    for (size_t i = 0; i < source->n_bindings; i++) {
+                        ASR::trait_binding_t binding = source->m_bindings[i];
+                        binding.m_member = reference_trait_member(binding.m_member, owner,
+                            binding.loc);
+                        binding.m_procedure = generic_instance_procedure(binding.m_procedure,
+                            available, owner, true);
+                        bindings.push_back(al, binding);
+                    }
+                    ASR::symbol_t *trait = ASRUtils::import_nested_symbol(al, source->m_trait,
+                        owner);
+                    if (auto *module = ASRUtils::get_sym_module0(
+                            ASRUtils::symbol_get_past_external(source->m_trait))) {
+                        add_unit_dependency(owner, module->m_name);
+                        current_module_dependencies.push_back(al, module->m_name);
+                    }
+                    std::string impl_name = owner->get_unique_name("__implements_" +
+                        std::string(instance.m_name) + "_" +
+                        ASRUtils::symbol_name(ASRUtils::symbol_get_past_external(source->m_trait)),
+                        false);
+                    auto *implementation = ASR::down_cast2<ASR::TraitImplementation_t>(
+                        ASR::make_TraitImplementation_t(al, source->base.base.loc, owner,
+                            s2c(al, impl_name), ASRUtils::make_StructType_t_util(al, loc,
+                                &instance.base, true), &instance.base, trait,
+                            bindings.p, bindings.size(), ASR::accessType::Private));
+                    owner->add_symbol(impl_name, &implementation->base);
+                    ext_impls.push_back(implementation);
+                }
+                for (auto *implementation : ext_impls) {
+                    auto *trait = ASR::down_cast<ASR::Trait_t>(
+                        ASRUtils::symbol_get_past_external(implementation->m_trait));
+                    for (auto *provided : checked_trait_hierarchy(*trait, loc).traits) {
+                        create_runtime_trait_witness(implementation,
+                            ASRUtils::trait_runtime_contract(
+                                const_cast<ASR::symbol_t*>(&provided->base)));
+                    }
+                }
+                if (!ext_functions.empty() || !ext_methods.empty()) {
+                    extension_bodies.push_back({ext_type_subs, ext_symbol_subs,
+                        ext_functions, ext_methods});
+                }
+            }
+            if (!extension_bodies.empty()) {
+                generic_instance_completions.copies[&instance] = available;
+                record_generic_instance_procedures(*package, *metadata, copies);
+            }
             generic_instance_completions.pending_bodies[&instance] = {package, type_subs,
-                symbol_subs, copies, functions, methods};
+                symbol_subs, copies, functions, methods, extension_bodies};
         } catch (const SemanticAbort &) {
             current_scope = saved_scope;
             throw;
@@ -43770,6 +44156,38 @@ public:
                     function.second, instantiated_bodies);
                 for (const auto &sub : function_subs) {
                     bodies.symbols.emplace(sub.first, sub.second);
+                }
+            }
+            for (auto &ext_body : bodies.extensions) {
+                for (const auto &copy : bodies.copies) {
+                    if (ASR::is_a<ASR::Function_t>(*copy.second)) {
+                        ext_body.symbols.emplace(ASRUtils::symbol_name(copy.first), copy.second);
+                    } else if (ASR::is_a<ASR::Template_t>(*copy.second)) {
+                        auto *method = ASRUtils::trait_method_function(copy.first);
+                        if (method) {
+                            ext_body.symbols.emplace(method->m_name,
+                                &ASRUtils::trait_method_function(copy.second)->base);
+                        }
+                    }
+                }
+                for (auto &method : ext_body.methods) {
+                    auto *source = ASR::down_cast<ASR::Template_t>(method.second);
+                    auto *copied = ASR::down_cast<ASR::Template_t>(method.first);
+                    std::map<std::string, ASR::symbol_t*> method_subs = ext_body.symbols;
+                    copy_generic_method_forwarding(*source, *copied);
+                    bind_generic_instance_requirements(*bodies.package, *source, *copied,
+                        ext_body.types, *metadata, method_subs);
+                    bind_generic_instance_dictionaries(*source, *copied, method_subs);
+                    instantiate_body(al, ext_body.types, method_subs, method.first,
+                        method.second, instantiated_bodies);
+                }
+                for (auto &function : ext_body.functions) {
+                    std::map<std::string, ASR::symbol_t*> function_subs = ext_body.symbols;
+                    instantiate_body(al, ext_body.types, function_subs, function.first,
+                        function.second, instantiated_bodies);
+                    for (const auto &sub : function_subs) {
+                        ext_body.symbols.emplace(sub.first, sub.second);
+                    }
                 }
             }
             check_generic_instance_transfers(instance, bodies.copies);

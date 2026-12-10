@@ -274,6 +274,7 @@ static const std::unordered_map<std::string, yytokentype> &identifier_token_map(
     {"wait", KW_WAIT},
     {"where", KW_WHERE},
     {"while", KW_WHILE},
+    {"with", KW_WITH},
     {"write", KW_WRITE},
     {"uminus", UMINUS}
     };

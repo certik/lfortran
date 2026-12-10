@@ -429,6 +429,9 @@ void visit_trait_lifecycle_scopes(SymbolTable *scope, bool loaded, Visit &&visit
             case symbolType::TraitDictionary:
                 inner = down_cast<TraitDictionary_t>(symbol)->m_symtab;
                 break;
+            case symbolType::GenericTypeExtension:
+                inner = down_cast<GenericTypeExtension_t>(symbol)->m_symtab;
+                break;
             case symbolType::Template:
                 inner = down_cast<Template_t>(symbol)->m_symtab;
                 break;

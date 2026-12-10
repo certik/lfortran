@@ -117,6 +117,13 @@ public:
         ASR::BaseWalkVisitor<CollectUnusedFunctionsVisitor>::visit_TraitDictionary(x);
     }
 
+    void visit_GenericTypeExtension(const ASR::GenericTypeExtension_t &x) {
+        for (size_t i = 0; i < x.n_bindings; i++) {
+            retain_trait_procedure(x.m_bindings[i].m_proc);
+        }
+        ASR::BaseWalkVisitor<CollectUnusedFunctionsVisitor>::visit_GenericTypeExtension(x);
+    }
+
     void visit_TraitErasure(const ASR::TraitErasure_t &x) {
         retain_trait_procedure(x.m_procedure);
         retain_trait_procedure(&ASRUtils::trait_method_function(x.m_generic)->base);

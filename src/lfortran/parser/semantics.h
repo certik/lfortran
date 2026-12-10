@@ -1328,11 +1328,13 @@ static inline ast_t *IMPLEMENTS(Allocator &al, const Vec<ast_t*> &traits,
     return make_Implements_t(al, loc,
         REDUCE_ARGS(al, traits), traits.size(),
         down_cast<decl_attribute_t>(implementing_type),
-        VEC_CAST(procedures, procedure_decl), procedures.size(), nullptr);
+        VEC_CAST(procedures, procedure_decl), procedures.size(), nullptr,
+        nullptr, 0);
 }
 
 static inline ast_t *IMPLEMENTS_GENERIC(Allocator &al, const Vec<ast_t*> &traits,
         const ast_t *type_name, const Vec<trait_parameter_t> &parameters,
+        const Vec<trait_parameter_t> &with_constraints,
         const Vec<ast_t*> &procedures, ast_t *end, ast_t *trivia, Location &loc,
         LCompilers::diag::Diagnostics &diag)
 {
@@ -1344,7 +1346,8 @@ static inline ast_t *IMPLEMENTS_GENERIC(Allocator &al, const Vec<ast_t*> &traits
     return make_Implements_t(al, loc,
         REDUCE_ARGS(al, traits), traits.size(),
         down_cast<decl_attribute_t>(implementing_type),
-        VEC_CAST(procedures, procedure_decl), procedures.size(), nullptr);
+        VEC_CAST(procedures, procedure_decl), procedures.size(), nullptr,
+        with_constraints.p, with_constraints.size());
 }
 
 static inline reduce_opType convert_id_to_reduce_type(

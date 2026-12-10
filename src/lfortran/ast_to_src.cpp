@@ -1252,6 +1252,19 @@ public:
             this->visit_decl_attribute(*x.m_implementing_type);
             r.append(s);
         }
+        if (x.n_with_constraints > 0) {
+            r += " with ";
+            for (size_t i = 0; i < x.n_with_constraints; i++) {
+                if (i > 0) r += ", ";
+                const trait_parameter_t &param = x.m_with_constraints[i];
+                for (size_t j = 0; j < param.n_traits; j++) {
+                    if (j > 0) r += " + ";
+                    r.append(param.m_traits[j].m_name);
+                }
+                if (param.n_traits > 0) r += " :: ";
+                r.append(param.m_name);
+            }
+        }
         if (x.n_procedures > 0) {
             r.append("\n");
             inc_indent();

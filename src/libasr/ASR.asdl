@@ -74,6 +74,12 @@ struct_generic
 generic_type_argument
     = (ttype type, symbol? type_declaration, symbol* evidence)
 
+-- A conditional method binding (`implements :: List{U} with Equatable :: U`)
+-- stored on a GenericTypeExtension, materialized as a StructMethodDeclaration
+-- on concrete instances whose arguments satisfy the extension's constraints.
+generic_extension_binding
+    = (identifier name, identifier? self_argument, identifier proc_name, symbol proc, abi abi, bool is_deferred, bool is_nopass, access access)
+
 symbol
     = Program(symbol_table symtab, identifier name, identifier* dependencies, stmt* body, identifier? global_init, location start_name, location end_name)
     -- `host_only_object`: the module's own object file defines its procedures
@@ -170,6 +176,12 @@ symbol
     -- The evidence of one conformance to a protocol trait, owned by the
     -- conformance's scope: procedures[i] implements contract slot i.
     | TraitDictionary(symbol_table symtab, identifier name, symbol contract, symbol implementation, symbol* procedures, identifier* dependencies, abi abi)
+    -- A conditional extension or conformance (`implements ... :: T{U} with ...`)
+    -- of a generic derived type, owned by the type's Template package. Its
+    -- symtab (child of the package's symtab) holds the shadowed type parameters,
+    -- their combined constraints, the procedures bound by this extension, and
+    -- any TraitImplementations it provides when its constraints hold.
+    | GenericTypeExtension(symbol_table symtab, identifier name, generic_extension_binding* bindings)
     -- How an object of exactly the derived type type_declaration is reset
     -- when it becomes a nonpointer, nonallocatable intent(out) dummy argument
     -- (F2018 7.5.6.3, 8.5.10). type_declaration is a Struct of the same scope

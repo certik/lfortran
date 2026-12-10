@@ -465,7 +465,8 @@ class DefaultLookupNameVisitor(ASDLVisitor):
         self.emit("return;", 4)
         self.emit("}", 3)
         for name in ("TraitAssociatedType", "TraitRuntimeContract", "TraitWitness", "TraitErasure",
-                     "TraitDictionaryContract", "TraitDictionary", "IntentOutReset"):
+                     "TraitDictionaryContract", "TraitDictionary", "GenericTypeExtension",
+                     "IntentOutReset"):
             self.emit("case ASR::symbolType::%s: {" % name, 3)
             self.emit("node_to_return = ( ASR::asr_t* ) ((%s_t*)sym);" % name, 4)
             self.emit("return;", 4)

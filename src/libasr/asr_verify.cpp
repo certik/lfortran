@@ -2389,9 +2389,10 @@ public:
         }
         require_id(constraint_scope_owner != nullptr &&
                 (ASR::is_a<ASR::Function_t>(*constraint_scope_owner) ||
-                 ASR::is_a<ASR::Template_t>(*constraint_scope_owner)),
+                 ASR::is_a<ASR::Template_t>(*constraint_scope_owner) ||
+                 ASR::is_a<ASR::GenericTypeExtension_t>(*constraint_scope_owner)),
             "asr.verify.trait_constraint.scope_is_generic",
-            "TraitConstraint must be declared in a generic function or template scope");
+            "TraitConstraint must be declared in a generic function, template, or generic extension scope");
         symbol_t *symtab_sym = x.m_parent_symtab->get_symbol(std::string(x.m_name));
         const symbol_t *current_sym = &x.base;
         require(symtab_sym == current_sym,
@@ -2705,10 +2706,15 @@ public:
                 ASR::is_a<ASR::symbol_t>(*x.m_parent_symtab->asr_owner)) {
             impl_scope_owner = ASR::down_cast<ASR::symbol_t>(x.m_parent_symtab->asr_owner);
         }
-        // A generic derived type's package owns the conformances its
-        // definition adopts.
+        // A generic derived type's package (or one of its conditional
+        // extensions) owns the conformances its definition adopts.
         ASR::Template_t *package = impl_scope_owner
             ? ASRUtils::generic_type_package(impl_scope_owner) : nullptr;
+        if (!package && impl_scope_owner &&
+                ASR::is_a<ASR::GenericTypeExtension_t>(*impl_scope_owner)) {
+            ASR::symbol_t *ext_owner = ASRUtils::get_asr_owner(impl_scope_owner);
+            package = ext_owner ? ASRUtils::generic_type_package(ext_owner) : nullptr;
+        }
         require_id(impl_scope_owner != nullptr &&
                 (ASR::is_a<ASR::Module_t>(*impl_scope_owner) ||
                  ASR::is_a<ASR::Program_t>(*impl_scope_owner) ||
@@ -3190,6 +3196,35 @@ public:
         require_id(contract && ASR::is_a<TraitDictionaryContract_t>(*contract),
             "asr.verify.trait_dictionary.contract",
             "A dictionary type must reference a dictionary contract");
+    }
+
+    void visit_GenericTypeExtension(const GenericTypeExtension_t &x) {
+        require_id(x.m_name && x.m_symtab && x.m_symtab->parent == current_symtab &&
+                x.m_symtab->asr_owner == (ASR::asr_t*)&x &&
+                current_symtab->get_symbol(x.m_name) == &x.base &&
+                !id_symtab_map.count(x.m_symtab->counter),
+            "asr.verify.generic_type_extension.scope",
+            "A generic type extension must own a unique, correctly parented symbol table");
+        ASR::symbol_t *owner = current_symtab->asr_owner &&
+                ASR::is_a<ASR::symbol_t>(*current_symtab->asr_owner)
+            ? ASR::down_cast<ASR::symbol_t>(current_symtab->asr_owner) : nullptr;
+        require_id(owner && ASRUtils::generic_type_package(owner) != nullptr,
+            "asr.verify.generic_type_extension.owner",
+            "A generic type extension must belong to a generic type package");
+        for (size_t i = 0; i < x.n_bindings; i++) {
+            const auto &binding = x.m_bindings[i];
+            require_id(binding.m_name != nullptr && binding.m_proc_name != nullptr &&
+                    binding.m_proc != nullptr,
+                "asr.verify.generic_type_extension.binding",
+                "A generic type extension binding must name a procedure");
+        }
+        SymbolTable *parent = current_symtab;
+        current_symtab = x.m_symtab;
+        id_symtab_map[x.m_symtab->counter] = x.m_symtab;
+        for (auto &a : x.m_symtab->get_scope()) {
+            this->visit_symbol(*a.second);
+        }
+        current_symtab = parent;
     }
 
     void visit_TraitDictionaryContract(const TraitDictionaryContract_t &x) {
@@ -6273,6 +6308,38 @@ public:
         }
         // An instance its owner has not completed yet has no bindings and no
         // procedure copies.
+        // Collect conditional bindings and procedures from GenericTypeExtensions.
+        std::set<std::string> extension_binding_names;
+        size_t extension_procedures = 0;
+        for (const auto &entry : package->m_symtab->get_scope()) {
+            if (!ASR::is_a<GenericTypeExtension_t>(*entry.second)) continue;
+            auto *ext = ASR::down_cast<GenericTypeExtension_t>(entry.second);
+            for (size_t i = 0; i < ext->n_bindings; i++) {
+                extension_binding_names.insert(ext->m_bindings[i].m_name);
+            }
+            std::set<ASR::symbol_t*> ext_reqs;
+            for (const auto &ext_entry : ext->m_symtab->get_scope()) {
+                if (!ASR::is_a<TraitConstraint_t>(*ext_entry.second)) continue;
+                auto *c = ASR::down_cast<TraitConstraint_t>(ext_entry.second);
+                for (size_t i = 0; i < c->n_requirements; i++) {
+                    ext_reqs.insert(ASRUtils::symbol_get_past_external(
+                        c->m_requirements[i].m_procedure));
+                }
+                for (size_t i = 0; i < c->n_intrinsic_requirements; i++) {
+                    ext_reqs.insert(c->m_intrinsic_requirements[i].m_procedure);
+                    for (size_t j = 0; j < c->m_intrinsic_requirements[i].n_witnesses; j++) {
+                        ext_reqs.insert(c->m_intrinsic_requirements[i].m_witnesses[j].m_procedure);
+                    }
+                }
+            }
+            for (const auto &ext_entry : ext->m_symtab->get_scope()) {
+                if ((ASR::is_a<Function_t>(*ext_entry.second) ||
+                        ASR::is_a<Template_t>(*ext_entry.second)) &&
+                        !ext_reqs.count(ext_entry.second)) {
+                    extension_procedures++;
+                }
+            }
+        }
         size_t bindings = 0, definition_bindings = 0;
         bool corresponding = true;
         for (const auto &entry : x.m_symtab->get_scope()) {
@@ -6282,14 +6349,17 @@ public:
                         *ASR::down_cast<StructMethodDeclaration_t>(entry.second))) continue;
             bindings++;
             ASR::symbol_t *original = definition->m_symtab->get_symbol(entry.first);
-            corresponding &= original && ASR::is_a<StructMethodDeclaration_t>(*original);
+            bool in_def = original && ASR::is_a<StructMethodDeclaration_t>(*original);
+            bool in_ext = extension_binding_names.count(entry.first) > 0;
+            corresponding &= (in_def || in_ext);
         }
         for (const auto &entry : definition->m_symtab->get_scope()) {
             if (ASR::is_a<StructMethodDeclaration_t>(*entry.second)) definition_bindings++;
         }
         bool complete = bindings || x.n_trait_obligations || instance.n_procedures;
         require_id(members && obligations && corresponding &&
-                (!complete || (bindings == definition_bindings &&
+                (!complete || (bindings >= definition_bindings &&
+                    bindings <= definition_bindings + extension_binding_names.size() &&
                     x.n_trait_obligations == definition->n_trait_obligations)),
             "asr.verify.generic_type.instance_layout",
             "A generic type's instance must have its definition's components, with "
@@ -6318,7 +6388,9 @@ public:
             if ((ASR::is_a<Function_t>(*entry.second) || ASR::is_a<Template_t>(*entry.second)) &&
                     !requirements.count(entry.second)) package_procedures++;
         }
-        bool procedures = !complete || instance.n_procedures == package_procedures;
+        bool procedures = !complete ||
+            (instance.n_procedures >= package_procedures &&
+             instance.n_procedures <= package_procedures + extension_procedures);
         std::set<ASR::symbol_t*> copies;
         for (size_t i = 0; procedures && i < instance.n_procedures; i++) {
             ASR::symbol_t *copy = instance.m_procedures[i];
@@ -7679,7 +7751,8 @@ public:
                                     ASR::is_a<ASR::TraitErasure_t>(*asr_owner_sym) ||
                                     ASR::is_a<ASR::TraitWitness_t>(*asr_owner_sym) ||
                                     ASR::is_a<ASR::TraitDictionaryContract_t>(*asr_owner_sym) ||
-                                    ASR::is_a<ASR::TraitDictionary_t>(*asr_owner_sym)) &&
+                                    ASR::is_a<ASR::TraitDictionary_t>(*asr_owner_sym) ||
+                                    ASR::is_a<ASR::GenericTypeExtension_t>(*asr_owner_sym)) &&
                                     (m || program) && x.n_scope_names > 0) ||
                                   ASR::is_a<ASR::Union_t>(*asr_owner_sym));
                 if( ASR::is_a<ASR::Struct_t>(*asr_owner_sym) ) {
@@ -7704,7 +7777,8 @@ public:
                         ASR::is_a<ASR::TraitErasure_t>(*asr_owner_sym) ||
                         ASR::is_a<ASR::TraitWitness_t>(*asr_owner_sym) ||
                         ASR::is_a<ASR::TraitDictionaryContract_t>(*asr_owner_sym) ||
-                        ASR::is_a<ASR::TraitDictionary_t>(*asr_owner_sym)) {
+                        ASR::is_a<ASR::TraitDictionary_t>(*asr_owner_sym) ||
+                        ASR::is_a<ASR::GenericTypeExtension_t>(*asr_owner_sym)) {
                     asr_owner_name = ASRUtils::symbol_name(asr_owner_sym);
                 }
             } else {

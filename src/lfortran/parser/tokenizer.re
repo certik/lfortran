@@ -637,6 +637,7 @@ int Tokenizer::lex(Allocator &al, YYSTYPE &yylval, Location &loc, diag::Diagnost
             'wait' { KW(WAIT) }
             'where' { KW(WHERE) }
             'while' { KW(WHILE) }
+            'with' { KW(WITH) }
             'write' { KW(WRITE) }
             '_lfortran_list' { KW(LIST) }
             '_lfortran_set' { KW(SET) }

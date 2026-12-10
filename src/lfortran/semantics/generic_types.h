@@ -96,8 +96,38 @@ inline void generic_type_bound_procedures(AST::procedure_decl_t **procedures,
             std::string name = to_lower(final_name->m_name);
             bound.emplace(name, false);
             if (locations) locations->emplace(name, final_name->base.base.loc);
+        } else if (AST::is_a<AST::OperatorProcedure_t>(*procedures[i])) {
+            auto *op_proc = AST::down_cast<AST::OperatorProcedure_t>(procedures[i]);
+            for (size_t j = 0; j < op_proc->n_names; j++) {
+                std::string name = to_lower(op_proc->m_names[j]);
+                bound.emplace(name, false);
+                if (locations) locations->emplace(name, op_proc->base.base.loc);
+            }
         }
     }
+}
+
+// The procedure names bound ONLY in conditional `implements ... with ...`
+// blocks of `package`, not in the type definition or unconditional implements.
+inline std::set<std::string> generic_conditional_only_procedures(
+        const GenericTypePackageAST &package) {
+    const auto &definition = generic_type_definition(*package.definition);
+    std::map<std::string, bool> base_bound, cond_bound;
+    generic_type_bound_procedures(definition.m_contains, definition.n_contains, base_bound);
+    for (auto *implements : package.implements) {
+        if (implements->n_with_constraints == 0) {
+            generic_type_bound_procedures(implements->m_procedures,
+                implements->n_procedures, base_bound);
+        } else {
+            generic_type_bound_procedures(implements->m_procedures,
+                implements->n_procedures, cond_bound);
+        }
+    }
+    std::set<std::string> cond_only;
+    for (const auto &entry : cond_bound) {
+        if (!base_bound.count(entry.first)) cond_only.insert(entry.first);
+    }
+    return cond_only;
 }
 
 // Whether a type specification names a parameter of the generic type `type`

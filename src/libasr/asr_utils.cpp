@@ -10856,7 +10856,8 @@ ASR::symbol_t *nested_symbol_unit(ASR::symbol_t *symbol, std::vector<char*> &sco
             ASR::is_a<ASR::TraitRuntimeContract_t>(*owner) ||
             ASR::is_a<ASR::TraitWitness_t>(*owner) || ASR::is_a<ASR::TraitErasure_t>(*owner) ||
             ASR::is_a<ASR::TraitDictionaryContract_t>(*owner) ||
-            ASR::is_a<ASR::TraitDictionary_t>(*owner))) {
+            ASR::is_a<ASR::TraitDictionary_t>(*owner) ||
+            ASR::is_a<ASR::GenericTypeExtension_t>(*owner))) {
         scopes.push_back(symbol_name(owner));
         owner = get_asr_owner(owner);
     }
@@ -12892,6 +12893,7 @@ std::string symbol_type_name(const ASR::symbol_t &s)
         case ASR::symbolType::TraitErasure: return "TraitErasure";
         case ASR::symbolType::TraitDictionaryContract: return "TraitDictionaryContract";
         case ASR::symbolType::TraitDictionary: return "TraitDictionary";
+        case ASR::symbolType::GenericTypeExtension: return "GenericTypeExtension";
         case ASR::symbolType::IntentOutReset: return "IntentOutReset";
         case ASR::symbolType::AssociateBlock: return "AssociateBlock";
         case ASR::symbolType::Block: return "Block";
@@ -13153,6 +13155,7 @@ std::string symbol_to_str_fortran(const ASR::symbol_t &s, bool add_symbol_access
         case ASR::symbolType::TraitErasure:
         case ASR::symbolType::TraitDictionaryContract:
         case ASR::symbolType::TraitDictionary:
+        case ASR::symbolType::GenericTypeExtension:
             return "! runtime trait evidence " + std::string(symbol_name(&s));
         case ASR::symbolType::IntentOutReset:
             return "! intent(out) reset " + std::string(symbol_name(&s));
@@ -13330,6 +13333,9 @@ char *symbol_name(const ASR::symbol_t *f)
         }
         case ASR::symbolType::TraitDictionary: {
             return ASR::down_cast<ASR::TraitDictionary_t>(f)->m_name;
+        }
+        case ASR::symbolType::GenericTypeExtension: {
+            return ASR::down_cast<ASR::GenericTypeExtension_t>(f)->m_name;
         }
         case ASR::symbolType::IntentOutReset: {
             return ASR::down_cast<ASR::IntentOutReset_t>(f)->m_name;
@@ -13819,6 +13825,7 @@ std::pair<char**, size_t> symbol_dependencies(const ASR::symbol_t *f)
         case ASR::symbolType::TraitRuntimeContract:
         case ASR::symbolType::TraitErasure:
         case ASR::symbolType::TraitDictionaryContract:
+        case ASR::symbolType::GenericTypeExtension:
             // Runtime dependencies belong to the specialized procedures.
             return std::make_pair(nullptr, size_t(0));
         case ASR::symbolType::IntentOutReset:
@@ -13902,6 +13909,9 @@ SymbolTable *symbol_parent_symtab(const ASR::symbol_t *f)
         }
         case ASR::symbolType::TraitDictionary: {
             return ASR::down_cast<ASR::TraitDictionary_t>(f)->m_symtab->parent;
+        }
+        case ASR::symbolType::GenericTypeExtension: {
+            return ASR::down_cast<ASR::GenericTypeExtension_t>(f)->m_symtab->parent;
         }
         case ASR::symbolType::IntentOutReset: {
             return ASR::down_cast<ASR::IntentOutReset_t>(f)->m_parent_symtab;
@@ -14021,6 +14031,9 @@ SymbolTable *symbol_symtab(const ASR::symbol_t *f)
         }
         case ASR::symbolType::TraitDictionary: {
             return ASR::down_cast<ASR::TraitDictionary_t>(f)->m_symtab;
+        }
+        case ASR::symbolType::GenericTypeExtension: {
+            return ASR::down_cast<ASR::GenericTypeExtension_t>(f)->m_symtab;
         }
         case ASR::symbolType::IntentOutReset: {
             return nullptr;

@@ -9045,15 +9045,47 @@ public:
         ASR::symbol_t *package = current_scope->get_symbol(to_lower(x.m_name));
         if (!ASRUtils::generic_type_package(package)) return;
         SymbolTable *old_scope = current_scope;
-        current_scope = ASR::down_cast<ASR::Template_t>(package)->m_symtab;
+        SymbolTable *pkg_scope = ASR::down_cast<ASR::Template_t>(package)->m_symtab;
+        const auto &pkg_ast = generic_type_packages.at(&x);
+        std::set<std::string> cond_only_procs = generic_conditional_only_procedures(pkg_ast);
+        current_scope = pkg_scope;
         for (size_t i = 0; i < x.n_contains; i++) {
+            const char *proc_name = program_unit_name(*x.m_contains[i]);
+            if (proc_name && cond_only_procs.count(to_lower(proc_name))) continue;
             try {
                 this->visit_program_unit(*x.m_contains[i]);
             } catch (const SemanticAbort &a) {
-                current_scope = ASR::down_cast<ASR::Template_t>(package)->m_symtab;
+                current_scope = pkg_scope;
                 if (!compiler_options.continue_compilation) {
                     current_scope = old_scope;
                     throw a;
+                }
+            }
+        }
+        size_t ext_idx = 0;
+        for (auto *implements : pkg_ast.implements) {
+            if (implements->n_with_constraints == 0) continue;
+            std::string ext_name = "__extension_" + std::to_string(ext_idx++);
+            ASR::symbol_t *ext_sym = pkg_scope->get_symbol(ext_name);
+            if (!ext_sym || !ASR::is_a<ASR::GenericTypeExtension_t>(*ext_sym)) continue;
+            SymbolTable *ext_scope = ASR::down_cast<ASR::GenericTypeExtension_t>(ext_sym)->m_symtab;
+            std::map<std::string, bool> ext_bound_procs;
+            generic_type_bound_procedures(implements->m_procedures,
+                implements->n_procedures, ext_bound_procs);
+            current_scope = ext_scope;
+            for (size_t i = 0; i < x.n_contains; i++) {
+                const char *proc_name = program_unit_name(*x.m_contains[i]);
+                if (!proc_name) continue;
+                std::string lowered = to_lower(proc_name);
+                if (!cond_only_procs.count(lowered) || !ext_bound_procs.count(lowered)) continue;
+                try {
+                    this->visit_program_unit(*x.m_contains[i]);
+                } catch (const SemanticAbort &a) {
+                    current_scope = ext_scope;
+                    if (!compiler_options.continue_compilation) {
+                        current_scope = old_scope;
+                        throw a;
+                    }
                 }
             }
         }

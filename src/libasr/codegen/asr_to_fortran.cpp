@@ -965,7 +965,8 @@ public:
                     is_a<ASR::TraitWitness_t>(*item.second) ||
                     is_a<ASR::TraitErasure_t>(*item.second) ||
                     is_a<ASR::TraitDictionaryContract_t>(*item.second) ||
-                    is_a<ASR::TraitDictionary_t>(*item.second)) {
+                    is_a<ASR::TraitDictionary_t>(*item.second) ||
+                    is_a<ASR::GenericTypeExtension_t>(*item.second)) {
                 visit_symbol(*item.second);
                 r += src;
                 r += "\n";
@@ -1613,6 +1614,10 @@ public:
             ASRUtils::symbol_name(x.m_implementation) + "\n";
     }
 
+    void visit_GenericTypeExtension(const ASR::GenericTypeExtension_t &x) {
+        src = indent + "! conditional generic extension " + x.m_name + "\n";
+    }
+
     void visit_TraitDictionaryValue(const ASR::TraitDictionaryValue_t &x) {
         src = "trait_dictionary(" + std::string(ASRUtils::symbol_name(x.m_dictionary)) + ")";
     }
@@ -1830,11 +1835,13 @@ public:
                 ASR::is_a<ASR::TraitErasure_t>(*symbol) ||
                 ASR::is_a<ASR::TraitDictionaryContract_t>(*symbol) ||
                 ASR::is_a<ASR::TraitDictionary_t>(*symbol) ||
+                ASR::is_a<ASR::GenericTypeExtension_t>(*symbol) ||
                 (owner && (ASR::is_a<ASR::TraitRuntimeContract_t>(*owner) ||
                            ASR::is_a<ASR::Trait_t>(*owner) ||
                            ASR::is_a<ASR::TraitErasure_t>(*owner) ||
                            ASR::is_a<ASR::TraitDictionaryContract_t>(*owner) ||
-                           ASR::is_a<ASR::TraitDictionary_t>(*owner)))) return;
+                           ASR::is_a<ASR::TraitDictionary_t>(*owner) ||
+                           ASR::is_a<ASR::GenericTypeExtension_t>(*owner)))) return;
         // Skip internal  helper symbols that are not valid Fortran identifiers in a USE ONLY list.
         if ((std::string(x.m_name).find('@') != std::string::npos && !is_specific_import(x)) ||
             std::string(x.m_original_name).find('@') != std::string::npos) {
