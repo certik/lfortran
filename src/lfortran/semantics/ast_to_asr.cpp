@@ -475,7 +475,10 @@ void compute_function_purity_flags(ASR::TranslationUnit_t &tu) {
 
         FunctionPurityAnalyzer analyzer(fn->m_symtab);
         if (has_persistent_local_vars(fn->m_symtab) ||
-                has_implicitly_finalized_vars(fn->m_symtab)) {
+                has_implicitly_finalized_vars(fn->m_symtab) ||
+                ASRUtils::has_trait_out_cleanup(*fn) ||
+                ASRUtils::has_trait_component_cleanup(fn->m_symtab) ||
+                ASR::has_trait_lifecycle_effects(*fn)) {
             analyzer.mark_impure();
         }
         for (size_t i = 0; i < fn->n_body; i++) {
@@ -486,6 +489,15 @@ void compute_function_purity_flags(ASR::TranslationUnit_t &tu) {
         analyzed_functions.push_back(fn);
         if (!analyzer.callees.empty()) {
             direct_callees[fn] = std::move(analyzer.callees);
+        }
+    }
+
+    ASR::TraitLifecycleSummary trait_summary(tu.m_symtab);
+    for (ASR::Function_t *fn : analyzed_functions) {
+        if (ASR::TraitLifecycleSummary::analyzable(*fn) &&
+                trait_summary.effect(*fn) == ASR::TraitLifecycleSummary::Effect::Lifecycle) {
+            fn->m_deterministic = false;
+            fn->m_side_effect_free = false;
         }
     }
 
@@ -525,7 +537,10 @@ void analyze_function_purity_local(ASR::Function_t &fn) {
     }
     FunctionPurityAnalyzer analyzer(fn.m_symtab);
     if (has_persistent_local_vars(fn.m_symtab) ||
-            has_implicitly_finalized_vars(fn.m_symtab)) {
+            has_implicitly_finalized_vars(fn.m_symtab) ||
+            ASRUtils::has_trait_out_cleanup(fn) ||
+            ASRUtils::has_trait_component_cleanup(fn.m_symtab) ||
+            ASR::has_trait_lifecycle_effects(fn)) {
         analyzer.mark_impure();
     }
     for (size_t i = 0; i < fn.n_body; i++) {
