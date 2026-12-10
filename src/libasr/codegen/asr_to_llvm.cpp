@@ -9899,6 +9899,24 @@ public:
                 for (size_t i = 0; i < co->n_procs; i++) {
                     if (matches_proc(co->m_procs[i])) return true;
                 }
+            } else if (ASR::is_a<ASR::TraitImplementation_t>(*s)) {
+                const ASR::TraitImplementation_t *ti = ASR::down_cast<ASR::TraitImplementation_t>(s);
+                for (size_t i = 0; i < ti->n_bindings; i++) {
+                    if (matches_proc(ti->m_bindings[i].m_procedure)) return true;
+                }
+            } else if (ASR::is_a<ASR::TraitWitness_t>(*s)) {
+                const ASR::TraitWitness_t *tw = ASR::down_cast<ASR::TraitWitness_t>(s);
+                for (size_t i = 0; i < tw->n_procedures; i++) {
+                    if (matches_proc(tw->m_procedures[i])) return true;
+                }
+            } else if (ASR::is_a<ASR::TraitDictionary_t>(*s)) {
+                const ASR::TraitDictionary_t *td = ASR::down_cast<ASR::TraitDictionary_t>(s);
+                for (size_t i = 0; i < td->n_procedures; i++) {
+                    if (matches_proc(td->m_procedures[i])) return true;
+                }
+            } else if (ASR::is_a<ASR::TraitErasure_t>(*s)) {
+                const ASR::TraitErasure_t *te = ASR::down_cast<ASR::TraitErasure_t>(s);
+                if (matches_proc(te->m_procedure)) return true;
             } else if (ASR::is_a<ASR::Struct_t>(*s)) {
                 const ASR::Struct_t *st = ASR::down_cast<ASR::Struct_t>(s);
                 for (size_t i = 0; i < st->n_member_functions; i++) {
