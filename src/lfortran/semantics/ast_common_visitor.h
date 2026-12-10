@@ -31852,6 +31852,65 @@ public:
     // `exact` matches the characteristics of a dummy argument or result of
     // an actual procedure: no passed-object adaptation or conversion to a
     // trait object applies.
+    bool bind_symbolic_generic_struct_args(ASR::Struct_t *formal_st,
+            ASR::Struct_t *actual_st,
+            std::map<std::string, std::pair<ASR::ttype_t*, ASR::symbol_t*>> &type_subs) {
+        auto *formal_meta = ASRUtils::generic_type_instance(*formal_st);
+        auto *actual_meta = ASRUtils::generic_type_instance(*actual_st);
+        if (!formal_meta || !actual_meta ||
+                ASRUtils::generic_instance_definition(*formal_meta) !=
+                    ASRUtils::generic_instance_definition(*actual_meta) ||
+                formal_meta->n_arguments != actual_meta->n_arguments) {
+            return false;
+        }
+        for (size_t i = 0; i < formal_meta->n_arguments; i++) {
+            ASR::ttype_t *fa = formal_meta->m_arguments[i].m_type;
+            ASR::symbol_t *fd = formal_meta->m_arguments[i].m_type_declaration;
+            ASR::ttype_t *aa = actual_meta->m_arguments[i].m_type;
+            ASR::symbol_t *ad = actual_meta->m_arguments[i].m_type_declaration;
+            if (fa && ASR::is_a<ASR::TypeParameter_t>(*fa)) {
+                std::string param = ASR::down_cast<ASR::TypeParameter_t>(fa)->m_param;
+                auto &bound = type_subs[param];
+                if (bound.first != nullptr) {
+                    if (ad) {
+                        if (!bound.second ||
+                                ASRUtils::symbol_get_past_external(bound.second) !=
+                                    ASRUtils::symbol_get_past_external(ad)) {
+                            return false;
+                        }
+                    } else if (!ASRUtils::types_equal(bound.first, aa, nullptr, nullptr)) {
+                        return false;
+                    }
+                } else {
+                    bound.first = ASRUtils::duplicate_type(al, aa);
+                    bound.second = ad;
+                }
+            } else if (fd) {
+                ASR::symbol_t *fd_past = ASRUtils::symbol_get_past_external(fd);
+                ASR::symbol_t *ad_past = ad ? ASRUtils::symbol_get_past_external(ad) : nullptr;
+                if (!fd_past || !ad_past) return false;
+                if (ASR::is_a<ASR::Struct_t>(*fd_past) &&
+                        ASRUtils::is_symbolic_generic_instance(
+                            *ASR::down_cast<ASR::Struct_t>(fd_past))) {
+                    if (!ASR::is_a<ASR::Struct_t>(*ad_past) ||
+                            !bind_symbolic_generic_struct_args(
+                                ASR::down_cast<ASR::Struct_t>(fd_past),
+                                ASR::down_cast<ASR::Struct_t>(ad_past), type_subs)) {
+                        return false;
+                    }
+                } else if (fa && aa && ASR::is_a<ASR::TraitObjectType_t>(*fa) &&
+                        ASR::is_a<ASR::TraitObjectType_t>(*aa)) {
+                    if (!ASRUtils::trait_contracts_equal(fa, aa)) return false;
+                } else if (fd_past != ad_past) {
+                    return false;
+                }
+            } else if (ad || !ASRUtils::types_equal(fa, aa, nullptr, nullptr)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     bool bind_type_parameter_from_actual(ASR::ttype_t *formal_type,
             ASR::expr_t *actual_expr,
             std::map<std::string, std::pair<ASR::ttype_t*, ASR::symbol_t*>> &type_subs,
@@ -31910,6 +31969,8 @@ public:
                 bound.second = actual_parameter;
             } else if (ASR::is_a<ASR::StructType_t>(*actual_type)) {
                 bound.second = ASRUtils::get_struct_sym_from_struct_expr(actual_expr);
+            } else if (ASR::is_a<ASR::TraitObjectType_t>(*actual_type)) {
+                bound.second = ASR::down_cast<ASR::TraitObjectType_t>(actual_type)->m_contract;
             }
             return true;
         }
@@ -31969,40 +32030,7 @@ public:
                 auto *formal_st = ASR::down_cast<ASR::Struct_t>(formal_sym);
                 auto *actual_st = ASR::down_cast<ASR::Struct_t>(actual_sym);
                 if (ASRUtils::is_symbolic_generic_instance(*formal_st)) {
-                    auto *formal_meta = ASRUtils::generic_type_instance(*formal_st);
-                    auto *actual_meta = ASRUtils::generic_type_instance(*actual_st);
-                    if (!actual_meta ||
-                            ASRUtils::generic_instance_definition(*formal_meta) !=
-                                ASRUtils::generic_instance_definition(*actual_meta) ||
-                            formal_meta->n_arguments != actual_meta->n_arguments) {
-                        return false;
-                    }
-                    for (size_t i = 0; i < formal_meta->n_arguments; i++) {
-                        ASR::ttype_t *fa = formal_meta->m_arguments[i].m_type;
-                        ASR::ttype_t *aa = actual_meta->m_arguments[i].m_type;
-                        ASR::symbol_t *ad = actual_meta->m_arguments[i].m_type_declaration;
-                        if (fa && ASR::is_a<ASR::TypeParameter_t>(*fa)) {
-                            std::string param = ASR::down_cast<ASR::TypeParameter_t>(fa)->m_param;
-                            auto &bound = type_subs[param];
-                            if (bound.first != nullptr) {
-                                if (ad) {
-                                    if (!bound.second ||
-                                            ASRUtils::symbol_get_past_external(bound.second) !=
-                                                ASRUtils::symbol_get_past_external(ad)) {
-                                        return false;
-                                    }
-                                } else if (!ASRUtils::types_equal(bound.first, aa, nullptr, nullptr)) {
-                                    return false;
-                                }
-                            } else {
-                                bound.first = ASRUtils::duplicate_type(al, aa);
-                                bound.second = ad;
-                            }
-                        } else if (!ASRUtils::types_equal(fa, aa, nullptr, nullptr)) {
-                            return false;
-                        }
-                    }
-                    return true;
+                    return bind_symbolic_generic_struct_args(formal_st, actual_st, type_subs);
                 }
             }
         }
@@ -41641,11 +41669,13 @@ public:
             // makes the instance symbolic (see symbolic_generic_instance).
             if (definition && ASR::is_a<ASR::Variable_t>(*definition) &&
                     ASR::is_a<ASR::TypeParameter_t>(*ASRUtils::symbol_type(definition))) {
-                ASR::Template_t *owner_pkg = ASRUtils::generic_type_package(
-                    ASRUtils::get_asr_owner(definition));
-                if (owner_pkg && !ASRUtils::generic_type_definition(*owner_pkg)) {
-                    trait_call_error("generic type arguments that are generic type parameters "
-                        "are not implemented yet", loc);
+                ASR::symbol_t *owner = ASRUtils::get_asr_owner(definition);
+                if (owner && ASR::is_a<ASR::Template_t>(*owner)) {
+                    auto *owner_tpl = ASR::down_cast<ASR::Template_t>(owner);
+                    if (current_scope == owner_tpl->m_symtab) {
+                        trait_call_error("generic type arguments that are generic type parameters "
+                            "are not implemented yet", loc);
+                    }
                 }
             }
             if (trait_binder) {
@@ -41713,6 +41743,10 @@ public:
                     "argument; use class(character(len=:)) instead", loc);
             }
             if (ASR::is_a<ASR::TraitObjectType_t>(*element)) {
+                if (ASRUtils::trait_object_binder(element)) {
+                    trait_call_error("a trait-parameter existential type is not implemented "
+                        "yet as a generic type argument", loc);
+                }
                 ASR::symbol_t *contract = ASR::down_cast<ASR::TraitObjectType_t>(element)->m_contract;
                 return {ASRUtils::duplicate_type(al, element), contract};
             }

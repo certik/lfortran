@@ -2496,7 +2496,8 @@ public:
 
     ASR::ttype_t* fix_substituted_trait_type(ASR::Variable_t* x,
             ASR::ttype_t* type) {
-        if (!type) {
+        if (!type || !ASR::is_a<ASR::TypeParameter_t>(
+                *ASRUtils::extract_type(x->m_type))) {
             return type;
         }
         ASR::ttype_t *elem = ASRUtils::extract_type(type);

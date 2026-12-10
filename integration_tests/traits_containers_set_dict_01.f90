@@ -33,6 +33,7 @@ module traits_containers_set_dict_01_m
     contains
         procedure :: register => di_register
         procedure :: resolve => di_resolve
+        procedure :: try_resolve => di_try_resolve
         procedure :: has => di_has
     end type DIContainer
 
@@ -76,6 +77,21 @@ contains
         fact = self%factories%get(name)
         val = fact%create(seed)
     end function di_resolve
+
+    subroutine di_try_resolve(self, name, seed, val, found)
+        DIContainer, intent(in) :: self
+        class(character(len=:)), intent(in) :: name
+        integer, intent(in) :: seed
+        integer, intent(out) :: val
+        logical, intent(out) :: found
+        class(IFactory) :: fact
+        call self%factories%lookup(name, fact, found)
+        if (found) then
+            val = fact%create(seed)
+        else
+            val = -1
+        end if
+    end subroutine di_try_resolve
 
     logical function di_has(self, name) result(found)
         DIContainer, intent(in) :: self
@@ -273,6 +289,8 @@ contains
 
     subroutine test_dict_di_container()
         DIContainer :: di
+        integer :: val
+        logical :: found
 
         call di%register("adder", OffsetFactory(100))
         call di%register("scaler", ScaleFactory(7))
@@ -293,6 +311,12 @@ contains
         ! Overwrite an existing factory with a different concrete type
         call di%register("adder", ScaleFactory(10))
         if (di%resolve("adder", 5) /= 50) error stop 405
+
+        ! lookup with trait-object intent(out) value
+        call di%try_resolve("adder", 7, val, found)
+        if (.not. found .or. val /= 70) error stop 408
+        call di%try_resolve("missing", 7, val, found)
+        if (found .or. val /= -1) error stop 409
     end subroutine test_dict_di_container
 
     subroutine test_custom_hashable_key()
