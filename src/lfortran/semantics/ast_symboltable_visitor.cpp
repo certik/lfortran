@@ -3745,8 +3745,17 @@ public:
                             AST::is_a<AST::AttrTraitClass_t>(*return_type->m_attr)) {
                         Vec<ASR::dimension_t> dims;
                         dims.reserve(al, 0);
+                        bool is_alloc = assgnd_allocatable.count(return_var_name) > 0;
+                        bool is_ptr = assgnd_pointer.count(return_var_name) > 0;
+                        for (size_t i = 0; i < x.n_attributes; i++) {
+                            if (AST::is_a<AST::SimpleAttribute_t>(*x.m_attributes[i])) {
+                                auto *sa = AST::down_cast<AST::SimpleAttribute_t>(x.m_attributes[i]);
+                                if (sa->m_attr == AST::simple_attributeType::AttrAllocatable) is_alloc = true;
+                                else if (sa->m_attr == AST::simple_attributeType::AttrPointer) is_ptr = true;
+                            }
+                        }
                         type = determine_type(x.base.base.loc, return_var_name,
-                            return_type->m_attr, false, false, dims, nullptr,
+                            return_type->m_attr, is_ptr, is_alloc, dims, nullptr,
                             type_decl, current_procedure_abi_type);
                         break;
                     }
@@ -3793,6 +3802,41 @@ public:
                         type = ASRUtils::make_StructType_t_util(al, x.base.base.loc, v, true);
                         type_decl = v;
                     }
+                    break;
+                }
+                case (AST::decl_typeType::TypeClass) : {
+                    bool is_alloc = assgnd_allocatable.count(return_var_name) > 0;
+                    bool is_ptr = assgnd_pointer.count(return_var_name) > 0;
+                    for (size_t i = 0; i < x.n_attributes; i++) {
+                        if (AST::is_a<AST::SimpleAttribute_t>(*x.m_attributes[i])) {
+                            auto *sa = AST::down_cast<AST::SimpleAttribute_t>(x.m_attributes[i]);
+                            if (sa->m_attr == AST::simple_attributeType::AttrAllocatable) is_alloc = true;
+                            else if (sa->m_attr == AST::simple_attributeType::AttrPointer) is_ptr = true;
+                        }
+                    }
+                    auto *declaration = return_type->m_name
+                        ? ASRUtils::symbol_get_past_external(current_scope->resolve_symbol(
+                            to_lower(return_type->m_name))) : nullptr;
+                    bool trait_storage = declaration && ASR::is_a<ASR::Trait_t>(*declaration);
+                    if (!trait_storage && declaration && ASR::is_a<ASR::Variable_t>(*declaration)) {
+                        auto *var_type = ASRUtils::type_get_past_array(
+                            ASR::down_cast<ASR::Variable_t>(declaration)->m_type);
+                        trait_storage = ASR::is_a<ASR::TypeParameter_t>(*var_type) &&
+                            ASR::down_cast<ASR::TypeParameter_t>(var_type)->m_deferred_attr ==
+                                ASR::deferred_type_attrType::TraitParameter;
+                    }
+                    if (!is_alloc && !is_ptr && !trait_storage) {
+                        diag.add(diag::Diagnostic(
+                            "CLASS variable '" + return_var_name + "' must be dummy, allocatable or pointer",
+                            diag::Level::Error, diag::Stage::Semantic, {
+                                diag::Label("", {x.base.base.loc})}));
+                        throw SemanticAbort();
+                    }
+                    Vec<ASR::dimension_t> dims;
+                    dims.reserve(al, 0);
+                    type = determine_type(x.base.base.loc, return_var_name,
+                        (AST::decl_attribute_t*)return_type, is_ptr, is_alloc, dims, nullptr,
+                        type_decl, current_procedure_abi_type);
                     break;
                 }
                 default :
@@ -3867,7 +3911,12 @@ public:
                 Vec<ASR::dimension_t> dummy_dims;
                 dummy_dims.reserve(al, 0);
                 ASR::symbol_t* dummy_type_decl = nullptr;
-                return_variable->m_type = determine_type(x.base.base.loc, return_var_name, (AST::decl_attribute_t*)return_type, false, false, dummy_dims, nullptr, dummy_type_decl, current_procedure_abi_type);
+                AST::decl_attribute_t *attr = (return_type->m_type == AST::decl_typeType::TypeType &&
+                    return_type->m_attr && AST::is_a<AST::AttrTraitClass_t>(*return_type->m_attr))
+                    ? return_type->m_attr : (AST::decl_attribute_t*)return_type;
+                return_variable->m_type = determine_type(x.base.base.loc, return_var_name,
+                    attr, is_ptr_standalone, is_alloc_standalone, dummy_dims, nullptr,
+                    dummy_type_decl, current_procedure_abi_type);
             }
 
             if (is_alloc_standalone && !ASRUtils::is_allocatable(return_variable->m_type)) {

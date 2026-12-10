@@ -12126,6 +12126,13 @@ public:
                             ? ASRUtils::symbol_get_past_external(current_scope->resolve_symbol(
                                 to_lower(sym_type->m_name))) : nullptr;
                         bool trait_storage = declaration && ASR::is_a<ASR::Trait_t>(*declaration);
+                        if (!trait_storage && declaration && ASR::is_a<ASR::Variable_t>(*declaration)) {
+                            auto *var_type = ASRUtils::type_get_past_array(
+                                ASR::down_cast<ASR::Variable_t>(declaration)->m_type);
+                            trait_storage = ASR::is_a<ASR::TypeParameter_t>(*var_type) &&
+                                ASR::down_cast<ASR::TypeParameter_t>(var_type)->m_deferred_attr ==
+                                    ASR::deferred_type_attrType::TraitParameter;
+                        }
                         if (!is_argument && !is_allocatable && !is_pointer && !trait_storage) {
                             diag.add(Diagnostic(
                                 "CLASS variable '" + std::string(s.m_name) + "' must be dummy, allocatable or pointer",
@@ -12156,6 +12163,10 @@ public:
                     type = determine_type(x.base.base.loc, sym, x.m_vartype, is_pointer,
                         is_allocatable, dims, &(x.m_syms[i]), type_declaration, s_abi,
                         (s_intent != ASRUtils::intent_local) || is_argument, is_dimension_star, is_assumed_rank);
+                }
+                if (!is_allocatable && !is_pointer && ASRUtils::is_trait_owner(type)) {
+                    is_allocatable = true;
+                    check_allocatable_pointer_conflicts();
                 }
                 if (corank > 0
                         && (ASR::is_a<ASR::CPtr_t>(*ASRUtils::extract_type(type))
@@ -32745,6 +32756,11 @@ public:
             const Location &loc, bool pointer, bool allocatable,
             Vec<ASR::dimension_t> &dims, bool is_argument, bool assumed_rank,
             ASR::symbol_t *trait_binder = nullptr) {
+        // C1 (scalars): a scalar class(P) local, module variable, component, or
+        // function result without pointer owns its value as if allocatable.
+        if (!dims.size() && !assumed_rank && !is_argument && !pointer) {
+            allocatable = true;
+        }
         bool assumed_shape = dims.size() && !assumed_rank;
         for (size_t i = 0; i < dims.size(); i++) {
             if (dims[i].m_length) assumed_shape = false;

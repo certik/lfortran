@@ -362,12 +362,6 @@ semantic error: type-set trait composition is not implemented yet
 1774 |     function unused{IValue + integer :: T}(x) result(r)
      |                     ^^^^^^^^^^^^^^^^^^^^^ 
 
-semantic error: runtime trait objects currently require a scalar dummy
-    --> tests/errors/continue_compilation_traits_01.f90:1824:26
-     |
-1824 |         class(IValue) :: object
-     |                          ^^^^^^ 
-
 semantic error: runtime trait arrays other than assumed-shape dummy arguments without the allocatable or pointer attribute and deferred-shape allocatable dummy arguments, local variables and components are not implemented yet
     --> tests/errors/continue_compilation_traits_01.f90:1989:9
      |
@@ -468,12 +462,6 @@ semantic error: standalone pointer attribute declaration requires `--implicit-in
 2213 |         pointer :: object
      |         ^^^^^^^^^^^^^^^^^ 
 
-semantic error: runtime trait objects currently require a scalar dummy
-    --> tests/errors/continue_compilation_traits_01.f90:2324:26
-     |
-2324 |         class(IValue) :: owner
-     |                          ^^^^^ 
-
 semantic error: incompatible declarations of trait method 'count': argument 'a' has different array shapes
     --> tests/errors/continue_compilation_traits_01.f90:2358:5 - 2359:18
      |
@@ -507,12 +495,6 @@ semantic error: bind(c) allocatable runtime trait dummies are not implemented ye
      |
 2548 |         class(IValue), allocatable, intent(inout) :: slot
      |                                                      ^^^^ 
-
-semantic error: runtime trait function results require uninitialized scalar allocatable storage
-    --> tests/errors/continue_compilation_traits_01.f90:2571:26
-     |
-2571 |         class(IValue) :: object
-     |                          ^^^^^^ 
 
 semantic error: runtime trait function results require uninitialized scalar allocatable storage
     --> tests/errors/continue_compilation_traits_01.f90:2574:39
@@ -571,12 +553,6 @@ semantic error: Dummy argument 'view' not defined
      |
 3068 |        end subroutine
      | ...^^^^^^^^^^^^^^^^^^ 
-
-semantic error: runtime trait objects currently require a scalar dummy
-    --> tests/errors/continue_compilation_traits_01.f90:3070:25
-     |
-3070 |         class(A + B) :: view
-     |                         ^^^^ 
 
 semantic error: runtime trait function results require uninitialized scalar allocatable storage
     --> tests/errors/continue_compilation_traits_01.f90:3073:34
@@ -871,12 +847,6 @@ semantic error: initializer 'make' must return a nonpointer, nonallocatable scal
      |
 4451 |         initial :: make
      |         ^^^^^^^^^^^^^^^^ 
-
-semantic error: runtime trait components currently require allocatable or pointer storage
-    --> tests/errors/continue_compilation_traits_01.f90:4474:9
-     |
-4474 |         class(IValue) :: item
-     |         ^^^^^^^^^^^^^^^^^^^^^ 
 
 semantic error: runtime trait arrays other than assumed-shape dummy arguments without the allocatable or pointer attribute and deferred-shape allocatable dummy arguments, local variables and components are not implemented yet
     --> tests/errors/continue_compilation_traits_01.f90:4488:9
