@@ -5145,6 +5145,7 @@ RUN(NAME getpid_01 LABELS gfortran llvm EXTRA_ARGS --implicit-interface)
 RUN(NAME read_internal_end_01 LABELS gfortran llvm)
 RUN(NAME array_index_struct_ptr_01 LABELS gfortran llvm)
 RUN(NAME associate_component_array_01 LABELS gfortran llvm EXTRA_ARGS --realloc-lhs-arrays)
+RUN(NAME associate_definable_01 LABELS gfortran llvm)
 RUN(NAME string_pointer_null_01 LABELS gfortran llvm)
 RUN(NAME getenv_01 LABELS gfortran llvm) # GNU GETENV subroutine
 RUN(NAME getcwd_02 LABELS gfortran llvm) # GNU GETCWD function

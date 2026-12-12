@@ -28452,6 +28452,108 @@ public:
     // value (F2018 11.1.3.3).
     std::set<ASR::symbol_t*> expression_associate_variables;
 
+    // An associate name whose selector is a nondefinable variable (such as an
+    // INTENT(IN) nonpointer dummy argument, a PROTECTED variable outside its
+    // module, or a nonpointer subobject of one) (F2018 11.1.3.3, 9.2).
+    std::set<ASR::symbol_t*> readonly_associate_variables;
+
+    bool is_nondefinable_associate(ASR::expr_t *expression) {
+        if (!expression) return false;
+        // Defining a pointer component's target does not define the associate
+        // name itself (F2018 9.2, 11.1.3.3).
+        if (designator_traverses_pointer(expression, false)) return false;
+        ASR::symbol_t *base = extract_assignment_base_symbol(expression);
+        if (!base) return false;
+        ASR::symbol_t *resolved = ASRUtils::symbol_get_past_external(base);
+        auto in_set = [&](const std::set<ASR::symbol_t*> &s) {
+            return s.count(base) || (resolved && resolved != base && s.count(resolved));
+        };
+        return in_set(non_definable_associate_variables) ||
+               in_set(expression_associate_variables) ||
+               in_set(readonly_associate_variables);
+    }
+
+    void check_association_definable(ASR::expr_t *expression) {
+        if (is_nondefinable_associate(expression)) {
+            diag.add(diag::Diagnostic(
+                "an associate name with a nondefinable selector "
+                "cannot appear in a variable definition context",
+                diag::Level::Error, diag::Stage::Semantic,
+                {diag::Label("", {expression->base.loc})}));
+            throw SemanticAbort();
+        }
+    }
+
+    // Whether an expression designates a definable variable (F2018 9.2).
+    // Walks array items, components, substrings, complex parts, and sections
+    // without assuming a Var base.
+    bool is_expr_definable(ASR::expr_t *expr) {
+        if (!expr) return false;
+        switch (expr->type) {
+            case ASR::exprType::Var: {
+                ASR::symbol_t *sym = ASR::down_cast<ASR::Var_t>(expr)->m_v;
+                if (non_definable_associate_variables.count(sym) ||
+                        expression_associate_variables.count(sym) ||
+                        readonly_associate_variables.count(sym)) {
+                    return false;
+                }
+                ASR::symbol_t *resolved = ASRUtils::symbol_get_past_external(sym);
+                if (!resolved || !ASR::is_a<ASR::Variable_t>(*resolved)) return false;
+                if (resolved != sym &&
+                        (non_definable_associate_variables.count(resolved) ||
+                         expression_associate_variables.count(resolved) ||
+                         readonly_associate_variables.count(resolved))) {
+                    return false;
+                }
+                ASR::Variable_t *v = ASR::down_cast<ASR::Variable_t>(resolved);
+                // Outside its module and that module's descendants, a
+                // nonpointer PROTECTED variable is not definable (F2018
+                // 8.5.15); a submodule is a descendant.
+                ASR::Module_t *owner = ASRUtils::get_sym_module0(resolved);
+                bool protected_here = sym != resolved && v->m_is_protected
+                    && !ASRUtils::is_pointer(v->m_type)
+                    && !(owner != nullptr
+                        && is_scope_in_module(current_scope, owner->m_name));
+                return v->m_storage != ASR::storage_typeType::Parameter
+                    && (v->m_intent != ASR::intentType::In
+                        || ASRUtils::is_pointer(v->m_type))
+                    && !protected_here;
+            }
+            case ASR::exprType::StringItem:
+                return is_expr_definable(ASR::down_cast<ASR::StringItem_t>(expr)->m_arg);
+            case ASR::exprType::StringSection:
+                return is_expr_definable(ASR::down_cast<ASR::StringSection_t>(expr)->m_arg);
+            case ASR::exprType::ArrayItem: {
+                auto *item = ASR::down_cast<ASR::ArrayItem_t>(expr);
+                if (ASRUtils::is_array_indexed_with_array_indices(item)) return false;
+                return is_expr_definable(item->m_v);
+            }
+            case ASR::exprType::ArraySection: {
+                auto *sec = ASR::down_cast<ASR::ArraySection_t>(expr);
+                if (ASRUtils::is_array_indexed_with_array_indices(sec)) return false;
+                return is_expr_definable(sec->m_v);
+            }
+            case ASR::exprType::ArrayPhysicalCast:
+                return is_expr_definable(ASR::down_cast<ASR::ArrayPhysicalCast_t>(expr)->m_arg);
+            case ASR::exprType::ComplexRe:
+                return is_expr_definable(ASR::down_cast<ASR::ComplexRe_t>(expr)->m_arg);
+            case ASR::exprType::ComplexIm:
+                return is_expr_definable(ASR::down_cast<ASR::ComplexIm_t>(expr)->m_arg);
+            case ASR::exprType::StructInstanceMember: {
+                auto *member = ASR::down_cast<ASR::StructInstanceMember_t>(expr);
+                // Defining a pointer's target does not define its containing object.
+                return ASRUtils::is_pointer(member->m_type)
+                    || is_expr_definable(member->m_v);
+            }
+            case ASR::exprType::CoarrayRef:
+                return is_expr_definable(ASR::down_cast<ASR::CoarrayRef_t>(expr)->m_var);
+            case ASR::exprType::FunctionCall:
+                return ASRUtils::is_pointer(ASRUtils::expr_type(expr));
+            default:
+                return false;
+        }
+    }
+
     // Peel one designator/subobject wrapper from `expr`, returning the
     // underlying expression or nullptr at the base.
     static ASR::expr_t* peel_designator_part(ASR::expr_t* expr) {
@@ -28571,6 +28673,11 @@ public:
                 diag::Level::Error, diag::Stage::Semantic,
                 {diag::Label("", {object->base.loc})}));
             throw SemanticAbort();
+        }
+        if (!designator_traverses_pointer(object, false) && base &&
+                (readonly_associate_variables.count(base) ||
+                 (variable && variable != base && readonly_associate_variables.count(variable)))) {
+            check_association_definable(object);
         }
     }
 
