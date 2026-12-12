@@ -20321,7 +20321,10 @@ void Call_t_body(Allocator& al, ASR::symbol_t* a_name,
                 // concrete receiver before any backend chooses a calling ABI.
                 a_dt = ASRUtils::EXPR(ASR::make_Cast_t(al, a_dt->base.loc,
                     a_dt, ASR::cast_kindType::ClassToStruct,
-                    ASRUtils::duplicate_type(al, formal_type), nullptr, nullptr));
+                    ASRUtils::import_trait_type(al,
+                        ASRUtils::duplicate_type(al, formal_type),
+                        current_scope),
+                    nullptr, nullptr));
                 a_args[self].m_value = a_dt;
             }
         }

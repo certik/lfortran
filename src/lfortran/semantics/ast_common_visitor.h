@@ -35951,7 +35951,9 @@ public:
             auto *value = i == self
                 ? ASRUtils::EXPR(ASR::make_Cast_t(al, loc, args[i],
                     ASR::cast_kindType::ClassToStruct,
-                    ASRUtils::duplicate_type(al, receiver_type), nullptr, nullptr))
+                    ASRUtils::import_trait_type(al,
+                        ASRUtils::duplicate_type(al, receiver_type), scope),
+                    nullptr, nullptr))
                 : args[i];
             actuals.push_back(al, ASR::call_arg_t{loc, value});
         }

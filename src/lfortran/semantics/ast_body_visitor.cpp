@@ -8335,7 +8335,9 @@ public:
                     if (!seen_guards.insert({nominal, is_class}).second) {
                         trait_call_error("duplicate nominal select type guard", loc);
                     }
-                    type = ASRUtils::make_StructType_t_util(al, loc, type_symbol, !is_class);
+                    type = ASRUtils::import_trait_type(al,
+                        ASRUtils::make_StructType_t_util(al, loc, type_symbol, !is_class),
+                        current_scope);
                 } else {
                     type_symbol = view_declaration;
                 }

@@ -2548,8 +2548,10 @@ class ArrayOpVisitor: public ASR::CallReplacerOnExpressionsVisitor<ArrayOpVisito
         if (value_struct_sym == nullptr) {
             return;
         }
-        alloc_arg.m_type = ASRUtils::make_StructType_t_util(al,
-            alloc_arg.loc, value_struct_sym, true);
+        alloc_arg.m_type = ASRUtils::import_trait_type(al,
+            ASRUtils::make_StructType_t_util(al,
+                alloc_arg.loc, value_struct_sym, true),
+            current_scope);
         alloc_arg.m_sym_subclass = value_struct_sym;
     }
 
@@ -4612,8 +4614,9 @@ public:
         if (ASR::is_a<ASR::StructType_t>(*value_el_type)) {
             sym_subclass = ASRUtils::get_struct_sym_from_struct_expr(
                 x.m_value);
-            type = ASRUtils::make_StructType_t_util(al, loc, sym_subclass,
-                true);
+            type = ASRUtils::import_trait_type(al,
+                ASRUtils::make_StructType_t_util(al, loc, sym_subclass, true),
+                current_scope);
         } else {
             type = ASRUtils::duplicate_type(al, value_el_type);
         }
