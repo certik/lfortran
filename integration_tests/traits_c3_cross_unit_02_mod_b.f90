@@ -1,5 +1,5 @@
 module traits_c3_cross_unit_02_mod_b
-    use containers, only: List, Dictionary
+    use containers, only: List, Dict
     implicit none
 contains
     subroutine append_list_b(xs, v)
@@ -9,7 +9,7 @@ contains
     end subroutine append_list_b
 
     subroutine add_dict_b(d, k, v)
-        Dictionary{class(character(len=:)), integer}, intent(inout) :: d
+        Dict{class(character(len=:)), integer}, intent(inout) :: d
         character(len=*), intent(in) :: k
         integer, intent(in) :: v
         call d%set(k, v)

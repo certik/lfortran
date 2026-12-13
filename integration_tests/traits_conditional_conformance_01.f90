@@ -111,7 +111,7 @@ end module traits_conditional_conformance_01_m
 program traits_conditional_conformance_01
     use, intrinsic :: iso_fortran_env, only: int64
     use, intrinsic :: generics, only: Hasher, Equatable, Hashable, Comparable
-    use, intrinsic :: containers, only: List, Set, Dictionary, index_of, sort
+    use, intrinsic :: containers, only: List, Set, Dict, index_of, sort
     use traits_conditional_conformance_01_m
     implicit none
 
@@ -215,7 +215,7 @@ contains
 
     subroutine test_nested_containers()
         Set{List{integer}}                :: s
-        Dictionary{List{integer}, integer} :: d
+        Dict{List{integer}, integer} :: d
         List{integer}                     :: k1, k2, k3
 
         k1 = List{integer}([1, 2])
@@ -240,10 +240,10 @@ contains
     subroutine test_set_dict_conformance()
         Set{integer}                     :: s1, s2, s3
         Set{Set{integer}}                :: ss
-        Dictionary{integer, integer}     :: d1, d2
-        Set{Dictionary{integer, integer}} :: sd
-        Dictionary{integer, EqOnly}      :: de1, de2
-        Dictionary{integer, Opaque}      :: dop
+        Dict{integer, integer}     :: d1, d2
+        Set{Dict{integer, integer}} :: sd
+        Dict{integer, EqOnly}      :: de1, de2
+        Dict{integer, Opaque}      :: dop
         Opaque                           :: op_val
         Hasher                           :: h1, h2
 

@@ -1,5 +1,5 @@
 module traits_c3_cross_unit_02_mod_a
-    use containers, only: List, Dictionary
+    use containers, only: List, Dict
     implicit none
 
     type, sealed :: Bag
@@ -13,7 +13,7 @@ contains
     end function make_list_a
 
     function make_dict_a() result(d)
-        Dictionary{class(character(len=:)), integer} :: d
+        Dict{class(character(len=:)), integer} :: d
         call d%set("alpha", 1)
         call d%set("beta", 2)
     end function make_dict_a

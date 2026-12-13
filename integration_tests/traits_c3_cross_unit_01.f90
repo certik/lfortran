@@ -1,6 +1,6 @@
 ! C3 (TD-25): One identity of a generic type instance across program units.
 ! Verifies cross-unit identity for List{integer},
-! Dictionary{class(character(len=:)), integer}, user generic Box{Point},
+! Dict{class(character(len=:)), integer}, user generic Box{Point},
 ! and distinct conformances for Holder{Item}.
 module traits_c3_cross_unit_01_types
     implicit none
@@ -78,7 +78,7 @@ contains
 end module traits_c3_cross_unit_01_impl_b
 
 module traits_c3_cross_unit_01_mod
-    use containers, only: List, Dictionary
+    use containers, only: List, Dict
     use traits_c3_cross_unit_01_types, only: Point, Box, Holder, Item
     use traits_c3_cross_unit_01_impl_a
     implicit none
@@ -96,13 +96,13 @@ contains
     end subroutine push_int
 
     function make_str_dict() result(d)
-        Dictionary{class(character(len=:)), integer} :: d
+        Dict{class(character(len=:)), integer} :: d
         call d%set("one", 1)
         call d%set("two", 2)
     end function make_str_dict
 
     subroutine add_str_entry(d, k, v)
-        Dictionary{class(character(len=:)), integer}, intent(inout) :: d
+        Dict{class(character(len=:)), integer}, intent(inout) :: d
         character(len=*), intent(in) :: k
         integer, intent(in) :: v
         call d%set(k, v)
@@ -150,7 +150,7 @@ contains
 end module traits_c3_cross_unit_01_mod_b
 
 program traits_c3_cross_unit_01
-    use containers, only: List, Dictionary
+    use containers, only: List, Dict
     use traits_c3_cross_unit_01_types, only: Point, Box, Holder, Item
     use traits_c3_cross_unit_01_mod, only: make_int_list, push_int, &
         make_str_dict, add_str_entry, make_point_box, shift_point_box, &
@@ -159,7 +159,7 @@ program traits_c3_cross_unit_01
     implicit none
 
     List{integer} :: xs
-    Dictionary{class(character(len=:)), integer} :: d
+    Dict{class(character(len=:)), integer} :: d
     type(Box{Point}) :: b
     type(Point) :: p
     class(*), allocatable :: poly_b

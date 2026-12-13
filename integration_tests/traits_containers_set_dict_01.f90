@@ -1,6 +1,6 @@
 module traits_containers_set_dict_01_m
     use generics, only: Hasher, Hashable
-    use containers, only: List, Set, Dictionary
+    use containers, only: List, Set, Dict
     implicit none
 
     ! DI Container pattern (Sect. 4.5)
@@ -29,7 +29,7 @@ module traits_containers_set_dict_01_m
 
     type, sealed :: DIContainer
         private
-        Dictionary{class(character(len=:)), class(IFactory)} :: factories
+        Dict{class(character(len=:)), class(IFactory)} :: factories
     contains
         procedure :: register => di_register
         procedure :: resolve => di_resolve
@@ -115,7 +115,7 @@ contains
 end module traits_containers_set_dict_01_m
 
 program traits_containers_set_dict_01
-    use containers, only: List, Set, Dictionary
+    use containers, only: List, Set, Dict
     use traits_containers_set_dict_01_m
     implicit none
 
@@ -223,7 +223,7 @@ contains
     end subroutine test_set_string
 
     subroutine test_dict_word_count()
-        Dictionary{class(character(len=:)), integer} :: counts, copy_d, from_arr
+        Dict{class(character(len=:)), integer} :: counts, copy_d, from_arr
         List{class(character(len=:))} :: ks
         List{integer} :: vs
         class(character(len=:)) :: words(7)
@@ -233,7 +233,7 @@ contains
         words = [class(character(len=:)) :: &
             "to", "be", "or", "not", "to", "be", "to"]
 
-        counts = Dictionary{class(character(len=:)), integer}()
+        counts = Dict{class(character(len=:)), integer}()
         if (.not. counts%is_empty() .or. counts%size() /= 0) error stop 301
 
         do i = 1, size(words)
@@ -276,8 +276,8 @@ contains
         call copy_d%set("to", 999)
         if (counts%get("to") /= 3 .or. copy_d%get("to") /= 999) error stop 318
 
-        ! Dictionary(keys=..., values=...) initializer
-        from_arr = Dictionary( &
+        ! Dict(keys=..., values=...) initializer
+        from_arr = Dict( &
             keys=[class(character(len=:)) :: "x", "yy", "zzz"], &
             values=[10, 20, 30])
         if (from_arr%size() /= 3) error stop 319
@@ -321,7 +321,7 @@ contains
 
     subroutine test_custom_hashable_key()
         Set{Coord} :: visited
-        Dictionary{Coord, class(character(len=:))} :: labels
+        Dict{Coord, class(character(len=:))} :: labels
         Coord :: c1, c2, c3
         integer :: i
 

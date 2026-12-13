@@ -1,15 +1,15 @@
 ! C3 (TD-25) multi-file / separate-compilation test:
 ! Two separate modules and the main program all instantiate List{integer} and
-! Dictionary{class(character(len=:)), integer}, testing canonical mangling,
+! Dict{class(character(len=:)), integer}, testing canonical mangling,
 ! WeakODR/COMDAT link-time deduplication, and .mod round-tripping.
 program traits_c3_cross_unit_02
-    use containers, only: List, Dictionary
+    use containers, only: List, Dict
     use traits_c3_cross_unit_02_mod_a, only: Bag, make_list_a, make_dict_a, make_bag_a
     use traits_c3_cross_unit_02_mod_b, only: append_list_b, add_dict_b
     implicit none
 
     List{integer} :: xs
-    Dictionary{class(character(len=:)), integer} :: d
+    Dict{class(character(len=:)), integer} :: d
     type(Bag) :: my_bag
 
     xs = make_list_a()

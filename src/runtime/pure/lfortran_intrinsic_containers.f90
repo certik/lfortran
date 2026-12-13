@@ -1,13 +1,13 @@
 ! The intrinsic module `containers` (`use, intrinsic :: containers`):
 ! generic value-semantic collections `List{U}`, `Set{Hashable :: E}`,
-! `Dictionary{Hashable :: K, V}`, and free generic procedures `index_of`
+! `Dict{Hashable :: K, V}`, and free generic procedures `index_of`
 ! and `sort`.
 module lfortran_intrinsic_containers
     use, intrinsic :: iso_fortran_env, only: int64
     use, intrinsic :: generics, only: Hasher, Equatable, Hashable, Comparable
     implicit none
     private
-    public :: List, Set, Dictionary, index_of, sort
+    public :: List, Set, Dict, index_of, sort
 
     type, public, sealed :: List{U}
         private
@@ -81,7 +81,7 @@ module lfortran_intrinsic_containers
         procedure         :: hash         => set_hash
     end implements Set
 
-    type, public, sealed :: Dictionary{Hashable :: K, V}
+    type, public, sealed :: Dict{Hashable :: K, V}
         private
         K, allocatable       :: ekeys(:)
         V, allocatable       :: evals(:)
@@ -104,16 +104,16 @@ module lfortran_intrinsic_containers
         procedure :: values   => dict_values
         procedure :: key_at   => dict_key_at
         procedure :: value_at => dict_value_at
-    end type Dictionary
+    end type Dict
 
-    implements Equatable :: Dictionary{Hashable :: K, V} with Equatable :: V
+    implements Equatable :: Dict{Hashable :: K, V} with Equatable :: V
         procedure, static :: operator(==) => dict_eq
-    end implements Dictionary
+    end implements Dict
 
-    implements Hashable :: Dictionary{Hashable :: K, V} with Hashable :: V
+    implements Hashable :: Dict{Hashable :: K, V} with Hashable :: V
         procedure, static :: operator(==) => dict_eq
         procedure         :: hash         => dict_hash
-    end implements Dictionary
+    end implements Dict
 
 contains
 
@@ -669,11 +669,11 @@ contains
     end subroutine set_hash
 
     ! =========================================================================
-    ! Dictionary{Hashable :: K, V}
+    ! Dict{Hashable :: K, V}
     ! =========================================================================
 
     function dict_empty() result(self)
-        Dictionary{K, V} :: self
+        Dict{K, V} :: self
         self%used = 0
         self%n = 0
     end function dict_empty
@@ -681,10 +681,10 @@ contains
     function dict_from_arrays(keys, values) result(self)
         K, intent(in)    :: keys(:)
         V, intent(in)    :: values(:)
-        Dictionary{K, V} :: self
+        Dict{K, V} :: self
         integer          :: i
         if (size(keys) /= size(values)) then
-            error stop "Dictionary: keys and values must have the same size"
+            error stop "Dict: keys and values must have the same size"
         end if
         do i = 1, size(keys)
             call self%insert(keys(i), values(i))
@@ -692,17 +692,17 @@ contains
     end function dict_from_arrays
 
     integer function dict_size(self) result(res)
-        Dictionary{K, V}, intent(in) :: self
+        Dict{K, V}, intent(in) :: self
         res = self%n
     end function dict_size
 
     logical function dict_is_empty(self) result(res)
-        Dictionary{K, V}, intent(in) :: self
+        Dict{K, V}, intent(in) :: self
         res = (self%n == 0)
     end function dict_is_empty
 
     integer function dict_find_slot(self, key) result(s)
-        Dictionary{K, V}, intent(in) :: self
+        Dict{K, V}, intent(in) :: self
         K,                intent(in) :: key
         Hasher  :: h
         integer :: mask, e, free
@@ -725,7 +725,7 @@ contains
     end function dict_find_slot
 
     subroutine dict_make_room(self)
-        Dictionary{K, V}, intent(inout) :: self
+        Dict{K, V}, intent(inout) :: self
         K,       allocatable :: new_keys(:)
         V,       allocatable :: new_vals(:)
         logical, allocatable :: new_live(:)
@@ -781,7 +781,7 @@ contains
     end subroutine dict_make_room
 
     logical function dict_contains(self, key) result(res)
-        Dictionary{K, V}, intent(in) :: self
+        Dict{K, V}, intent(in) :: self
         K,                intent(in) :: key
         integer :: s
         res = .false.
@@ -791,7 +791,7 @@ contains
     end function dict_contains
 
     subroutine dict_insert(self, key, val)
-        Dictionary{K, V}, intent(inout) :: self
+        Dict{K, V}, intent(inout) :: self
         K,                intent(in)    :: key
         V,                intent(in)    :: val
         integer :: s
@@ -810,7 +810,7 @@ contains
     end subroutine dict_insert
 
     function dict_get(self, key, default) result(val)
-        Dictionary{K, V}, intent(in) :: self
+        Dict{K, V}, intent(in) :: self
         K,                intent(in) :: key
         V, optional,      intent(in) :: default
         V                            :: val
@@ -822,12 +822,12 @@ contains
         else if (present(default)) then
             val = default
         else
-            error stop "Dictionary: key not found"
+            error stop "Dict: key not found"
         end if
     end function dict_get
 
     subroutine dict_lookup(self, key, val, found)
-        Dictionary{K, V}, intent(in)  :: self
+        Dict{K, V}, intent(in)  :: self
         K,                intent(in)  :: key
         V,                intent(out) :: val
         logical,          intent(out) :: found
@@ -843,7 +843,7 @@ contains
     end subroutine dict_lookup
 
     subroutine dict_remove(self, key)
-        Dictionary{K, V}, intent(inout) :: self
+        Dict{K, V}, intent(inout) :: self
         K,                intent(in)    :: key
         integer :: s, e
         if (self%n == 0) return
@@ -857,7 +857,7 @@ contains
     end subroutine dict_remove
 
     subroutine dict_clear(self)
-        Dictionary{K, V}, intent(inout) :: self
+        Dict{K, V}, intent(inout) :: self
         if (allocated(self%ekeys)) deallocate(self%ekeys)
         if (allocated(self%evals)) deallocate(self%evals)
         if (allocated(self%live)) deallocate(self%live)
@@ -867,7 +867,7 @@ contains
     end subroutine dict_clear
 
     function dict_keys(self) result(res)
-        Dictionary{K, V}, intent(in) :: self
+        Dict{K, V}, intent(in) :: self
         List{K}                      :: res
         integer :: i
         if (self%n > 0) call res%reserve(self%n)
@@ -877,7 +877,7 @@ contains
     end function dict_keys
 
     function dict_values(self) result(res)
-        Dictionary{K, V}, intent(in) :: self
+        Dict{K, V}, intent(in) :: self
         List{V}                      :: res
         integer :: i
         if (self%n > 0) call res%reserve(self%n)
@@ -887,11 +887,11 @@ contains
     end function dict_values
 
     function dict_key_at(self, i) result(key)
-        Dictionary{K, V}, intent(in) :: self
+        Dict{K, V}, intent(in) :: self
         integer,          intent(in) :: i
         K                            :: key
         integer :: k, seen
-        if (i < 1 .or. i > self%n) error stop "Dictionary: index out of range"
+        if (i < 1 .or. i > self%n) error stop "Dict: index out of range"
         if (self%n == self%used) then
             key = self%ekeys(i)
             return
@@ -906,15 +906,15 @@ contains
                 end if
             end if
         end do
-        error stop "Dictionary: index out of range"
+        error stop "Dict: index out of range"
     end function dict_key_at
 
     function dict_value_at(self, i) result(val)
-        Dictionary{K, V}, intent(in) :: self
+        Dict{K, V}, intent(in) :: self
         integer,          intent(in) :: i
         V                            :: val
         integer :: k, seen
-        if (i < 1 .or. i > self%n) error stop "Dictionary: index out of range"
+        if (i < 1 .or. i > self%n) error stop "Dict: index out of range"
         if (self%n == self%used) then
             val = self%evals(i)
             return
@@ -929,11 +929,11 @@ contains
                 end if
             end if
         end do
-        error stop "Dictionary: index out of range"
+        error stop "Dict: index out of range"
     end function dict_value_at
 
     elemental function dict_eq(lhs, rhs) result(res)
-        Dictionary{K, V}, intent(in) :: lhs, rhs
+        Dict{K, V}, intent(in) :: lhs, rhs
         logical                      :: res
         logical                      :: found
         integer                      :: k, j
@@ -962,7 +962,7 @@ contains
     end function dict_eq
 
     subroutine dict_hash(self, state)
-        Dictionary{K, V}, intent(in)    :: self
+        Dict{K, V}, intent(in)    :: self
         Hasher,           intent(inout) :: state
         Hasher         :: entry_h
         integer(int64) :: acc
