@@ -716,7 +716,7 @@ abstract interface :: INumeric
     integer(*) | real(*) | complex(*)
 end interface INumeric
 abstract interface :: IExplicit
-    integer(1) | integer(2) | integer(4) | integer(8) | real(4) | real(8) | real(16) | complex(4) | complex(8) | complex(16)
+    integer(1) | integer(2) | integer(4) | integer(8) | integer(16) | real(4) | real(8) | real(16) | complex(4) | complex(8) | complex(16)
 end interface IExplicit
 abstract interface :: IReal
     real(kind=*)
@@ -765,9 +765,9 @@ TEST_CASE("Kind wildcards are type sets of every supported kind") {
     using Members = std::vector<std::pair<ASR::ttypeType, int64_t>>;
     const auto I = ASR::ttypeType::Integer, R = ASR::ttypeType::Real,
         C = ASR::ttypeType::Complex;
-    const Members all = {{I, 1}, {I, 2}, {I, 4}, {I, 8}, {R, 4}, {R, 8}, {R, 16},
+    const Members all = {{I, 1}, {I, 2}, {I, 4}, {I, 8}, {I, 16}, {R, 4}, {R, 8}, {R, 16},
         {C, 4}, {C, 8}, {C, 16}};
-    const Members ordered = {{I, 1}, {I, 2}, {I, 4}, {I, 8}, {R, 4}, {R, 8}, {R, 16}};
+    const Members ordered = {{I, 1}, {I, 2}, {I, 4}, {I, 8}, {I, 16}, {R, 4}, {R, 8}, {R, 16}};
     auto members = [](ASR::symbol_t *symbol) {
         auto *trait = ASR::down_cast<ASR::Trait_t>(ASRUtils::symbol_get_past_external(symbol));
         CHECK(trait->m_kind == ASR::IntrinsicTypeSet);
@@ -802,7 +802,7 @@ TEST_CASE("Kind wildcards are type sets of every supported kind") {
         CHECK(members(scope->get_symbol("iexplicit")) == all);
         CHECK(members(scope->get_symbol("ireal")) == Members{{R, 4}, {R, 8}, {R, 16}});
         CHECK(members(scope->get_symbol("ioverlap")) ==
-            Members{{I, 4}, {R, 8}, {I, 1}, {I, 2}, {I, 8}, {R, 4}, {R, 16}});
+            Members{{I, 4}, {R, 8}, {I, 1}, {I, 2}, {I, 8}, {I, 16}, {R, 4}, {R, 16}});
         // Every operation of a body is proved for every member of its set.
         auto *total = numeric_constraint(module, "total");
         REQUIRE(total);
@@ -1097,7 +1097,7 @@ end subroutine intrinsic_block
     const auto I = ASR::ttypeType::Integer, R = ASR::ttypeType::Real,
         C = ASR::ttypeType::Complex;
     CHECK(members == std::vector<std::pair<ASR::ttypeType, int64_t>>{{I, 1}, {I, 2},
-        {I, 4}, {I, 8}, {R, 4}, {R, 8}, {R, 16}, {C, 4}, {C, 8}, {C, 16}});
+        {I, 4}, {I, 8}, {I, 16}, {R, 4}, {R, 8}, {R, 16}, {C, 4}, {C, 8}, {C, 16}});
 
     // INTRINSIC, renamed or not, reaches it whatever modules of the program
     // exist, and ONLY imports nothing else. Without a nature, it is used when
