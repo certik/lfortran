@@ -162,7 +162,7 @@ semantic error: the associate name 'y' is associated with an expression, not a v
 308 |                 call a%fill(y(2:))
     |                             ^^^^^ 
 
-semantic error: the associate name 'x' is associated with an expression, not a variable, so it cannot be the actual argument of the intent(inout) dummy argument 'beta'
+semantic error: an associate name with a nondefinable selector cannot appear in a variable definition context
    --> tests/errors/continue_compilation_traits_array_inout.f90:315:34
     |
 315 |             call ordinary_update(x)

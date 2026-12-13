@@ -25,7 +25,13 @@ program traits_kind_sets_01
 
     ! The members are exactly these kinds: a kind added to either list must
     ! also be checked here.
-    if (size(integer_kinds) /= 4 .or. any(integer_kinds /= [int8, int16, int32, int64])) error stop 1
+    if (size(integer_kinds) == 4) then
+        if (any(integer_kinds /= [int8, int16, int32, int64])) error stop 1
+    else if (size(integer_kinds) == 5) then
+        if (any(integer_kinds /= [int8, int16, int32, int64, 16])) error stop 1
+    else
+        error stop 1
+    end if
     if (size(real_kinds) == 3) then
         if (any(real_kinds /= [real32, real64, real128])) error stop 2
     else if (size(real_kinds) == 4) then

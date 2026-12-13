@@ -96,7 +96,7 @@ semantic error: Non-variable expression in variable definition context (actual a
 153 |         call c%update((e))
     |                        ^ 
 
-semantic error: the associate name 'alias' is associated with an expression, not a variable, so it cannot be associated with an intent(inout) trait object
+semantic error: an associate name with a nondefinable selector cannot appear in a variable definition context
    --> tests/errors/continue_compilation_traits_view_argument.f90:158:27
     |
 158 |             call c%update(alias)
