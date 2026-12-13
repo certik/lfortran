@@ -7,7 +7,7 @@ How a variable's storage behaves.
 ### Syntax
 
 ```text
-storage_type = Default | Save | Parameter | Threadprivate | Association | ResultArgument | HostAssociated
+storage_type = Default | Save | Parameter | Threadprivate | Association | ResultArgument | HostAssociated | TemporaryValue
 ```
 
 ### Values
@@ -21,6 +21,7 @@ storage_type = Default | Save | Parameter | Threadprivate | Association | Result
 | `Association` | a scalar construct-local data alias, bound once by `Associate`; owns no payload or wrapper storage. |
 | `ResultArgument` | caller-provided storage for a function result lowered to an output dummy argument. |
 | `HostAssociated` | no storage of its own: the variable of the host that its `symbolic_value` designates. |
+| `TemporaryValue` | local compiler storage holding a copy of a value rather than a Fortran variable; its owned memory is freed without calling `FINAL` subroutines. |
 
 ### Return values
 
@@ -66,6 +67,15 @@ it may have a type otherwise allowed only for a dummy argument. Nothing
 allocates, initializes, finalizes or deallocates it: the host owns the
 storage. The verifier requires such a variable to be a local variable of a
 procedure, without a `value`, and not a dummy argument.
+
+`TemporaryValue` is given to a compiler-generated local temporary that holds a
+copy of a value rather than a Fortran variable of its own, such as the
+parenthesized value `(x2)` passed to a defined assignment (F2023 15.4.3.4.3).
+Its lifetime is that of `Default` storage, and deallocation and scope exit free
+the memory it owns (including allocatable components and dynamic-type storage)
+without invoking user `FINAL` subroutines (F2018 7.5.6.3). The verifier
+requires it to be a plain local variable without an initializer, common block,
+or codimensions.
 
 ## See Also
 

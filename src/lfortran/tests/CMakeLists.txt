@@ -62,6 +62,7 @@ set(SRC
     test_asm.cpp
     test_serialization.cpp
     test_type_interning.cpp
+    test_asr_utils.cpp
     test_pickle.cpp
     test_error_rendering.cpp
     test_asr_text.cpp
@@ -557,6 +558,11 @@ if (WITH_LLVM AND (NOT EMSCRIPTEN OR LFORTRAN_BUILD_TO_WASM))
                 ${CMAKE_CURRENT_SOURCE_DIR}/test_dwarf_convert.py
         )
         add_test(
+            NAME test_asdl_cpp
+            COMMAND ${LFORTRAN_TEST_PYTHON}
+                ${CMAKE_CURRENT_SOURCE_DIR}/test_asdl_cpp.py
+        )
+        add_test(
             NAME test_asr_text_edn_conformance
             COMMAND ${LFORTRAN_TEST_PYTHON}
                 ${CMAKE_SOURCE_DIR}/tests/asr/check_edn.py
@@ -640,6 +646,28 @@ if (WITH_LLVM AND (NOT EMSCRIPTEN OR LFORTRAN_BUILD_TO_WASM))
                 --lfortran $<TARGET_FILE:lfortran>
                 --workdir ${PROJECT_BINARY_DIR}/module-search-path
         )
+        if (NOT WIN32 AND NOT EMSCRIPTEN)
+            add_test(
+                NAME test_openmp_lib_discovery
+                COMMAND ${LFORTRAN_TEST_PYTHON}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/test_openmp_lib_discovery.py
+                    --lfortran $<TARGET_FILE:lfortran>
+                    --workdir ${PROJECT_BINARY_DIR}/openmp-lib-discovery
+            )
+            set_tests_properties(test_openmp_lib_discovery PROPERTIES TIMEOUT 180
+                SKIP_RETURN_CODE 77)
+        endif()
+        if (HAVE_LFORTRAN_LLD AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            add_test(
+                NAME test_lld_toolchain_discovery
+                COMMAND ${LFORTRAN_TEST_PYTHON}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/test_lld_toolchain_discovery.py
+                    --lfortran $<TARGET_FILE:lfortran>
+                    --workdir ${PROJECT_BINARY_DIR}/lld-toolchain-discovery
+            )
+            set_tests_properties(test_lld_toolchain_discovery PROPERTIES TIMEOUT 180
+                SKIP_RETURN_CODE 77)
+        endif()
         # Diagnostics and AST/ASR are colored only on a terminal, unless
         # NO_COLOR or --color says otherwise.
         add_test(

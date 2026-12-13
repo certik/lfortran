@@ -181,30 +181,33 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
     // agrees on its bindings, and so on the layout of its vtable.
     static bool can_have_reset_binding(SymbolTable* tu_scope,
             ASR::Struct_t* st) {
-        ASR::symbol_t* owner = ASRUtils::get_asr_owner(&st->base);
         // A type declared in a BLOCK or ASSOCIATE construct has its binding's
         // procedure in the scope of that construct, which is implemented by
-        // the procedure or program that contains it.
-        while (owner != nullptr && (ASR::is_a<ASR::Block_t>(*owner) ||
-                ASR::is_a<ASR::AssociateBlock_t>(*owner))) {
-            owner = ASRUtils::get_asr_owner(owner);
+        // the procedure, program, or interactive cell that contains it.
+        SymbolTable* owner_scope = st->m_symtab->parent
+            ? ASRUtils::scope_past_constructs(st->m_symtab->parent) : nullptr;
+        if (owner_scope == nullptr || owner_scope->asr_owner == nullptr) {
+            return false;
         }
-        bool tu_owned = owner == nullptr && st->m_symtab->parent != nullptr &&
-            st->m_symtab->parent->asr_owner != nullptr &&
-            ASR::is_a<ASR::unit_t>(*st->m_symtab->parent->asr_owner);
-        if (owner == nullptr && !tu_owned) return false;
-        if (owner != nullptr && ASR::is_a<ASR::Function_t>(*owner)) {
-            // Only a procedure this unit defines can hold the procedure
-            // that the binding names.
-            ASR::FunctionType_t* ftype = ASRUtils::get_FunctionType(
-                ASR::down_cast<ASR::Function_t>(owner));
-            if (ftype->m_abi == ASR::abiType::ExternalUndefined ||
-                    ftype->m_deftype != ASR::deftypeType::Implementation) {
+        if (!ASRUtils::is_tu_scope(owner_scope)) {
+            if (!ASR::is_a<ASR::symbol_t>(*owner_scope->asr_owner)) {
                 return false;
             }
-        } else if (owner != nullptr && !ASR::is_a<ASR::Module_t>(*owner) &&
-                !ASR::is_a<ASR::Program_t>(*owner)) {
-            return false;
+            ASR::symbol_t* owner = ASR::down_cast<ASR::symbol_t>(
+                owner_scope->asr_owner);
+            if (ASR::is_a<ASR::Function_t>(*owner)) {
+                // Only a procedure this unit defines can hold the procedure
+                // that the binding names.
+                ASR::FunctionType_t* ftype = ASRUtils::get_FunctionType(
+                    ASR::down_cast<ASR::Function_t>(owner));
+                if (ftype->m_abi == ASR::abiType::ExternalUndefined ||
+                        ftype->m_deftype != ASR::deftypeType::Implementation) {
+                    return false;
+                }
+            } else if (!ASR::is_a<ASR::Module_t>(*owner) &&
+                    !ASR::is_a<ASR::Program_t>(*owner)) {
+                return false;
+            }
         }
         for (ASR::Struct_t* s = st; s != nullptr; ) {
             // A parameterized type has a layout only once it is specialized,
@@ -527,8 +530,8 @@ class IntentOutDeallocateVisitor : public ASR::BaseWalkVisitor<IntentOutDealloca
                 al, 4);
             head.m_end = PassUtils::get_bound(arr_expr, d + 1, "ubound",
                 al, 4);
-            head.m_increment = ASRUtils::EXPR(ASR::make_IntegerConstant_t(al,
-                loc, 1, ASRUtils::expr_type(idx_vars[d])));
+            head.m_increment = ASRUtils::make_IntegerConstant_util(al,
+                loc, 1, ASRUtils::expr_type(idx_vars[d]));
             head.loc = loc;
 
             ASR::stmt_t* doloop = ASRUtils::STMT(
@@ -1086,18 +1089,26 @@ public:
     // A type gets the binding in every unit that sees it, whether or not the
     // unit has a polymorphic entity or an intent(out) dummy: any unit can
     // lay out the type's vtable (to copy an object of the type, say), and
-    // all of them have to lay out the same one. Module files are written
-    // before this pass, so the procedure of a module's type is a private
-    // procedure of each unit that sees the type, not a procedure of the
-    // module.
-    void add_reset_bindings(ASR::TranslationUnit_t &unit) {
+    // all of them have to lay out the same one.
+    //
+    // Under separate compilation, each non-runtime module owns the reset
+    // procedures of its own types: the translation unit that compiles the
+    // module defines and exports them in the module's scope, while any unit
+    // that loads the module from its `.mod` file emits only external
+    // declarations in the loaded module's scope so that no duplicate private
+    // bodies are emitted into importing object files. Outside separate
+    // compilation, module files are written before this pass and a module's
+    // own object file is empty, so each unit keeps a private procedure in
+    // its translation unit scope.
+    void add_reset_bindings(ASR::TranslationUnit_t &unit,
+            bool separate_compilation) {
         ResetTypeCollector collector;
         collector.visit_TranslationUnit(unit);
         // An interactive cell extends earlier cells whose snapshotted types
         // do not carry pass-synthesized reset bindings yet.
         for (SymbolTable *earlier = unit.m_symtab->parent; earlier != nullptr;
                 earlier = earlier->parent) {
-            if (!earlier->asr_owner || !ASR::is_a<ASR::unit_t>(*earlier->asr_owner)) {
+            if (!ASRUtils::is_tu_scope(earlier)) {
                 continue;
             }
             for (const auto &entry : earlier->get_scope()) {
@@ -1147,6 +1158,7 @@ public:
                 LCOMPILERS_ASSERT(
                     ASR::is_a<ASR::StructMethodDeclaration_t>(*existing));
                 auto *existing_md = ASR::down_cast<ASR::StructMethodDeclaration_t>(existing);
+                LCOMPILERS_ASSERT(existing_md->m_proc != nullptr);
                 SymbolTable *existing_proc_scope =
                     ASRUtils::symbol_parent_symtab(existing_md->m_proc);
                 if (is_in_unit(existing_proc_scope)) {
@@ -1155,13 +1167,25 @@ public:
                 }
             }
             ASR::symbol_t* owner = ASRUtils::get_asr_owner(&st->base);
-            SymbolTable* proc_scope = ((owner != nullptr && ASR::is_a<ASR::Module_t>(*owner))
-                    || !is_in_unit(st->m_symtab->parent))
-                ? unit.m_symtab : st->m_symtab->parent;
+            ASR::Module_t* owner_mod =
+                (owner != nullptr && ASR::is_a<ASR::Module_t>(*owner))
+                ? ASR::down_cast<ASR::Module_t>(owner) : nullptr;
+            bool is_separate_mod = owner_mod != nullptr
+                && is_in_unit(owner_mod->m_symtab)
+                && !ASRUtils::is_header_only_runtime_module(*owner_mod)
+                && (separate_compilation || owner_mod->m_host_only_object);
+            bool defined_elsewhere = is_separate_mod
+                && owner_mod->m_loaded_from_mod;
+            SymbolTable* proc_scope = is_separate_mod
+                ? owner_mod->m_symtab
+                : ((owner_mod != nullptr || !is_in_unit(st->m_symtab->parent))
+                    ? unit.m_symtab : st->m_symtab->parent);
             const Location &loc = st->base.base.loc;
-            std::string proc_name = proc_scope->get_unique_name(
-                std::string(intent_out_reset_binding_name) + "_" + st->m_name,
-                false);
+            std::string base_proc_name =
+                std::string(intent_out_reset_binding_name) + "_" + st->m_name;
+            std::string proc_name = is_separate_mod
+                ? base_proc_name
+                : proc_scope->get_unique_name(base_proc_name, false);
             SymbolTable* fn_scope = al.make_new<SymbolTable>(proc_scope);
             ASR::symbol_t* type_decl = ASRUtils::import_type_declaration(al,
                 &st->base, fn_scope);
@@ -1178,27 +1202,33 @@ public:
                 ASR::make_Var_t(al, loc, self));
             Vec<ASR::stmt_t*> body;
             body.reserve(al, 1);
-            if (!st->m_is_abstract) {
-                if (struct_hierarchy_has_finalizer(st)) {
-                    emit_final_calls(self_expr, st, fn_scope, loc, body);
+            if (!defined_elsewhere) {
+                if (!st->m_is_abstract) {
+                    if (struct_hierarchy_has_finalizer(st)) {
+                        emit_final_calls(self_expr, st, fn_scope, loc, body);
+                    }
+                    emit_struct_component_finalize_stmts(self_expr, st, fn_scope,
+                        loc, body, true);
                 }
-                emit_struct_component_finalize_stmts(self_expr, st, fn_scope,
-                    loc, body, true);
+                emit_struct_cleanup_stmts(self_expr, st, fn_scope, loc,
+                    ASRUtils::TYPE(ASR::make_Logical_t(al, loc, 4)), body);
+                emit_struct_default_init_stmts(self_expr, st, fn_scope, loc,
+                    body);
             }
-            emit_struct_cleanup_stmts(self_expr, st, fn_scope, loc,
-                ASRUtils::TYPE(ASR::make_Logical_t(al, loc, 4)), body);
-            emit_struct_default_init_stmts(self_expr, st, fn_scope, loc,
-                body);
             Vec<ASR::expr_t*> args;
             args.reserve(al, 1);
             args.push_back(al, self_expr);
+            ASR::abiType proc_abi = defined_elsewhere
+                ? ASR::abiType::ExternalUndefined : ASR::abiType::Source;
+            ASR::accessType proc_access = is_separate_mod
+                ? ASR::accessType::Public : ASR::accessType::Private;
             ASR::symbol_t* proc = ASR::down_cast<ASR::symbol_t>(
                 ASRUtils::make_Function_t_util(al, loc, fn_scope,
                     s2c(al, proc_name), nullptr, 0, args.p, args.n,
-                    body.p, body.n, nullptr, ASR::abiType::Source,
-                    ASR::accessType::Private,
-                    ASR::deftypeType::Implementation, nullptr, false, false,
-                    false, false, false, nullptr, 0, false, false, false));
+                    body.p, body.n, nullptr, proc_abi,
+                    proc_access, ASR::deftypeType::Implementation, nullptr,
+                    false, false, false, false, false, nullptr, 0, false,
+                    false, false));
             proc_scope->add_symbol(proc_name, proc);
             if (existing != nullptr) {
                 auto *existing_md = ASR::down_cast<ASR::StructMethodDeclaration_t>(existing);
@@ -1549,10 +1579,10 @@ public:
 
 
 void pass_intent_out_deallocate(Allocator &al, ASR::TranslationUnit_t &unit,
-                                const PassOptions &/*pass_options*/) {
+                                const PassOptions &pass_options) {
     // Deallocate intent(out) allocatable arguments at function entry
     IntentOutDeallocateVisitor iod(al);
-    iod.add_reset_bindings(unit);
+    iod.add_reset_bindings(unit, pass_options.separate_compilation);
     iod.visit_TranslationUnit(unit);
 
     PassUtils::UpdateDependenciesVisitor u(al);

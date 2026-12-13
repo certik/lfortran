@@ -306,6 +306,28 @@ class ASRToLLVMVisitor;
                     != ASR::abiType::BindC;
         }
 
+        // A scalar VALUE dummy of an interoperable derived type of a bind(c)
+        // procedure receives its value by the C ABI of the target, as a C
+        // function receives a structure passed by value
+        // (LLVMUtils::get_bindc_value_struct_arg_type). A dummy with both
+        // OPTIONAL and VALUE makes the procedure non-interoperable, so it has
+        // no C ABI to follow; it is excluded and keeps the default lowering.
+        static inline bool is_bindc_value_struct_dummy(const ASR::Variable_t& v) {
+            if (!v.m_value_attr || !ASRUtils::is_arg_dummy(v.m_intent) ||
+                    v.m_presence == ASR::presenceType::Optional ||
+                    !ASR::is_a<ASR::StructType_t>(*v.m_type) ||
+                    ASRUtils::is_class_type(v.m_type) ||
+                    !ASR::down_cast<ASR::StructType_t>(v.m_type)->m_is_cstruct ||
+                    v.m_parent_symtab->asr_owner == nullptr) {
+                return false;
+            }
+            ASR::symbol_t* owner = ASR::down_cast<ASR::symbol_t>(
+                v.m_parent_symtab->asr_owner);
+            return ASR::is_a<ASR::Function_t>(*owner) &&
+                ASRUtils::get_FunctionType(ASR::down_cast<ASR::Function_t>(owner))->m_abi
+                    == ASR::abiType::BindC;
+        }
+
         // A type(c_ptr) dummy argument that is intent(out), intent(inout),
         // or of unspecified intent without VALUE is passed by reference
         // (`void**`). So is an intent(in) TARGET dummy without VALUE of a
@@ -839,7 +861,7 @@ class ASRToLLVMVisitor;
                     is the same representation as the string PhysicalType  
             */
             llvm::Value* handle_global_nonallocatable_stringArray(Allocator& al, ASR::Array_t* array_t,
-                ASR::ArrayConstant_t* arrayConst_t, std::string name,
+                ASR::expr_t* array_init, std::string name,
                 std::string data_name="_data",
                 llvm::GlobalValue::LinkageTypes data_linkage=llvm::GlobalValue::PrivateLinkage,
                 bool is_external_data = false);
@@ -1085,6 +1107,47 @@ class ASRToLLVMVisitor;
                 ASR::ttype_t* return_var_type0);
 
             std::vector<llvm::Type*> convert_args(const ASR::Function_t &x, llvm::Module* module);
+
+            // The C ABI the target passes structures by value with
+            enum class CStructABI {
+                Other,       // unchanged: passed by reference
+                X86_64_SysV, // Linux, macOS, BSD on x86-64
+                X86_64_Win64,
+                AArch64,     // AAPCS64, also Apple's
+            };
+            CStructABI get_c_struct_abi();
+
+            // The parameter type a C function receives the structure `st`
+            // passed by value as, by the C ABI of the target: a type the
+            // structure is coerced to if it is passed in registers, or a
+            // pointer to it otherwise (to a copy that the caller makes, or
+            // for x86-64 System V to a `byval` copy in the argument area).
+            // `free_int_regs` and `free_sse_regs` count the System V
+            // registers that the arguments before it left; they are updated.
+            llvm::Type* get_bindc_value_struct_arg_type(llvm::StructType* st,
+                int& free_int_regs, int& free_sse_regs);
+
+            // Whether a pointer that a C function receives a structure
+            // passed by value as is a `byval` pointer (x86-64 System V)
+            bool bindc_value_struct_ptr_is_byval();
+
+            // The argument passing the structure that `struct_ptr` points to
+            // to a parameter of `param_type` (get_bindc_value_struct_arg_type)
+            llvm::Value* bindc_value_struct_to_arg(llvm::Value* struct_ptr,
+                llvm::StructType* st, llvm::Type* param_type);
+
+            // A local copy of the structure a parameter of a coerced type
+            // (get_bindc_value_struct_arg_type) receives
+            llvm::Value* bindc_value_struct_from_arg(llvm::Value* arg,
+                llvm::StructType* st, const std::string& name);
+
+            // The metadata kind marking the copies that are passed as
+            // `byval` arguments; add_bindc_byval_call_attributes() gives the
+            // calls they are passed to the attribute
+            static constexpr const char* bindc_byval_md = "lcompilers.bindc_byval";
+            // The attributes of a `byval` pointer to a structure of type `t`
+            std::vector<llvm::Attribute> get_bindc_byval_attributes(llvm::Type* t);
+            void add_bindc_byval_call_attributes(llvm::Module& m);
 
             std::vector<llvm::Type*> convert_args(ASR::Function_t* fn, ASR::FunctionType_t* x);
 
@@ -1449,11 +1512,15 @@ class ASRToLLVMVisitor;
                 });
                 return;
             }
-            // An array temporary that an ASR pass made, such as the one that
-            // holds an array constructor, has function results as its
-            // elements: each of them is an entity of its own.
-            check_userDefinedFinalizer_then_finalize(llvm_var, v->m_type, struct_sym, false,
-                ASRUtils::is_compiler_generated_name(v->m_name));
+            with_final_subroutines(
+                invoke_user_finalizers_ &&
+                v->m_storage != ASR::storage_typeType::TemporaryValue, [&]() {
+                    // An array temporary that an ASR pass made, such as the one that
+                    // holds an array constructor, has function results as its
+                    // elements: each of them is an entity of its own.
+                    check_userDefinedFinalizer_then_finalize(llvm_var, v->m_type, struct_sym, false,
+                        ASRUtils::is_compiler_generated_name(v->m_name));
+            });
 
             // For non-allocatable DescriptorArray of strings, the cached
             // finalize function only frees the character data but not the
@@ -1478,37 +1545,6 @@ class ASRToLLVMVisitor;
         }
 
         /**
-         * An unsaved allocated allocatable local of a procedure or BLOCK
-         * construct is deallocated when the scope ends (F2018 9.7.3.2), and
-         * a deallocated entity is finalized (F2018 7.5.6.3), so call its
-         * FINAL procedures before the memory is freed. Main program
-         * variables are not finalized when execution terminates (7.5.6.4).
-         * Polymorphic variables are finalized through their vtable.
-         */
-        void call_final_of_allocatable_local(ASR::Variable_t* const v,
-                llvm::Value* const llvm_var, ASR::Struct_t* const struct_sym){
-            // `llvm_var` is the loaded pointer to the allocated struct.
-            // Allocatable arrays finalize each type level and its components
-            // in finalize_array().
-            if (!invoke_user_finalizers_ || struct_sym == nullptr || !chain_has_final_procedure(struct_sym)) { return; }
-            if (v->m_intent != ASR::Local || !ASRUtils::is_allocatable(v->m_type)) { return; }
-            ASR::ttype_t* const t_past = ASRUtils::type_get_past_allocatable(v->m_type);
-            if (!ASR::is_a<ASR::StructType_t>(*t_past)
-                    || ASRUtils::is_class_type(t_past)) { return; }
-            ASR::symbol_t* const owner = ASR::down_cast<ASR::symbol_t>(v->m_parent_symtab->asr_owner);
-            if (!ASR::is_a<ASR::Function_t>(*owner) && !ASR::is_a<ASR::Block_t>(*owner)) { return; }
-            check_if_allocated_then_finalize(llvm_var, v->m_type, struct_sym, [&]() {
-                // A scalar entity is finalized by the FINAL procedure with
-                // a scalar dummy argument, elemental or not (7.5.6.2).
-                ASR::Function_t* const final_fn = select_final_procedure(struct_sym, 0);
-                if (final_fn == nullptr) { return; }
-                uint64_t const fh = get_hash((ASR::asr_t*)final_fn);
-                LCOMPILERS_ASSERT(llvm_symtab_fn_.find(fh) != llvm_symtab_fn_.end());
-                builder_->CreateCall(llvm_symtab_fn_[fh], {llvm_var});
-            });
-        }
-
-        /**
          * @param elements_are_entities The elements of the array `ptr` are
          *        finalized one by one as scalar entities, rather than the
          *        array as one entity.
@@ -1525,8 +1561,7 @@ class ASRToLLVMVisitor;
             // locals at scope exit (Fortran 2018 §7.5.6.3).
             // Allocatable scalars are handled by finalize_allocatable; arrays
             // finalize each type level and its components in finalize_array.
-            if (invoke_user_finalizers_ && struct_sym != nullptr
-                    && !ASRUtils::is_pointer(type)
+            if (invoke_user_finalizers_ && struct_sym != nullptr && !ASRUtils::is_pointer(type)
                     && chain_has_final_procedure(struct_sym)) {
                 ASR::ttype_t* v_type_past =
                     ASRUtils::type_get_past_allocatable_pointer(type);
@@ -1735,7 +1770,6 @@ class ASRToLLVMVisitor;
                             finalize(ptr, t_past, struct_sym, in_struct);
                         }
                         free_allocatable_ptr(ptr, t, struct_sym, in_struct);
-                        
                     });
                     END_CACHE(checkPoint_BB);
                 }
@@ -2747,16 +2781,11 @@ class ASRToLLVMVisitor;
                 }
             } else {
                 key += ASRUtils::get_type_code(t_past, false, false, false);
+                if (!invoke_user_finalizers_ && ASRUtils::is_class_type(t_past)) {
+                    key += "_no_final";
+                }
             }
             return key; 
-        }
-
-        /// Generates code with `fin` that calls final subroutines or not.
-        template <typename Fn>
-        void with_final_subroutines(const bool call_final_subroutines, Fn fin) {
-            RestoreMode restore{invoke_user_finalizers_, invoke_user_finalizers_};
-            invoke_user_finalizers_ = call_final_subroutines;
-            fin();
         }
 
         /// The vtable slot of the finalizer function of the current mode.
@@ -3337,6 +3366,14 @@ class ASRToLLVMVisitor;
     public:
 
 /*>>>>>>>>>>>>>>>>>>>>> Entry <<<<<<<<<<<<<<<<<<<<<<< */
+
+        /// Generates code with `fin` that calls final subroutines or not.
+        template <typename Fn>
+        void with_final_subroutines(const bool call_final_subroutines, Fn fin) {
+            RestoreMode restore{invoke_user_finalizers_, invoke_user_finalizers_};
+            invoke_user_finalizers_ = call_final_subroutines;
+            fin();
+        }
 
         /**
          * Call the final subroutine of `struct_sym` whose dummy argument is a

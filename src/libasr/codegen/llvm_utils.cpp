@@ -4,8 +4,18 @@
 #include <libasr/asr_utils.h>
 #include <libasr/string_utils.h>
 #include <libasr/codegen/llvm_compat.h>
+#include <llvm/Analysis/ValueTracking.h>
 #include <llvm/IR/MDBuilder.h>
 #include <llvm/IR/Operator.h>
+#include <llvm/IR/IntrinsicInst.h>
+#include <llvm/Config/llvm-config.h>
+#if LLVM_VERSION_MAJOR >= 17
+#include <llvm/TargetParser/Host.h>
+#include <llvm/TargetParser/Triple.h>
+#else
+#include <llvm/ADT/Triple.h>
+#include <llvm/Support/Host.h>
+#endif
 #include <llvm/Support/raw_ostream.h>
 #include <llvm/Transforms/Utils/Local.h>
 
@@ -23,6 +33,19 @@ namespace LCompilers {
         llvm::MaybeAlign known_underalignment(llvm::Type *type,
                 llvm::Value *address, const llvm::DataLayout &data_layout) {
             if (!type->isSized()) {
+                return llvm::MaybeAlign();
+            }
+            // Only restrict alignment when accessing storage rooted in a local
+            // alloca or global (e.g. COMMON / EQUIVALENCE byte buffers). Normal
+            // heap pointers, loaded data pointers, and dummy arguments carry
+            // natural ABI alignment for their element type.
+#if LLVM_VERSION_MAJOR >= 12
+            const llvm::Value *obj = llvm::getUnderlyingObject(address);
+#else
+            const llvm::Value *obj = llvm::GetUnderlyingObject(address, data_layout);
+#endif
+            if (!llvm::isa<llvm::GlobalVariable>(obj) &&
+                    !llvm::isa<llvm::AllocaInst>(obj)) {
                 return llvm::MaybeAlign();
             }
             // Also for the address of a variable allocated here: it has the
@@ -1451,8 +1474,322 @@ namespace LCompilers {
         set_api = set_api_lp;
     }
 
+    namespace {
+        // The scalars that an LLVM type is made of, with their byte offsets
+        void flatten_scalar_fields(llvm::Type* t, uint64_t offset,
+                const llvm::DataLayout& dl,
+                std::vector<std::pair<uint64_t, llvm::Type*>>& fields) {
+            if (llvm::StructType* st = llvm::dyn_cast<llvm::StructType>(t)) {
+                const llvm::StructLayout* layout = dl.getStructLayout(st);
+                for (unsigned i = 0; i < st->getNumElements(); i++) {
+                    flatten_scalar_fields(st->getElementType(i),
+                        offset + layout->getElementOffset(i), dl, fields);
+                }
+            } else if (llvm::ArrayType* at = llvm::dyn_cast<llvm::ArrayType>(t)) {
+                uint64_t el_size = dl.getTypeAllocSize(at->getElementType());
+                for (uint64_t i = 0; i < at->getNumElements(); i++) {
+                    flatten_scalar_fields(at->getElementType(),
+                        offset + i * el_size, dl, fields);
+                }
+            } else {
+                fields.push_back({offset, t});
+            }
+        }
+
+        // Takes the x86-64 System V registers that LLVM passes an argument
+        // of type `t` in: an aggregate is passed as its elements.
+        void count_sysv_arg_registers(llvm::Type* t, int& free_int_regs,
+                int& free_sse_regs) {
+            if (llvm::StructType* st = llvm::dyn_cast<llvm::StructType>(t)) {
+                for (unsigned i = 0; i < st->getNumElements(); i++) {
+                    count_sysv_arg_registers(st->getElementType(i),
+                        free_int_regs, free_sse_regs);
+                }
+            } else if (llvm::ArrayType* at = llvm::dyn_cast<llvm::ArrayType>(t)) {
+                for (uint64_t i = 0; i < at->getNumElements(); i++) {
+                    count_sysv_arg_registers(at->getElementType(),
+                        free_int_regs, free_sse_regs);
+                }
+            } else if (t->isVectorTy() || t->isFloatTy() || t->isDoubleTy()
+                    || t->isFP128Ty()) {
+                free_sse_regs = std::max(free_sse_regs - 1, 0);
+            } else if (t->isPointerTy() || t->isIntegerTy()) {
+                int n = t->isIntegerTy()
+                    ? static_cast<int>((t->getIntegerBitWidth() + 63) / 64) : 1;
+                free_int_regs = std::max(free_int_regs - n, 0);
+            }
+        }
+    }
+
+    LLVMUtils::CStructABI LLVMUtils::get_c_struct_abi() {
+        llvm::Triple triple(compiler_options.target.empty()
+            ? llvm::sys::getDefaultTargetTriple()
+            : llvm::Triple::normalize(compiler_options.target));
+        switch (triple.getArch()) {
+            case llvm::Triple::x86_64:
+                return triple.isOSWindows() ? CStructABI::X86_64_Win64
+                    : CStructABI::X86_64_SysV;
+            case llvm::Triple::aarch64:
+            case llvm::Triple::aarch64_be:
+                return CStructABI::AArch64;
+            default:
+                return CStructABI::Other;
+        }
+    }
+
+    static uint64_t abi_type_align(const llvm::DataLayout& dl, llvm::Type* t) {
+#if LLVM_VERSION_MAJOR >= 11
+        return dl.getABITypeAlign(t).value();
+#else
+        return dl.getABITypeAlignment(t);
+#endif
+    }
+
+    bool LLVMUtils::bindc_value_struct_ptr_is_byval() {
+        return get_c_struct_abi() == CStructABI::X86_64_SysV;
+    }
+
+    llvm::Type* LLVMUtils::get_bindc_value_struct_arg_type(llvm::StructType* st,
+            int& free_int_regs, int& free_sse_regs) {
+        const llvm::DataLayout& dl = module->getDataLayout();
+        uint64_t size = dl.getTypeAllocSize(st);
+        std::vector<std::pair<uint64_t, llvm::Type*>> fields;
+        flatten_scalar_fields(st, 0, dl, fields);
+        llvm::Type* i64 = llvm::Type::getInt64Ty(context);
+        switch (get_c_struct_abi()) {
+            case CStructABI::AArch64: {
+                // A homogeneous floating point aggregate of up to four
+                // members is passed in floating point registers, any other
+                // structure of up to 16 bytes in general purpose registers,
+                // a larger one as a pointer to a copy.
+                bool hfa = !fields.empty() && fields.size() <= 4 &&
+                    fields[0].second->isFloatingPointTy();
+                for (auto &f : fields) {
+                    hfa = hfa && f.second == fields[0].second;
+                }
+                if (hfa) {
+                    return llvm::ArrayType::get(fields[0].second, fields.size());
+                }
+                if (size <= 8) {
+                    return i64;
+                }
+                if (size <= 16) {
+                    if (abi_type_align(dl, st) == 16) {
+                        return llvm::Type::getInt128Ty(context);
+                    }
+                    return llvm::ArrayType::get(i64, 2);
+                }
+                return st->getPointerTo();
+            }
+            case CStructABI::X86_64_Win64: {
+                // A structure of 1, 2, 4 or 8 bytes is passed as an
+                // integer, any other one as a pointer to a copy.
+                if (size == 1 || size == 2 || size == 4 || size == 8) {
+                    return llvm::Type::getIntNTy(context, size * 8);
+                }
+                return st->getPointerTo();
+            }
+            case CStructABI::X86_64_SysV: {
+                // A structure of up to 16 bytes is passed in registers by
+                // the classes of its eightbytes: SSE if it holds only float
+                // or double members, INTEGER otherwise. A larger one, one
+                // with a long double member, or one whose eightbytes do not
+                // all fit in the registers left, is passed in memory.
+                if (size > 16) {
+                    return st->getPointerTo();
+                }
+                if (fields.size() == 1 && fields[0].second->isFP128Ty()) {
+                    if (free_sse_regs < 1) {
+                        return st->getPointerTo();
+                    }
+                    free_sse_regs--;
+                    return fields[0].second;
+                }
+                enum class EightbyteClass { None, Integer, SSE };
+                EightbyteClass classes[2] = {EightbyteClass::None, EightbyteClass::None};
+                bool has_double[2] = {false, false};
+                int n_floats[2] = {0, 0};
+                for (auto &f : fields) {
+                    llvm::Type* t = f.second;
+                    size_t eb = f.first / 8;
+                    if (t->isFloatTy() || t->isDoubleTy()) {
+                        if (classes[eb] == EightbyteClass::None) {
+                            classes[eb] = EightbyteClass::SSE;
+                        }
+                        has_double[eb] = has_double[eb] || t->isDoubleTy();
+                        n_floats[eb] += t->isFloatTy();
+                    } else if (t->isIntegerTy() || t->isPointerTy()) {
+                        size_t last = (f.first + dl.getTypeAllocSize(t) - 1) / 8;
+                        for (size_t k = eb; k <= last && k < 2; k++) {
+                            classes[k] = EightbyteClass::Integer;
+                        }
+                    } else {
+                        return st->getPointerTo();
+                    }
+                }
+                size_t n_eightbytes = (size + 7) / 8;
+                int needed_int = 0, needed_sse = 0;
+                std::vector<llvm::Type*> parts;
+                for (size_t k = 0; k < n_eightbytes; k++) {
+                    uint64_t bytes = std::min<uint64_t>(8, size - 8 * k);
+                    if (classes[k] == EightbyteClass::SSE) {
+                        needed_sse++;
+                        if (has_double[k]) {
+                            parts.push_back(llvm::Type::getDoubleTy(context));
+                        } else if (n_floats[k] == 2) {
+                            parts.push_back(FIXED_VECTOR_TYPE::get(
+                                llvm::Type::getFloatTy(context), 2));
+                        } else {
+                            parts.push_back(llvm::Type::getFloatTy(context));
+                        }
+                    } else {
+                        needed_int++;
+                        parts.push_back(llvm::Type::getIntNTy(context, bytes * 8));
+                    }
+                }
+                if (needed_int > free_int_regs || needed_sse > free_sse_regs) {
+                    return st->getPointerTo();
+                }
+                free_int_regs -= needed_int;
+                free_sse_regs -= needed_sse;
+                if (parts.size() == 1) {
+                    return parts[0];
+                }
+                return llvm::StructType::get(context, parts);
+            }
+            case CStructABI::Other: {
+                break;
+            }
+        }
+        return st->getPointerTo();
+    }
+
+    llvm::Value* LLVMUtils::bindc_value_struct_to_arg(llvm::Value* struct_ptr,
+            llvm::StructType* st, llvm::Type* param_type) {
+        const llvm::DataLayout& dl = module->getDataLayout();
+        uint64_t size = dl.getTypeAllocSize(st);
+        if (struct_ptr->getType() != st->getPointerTo()) {
+            struct_ptr = builder->CreateBitCast(struct_ptr, st->getPointerTo());
+        }
+        if (param_type->isPointerTy()) {
+            if (get_c_struct_abi() == CStructABI::Other) {
+                return struct_ptr;
+            }
+            // The callee owns the copy it receives a pointer to
+            llvm::AllocaInst* copy = CreateAlloca(st, nullptr, "bindc_value_copy");
+            builder->CreateMemCpy(copy, llvm::MaybeAlign(), struct_ptr,
+                llvm::MaybeAlign(), size);
+            if (bindc_value_struct_ptr_is_byval()) {
+                copy->setMetadata(bindc_byval_md, llvm::MDNode::get(context, {}));
+            }
+            return copy;
+        }
+        llvm::AllocaInst* coerced = CreateAlloca(param_type, nullptr,
+            "bindc_value_coerced");
+        builder->CreateMemCpy(coerced, llvm::MaybeAlign(), struct_ptr,
+            llvm::MaybeAlign(), std::min<uint64_t>(size,
+                dl.getTypeAllocSize(param_type)));
+        return CreateLoad2(param_type, coerced);
+    }
+
+    llvm::Value* LLVMUtils::bindc_value_struct_from_arg(llvm::Value* arg,
+            llvm::StructType* st, const std::string& name) {
+        const llvm::DataLayout& dl = module->getDataLayout();
+        llvm::AllocaInst* local = CreateAlloca(st, nullptr, name);
+        llvm::AllocaInst* coerced = CreateAlloca(arg->getType(), nullptr,
+            name + "_coerced");
+        builder->CreateStore(arg, coerced);
+        builder->CreateMemCpy(local, llvm::MaybeAlign(), coerced,
+            llvm::MaybeAlign(), std::min<uint64_t>(dl.getTypeAllocSize(st),
+                dl.getTypeAllocSize(arg->getType())));
+        return local;
+    }
+
+    std::vector<llvm::Attribute> LLVMUtils::get_bindc_byval_attributes(llvm::Type* t) {
+#if LLVM_VERSION_MAJOR >= 9
+        llvm::Attribute byval = llvm::Attribute::getWithByValType(context, t);
+#else
+        // Before LLVM 9 byval takes its type from the pointer operand
+        llvm::Attribute byval = llvm::Attribute::get(context, llvm::Attribute::ByVal);
+#endif
+        return {byval,
+            llvm::Attribute::getWithAlignment(context, llvm::Align(std::max<uint64_t>(8,
+                abi_type_align(module->getDataLayout(), t))))};
+    }
+
+    void LLVMUtils::add_bindc_byval_call_attributes(llvm::Module& m) {
+        unsigned kind = context.getMDKindID(bindc_byval_md);
+        std::vector<llvm::AllocaInst*> copies;
+        for (llvm::Function &f : m) {
+            for (llvm::BasicBlock &bb : f) {
+                for (llvm::Instruction &inst : bb) {
+                    if (llvm::AllocaInst* a = llvm::dyn_cast<llvm::AllocaInst>(&inst)) {
+                        if (a->getMetadata(kind)) {
+                            copies.push_back(a);
+                        }
+                        continue;
+                    }
+                    // The copy is also the destination of the memcpy
+                    // that makes it
+#if LLVM_VERSION_MAJOR >= 8
+                    llvm::CallBase* call = llvm::dyn_cast<llvm::CallBase>(&inst);
+#else
+                    // Before LLVM 8 CallBase is a template; LFortran emits
+                    // no invokes
+                    llvm::CallInst* call = llvm::dyn_cast<llvm::CallInst>(&inst);
+#endif
+                    if (call == nullptr || llvm::isa<llvm::IntrinsicInst>(call)) {
+                        continue;
+                    }
+#if LLVM_VERSION_MAJOR >= 8
+                    unsigned n_args = call->arg_size();
+#else
+                    unsigned n_args = call->getNumArgOperands();
+#endif
+                    for (unsigned i = 0; i < n_args; i++) {
+                        llvm::Value* arg = call->getArgOperand(i);
+                        llvm::AllocaInst* a = llvm::dyn_cast<llvm::AllocaInst>(
+                            arg->stripPointerCasts());
+                        if (a == nullptr || !a->getMetadata(kind)) {
+                            continue;
+                        }
+#if LLVM_VERSION_MAJOR < 15
+                        // The parameter's structure type may be another
+                        // one of the same layout
+                        llvm::Type* t = arg->getType()->getPointerElementType();
+#else
+                        llvm::Type* t = a->getAllocatedType();
+#endif
+                        for (const llvm::Attribute &attr : get_bindc_byval_attributes(t)) {
+                            call->addParamAttr(i, attr);
+                        }
+                    }
+                }
+            }
+        }
+        for (llvm::AllocaInst* a : copies) {
+            a->setMetadata(kind, nullptr);
+        }
+    }
+
     std::vector<llvm::Type*> LLVMUtils::convert_args(const ASR::Function_t& x, llvm::Module* module) {
         std::vector<llvm::Type*> args;
+        // The x86-64 System V registers left for the arguments of a bind(c)
+        // procedure (get_bindc_value_struct_arg_type)
+        int free_int_regs = 6, free_sse_regs = 8;
+        bool count_sysv_regs = false;
+        if (ASRUtils::get_FunctionType(x)->m_abi == ASR::abiType::BindC) {
+            for (size_t i = 0; i < x.n_args; i++) {
+                ASR::symbol_t* s = ASRUtils::symbol_get_past_external(
+                    ASR::down_cast<ASR::Var_t>(x.m_args[i])->m_v);
+                if (ASR::is_a<ASR::Variable_t>(*s) &&
+                        LLVM::is_bindc_value_struct_dummy(
+                            *ASR::down_cast<ASR::Variable_t>(s))) {
+                    count_sysv_regs = get_c_struct_abi() == CStructABI::X86_64_SysV;
+                    break;
+                }
+            }
+        }
         for (size_t i=0; i<x.n_args; i++) {
             if (ASR::is_a<ASR::Variable_t>(*ASRUtils::symbol_get_past_external(
                 ASR::down_cast<ASR::Var_t>(x.m_args[i])->m_v))) {
@@ -1536,6 +1873,14 @@ namespace LCompilers {
                         is_array_type = false;
                     }
                 }
+                if (LLVM::is_bindc_value_struct_dummy(*arg)) {
+                    type = get_bindc_value_struct_arg_type(
+                        llvm::cast<llvm::StructType>(get_type_from_ttype_t_util(
+                            x.m_args[i], arg->m_type, module)),
+                        free_int_regs, free_sse_regs);
+                } else if (count_sysv_regs) {
+                    count_sysv_arg_registers(type, free_int_regs, free_sse_regs);
+                }
                 args.push_back(type);
             } else if (ASR::is_a<ASR::Function_t>(*ASRUtils::symbol_get_past_external(
                 ASR::down_cast<ASR::Var_t>(x.m_args[i])->m_v))) {
@@ -1546,6 +1891,9 @@ namespace LCompilers {
                     ASRUtils::symbol_get_past_external(ASR::down_cast<ASR::Var_t>(
                     x.m_args[i])->m_v));
                 llvm::Type* type = get_function_type(*fn, module)->getPointerTo();
+                if (count_sysv_regs) {
+                    count_sysv_arg_registers(type, free_int_regs, free_sse_regs);
+                }
                 args.push_back(type);
             } else {
                 throw CodeGenError("Argument type not implemented");
@@ -2571,6 +2919,9 @@ namespace LCompilers {
                 case 8:
                     type_ptr = llvm::Type::getInt64Ty(context)->getPointerTo();
                     break;
+                case 16:
+                    type_ptr = llvm::Type::getInt128Ty(context)->getPointerTo();
+                    break;
                 default:
                     LCOMPILERS_ASSERT(false);
             }
@@ -2588,6 +2939,9 @@ namespace LCompilers {
                     break;
                 case 8:
                     type_ptr = llvm::Type::getInt64Ty(context);
+                    break;
+                case 16:
+                    type_ptr = llvm::Type::getInt128Ty(context);
                     break;
                 default:
                     LCOMPILERS_ASSERT(false);
@@ -3061,10 +3415,9 @@ namespace LCompilers {
         ASR::Array_t* arr = ASR::down_cast<ASR::Array_t>(ASRUtils::type_get_past_allocatable_pointer(type));
         ASR::String_t* str = ASRUtils::get_string_type(arr->m_type);
 
-        if(ASRUtils::is_value_constant(str->m_len) && ASRUtils::is_fixed_size_array(type)){
-            int64_t arr_size, str_len;
-            arr_size = ASRUtils::get_fixed_size_of_array(type);
-            str_len = ASR::down_cast<ASR::IntegerConstant_t>(str->m_len)->m_n;
+        int64_t str_len = 0;
+        if(ASRUtils::extract_int64_from_constant(str->m_len, str_len) && ASRUtils::is_fixed_size_array(type)){
+            int64_t arr_size = ASRUtils::get_fixed_size_of_array(type);
             return llvm::ConstantInt::get(
                 context, llvm::APInt(64, arr_size * str_len));
         } else {
@@ -3605,8 +3958,8 @@ namespace LCompilers {
 // Refactor this (Try to use exisiting functinoalities)
 
 llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
-    Allocator& /*al*/, ASR::Array_t* array_t, 
-    ASR::ArrayConstant_t* arrayConst_t, std::string name,
+    Allocator& /*al*/, ASR::Array_t* array_t,
+    ASR::expr_t* array_init, std::string name,
     std::string data_name, llvm::GlobalValue::LinkageTypes data_linkage,
     bool is_external_data)
 {
@@ -3638,32 +3991,62 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                 global_string_as_array = module->getOrInsertGlobal(
                     data_name, char_array_type);
             } else {
-                std::string sequence("");
-                if (arrayConst_t) {
+                llvm::Constant *const_data_as_array = nullptr;
+                if (data_linkage == llvm::GlobalValue::CommonLinkage) {
+                    // A common symbol must be zero initialized
+                    const_data_as_array = llvm::ConstantAggregateZero::get(char_array_type);
+                } else if (array_init && ASR::is_a<ASR::ArrayBroadcast_t>(*array_init)) {
+                    ASR::ArrayBroadcast_t* broadcast = ASR::down_cast<ASR::ArrayBroadcast_t>(array_init);
+                    ASR::expr_t* elem = ASRUtils::expr_value(broadcast->m_array);
+                    if (elem == nullptr) elem = broadcast->m_array;
+                    LCOMPILERS_ASSERT(ASR::is_a<ASR::StringConstant_t>(*elem));
+                    ASR::StringConstant_t* sc = ASR::down_cast<ASR::StringConstant_t>(elem);
                     ASR::String_t* literal_elem_string =
-                        ASRUtils::get_string_type(arrayConst_t->m_type);
+                        ASRUtils::get_string_type(sc->m_type);
                     int64_t literal_elem_len = 0;
                     ASRUtils::extract_value(literal_elem_string->m_len, literal_elem_len);
-                    const char* raw = (const char*)arrayConst_t->m_data;
-                    sequence.reserve(total_len);
                     int64_t copy_len = std::min(literal_elem_len, elem_len);
-                    for (int64_t i = 0; i < num_elements; i++) {
-                        sequence.append(raw + i * literal_elem_len, copy_len);
-                        if (copy_len < elem_len) {
-                            sequence.append(elem_len - copy_len, ' ');
+                    std::string elem_str(sc->m_s, static_cast<size_t>(copy_len));
+                    if (copy_len < elem_len) {
+                        elem_str.append(static_cast<size_t>(elem_len - copy_len), ' ');
+                    }
+                    bool all_zero = std::all_of(elem_str.begin(), elem_str.end(),
+                        [](char c) { return c == '\0'; });
+                    if (all_zero || total_len == 0) {
+                        const_data_as_array = llvm::ConstantAggregateZero::get(char_array_type);
+                    } else {
+                        std::string sequence;
+                        sequence.reserve(static_cast<size_t>(total_len));
+                        for (int64_t i = 0; i < num_elements; i++) {
+                            sequence.append(elem_str);
+                        }
+                        const_data_as_array = llvm::ConstantDataArray::getString(context, sequence, false);
+                    }
+                } else {
+                    std::string sequence("");
+                    if (array_init) {
+                        LCOMPILERS_ASSERT(ASR::is_a<ASR::ArrayConstant_t>(*array_init));
+                        ASR::ArrayConstant_t* arrayConst_t = ASR::down_cast<ASR::ArrayConstant_t>(array_init);
+                        ASR::String_t* literal_elem_string =
+                            ASRUtils::get_string_type(arrayConst_t->m_type);
+                        int64_t literal_elem_len = 0;
+                        ASRUtils::extract_value(literal_elem_string->m_len, literal_elem_len);
+                        const char* raw = (const char*)arrayConst_t->m_data;
+                        sequence.reserve(total_len);
+                        int64_t copy_len = std::min(literal_elem_len, elem_len);
+                        for (int64_t i = 0; i < num_elements; i++) {
+                            sequence.append(raw + i * literal_elem_len, copy_len);
+                            if (copy_len < elem_len) {
+                                sequence.append(elem_len - copy_len, ' ');
+                            }
                         }
                     }
+                    sequence.resize(total_len, ' ');
+                    const_data_as_array = llvm::ConstantDataArray::getString(context, sequence, false);
                 }
-                sequence.resize(total_len, ' '); 
-
-                // A common symbol must be zero initialized
-                llvm::Constant *const_data_as_array =
-                    data_linkage == llvm::GlobalValue::CommonLinkage
-                        ? llvm::ConstantAggregateZero::get(char_array_type)
-                        : llvm::ConstantDataArray::getString(context, sequence, false);
 
                 global_string_as_array = new llvm::GlobalVariable(
-                    *module, char_array_type, false, 
+                    *module, char_array_type, false,
                     data_linkage, const_data_as_array, data_name
                 );
             }

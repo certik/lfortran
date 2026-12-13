@@ -2439,8 +2439,8 @@ public:
 
     // A unit step is the default and is not written.
     static bool is_unit_step(ASR::expr_t *increment) {
-        return ASR::is_a<ASR::IntegerConstant_t>(*increment)
-            && ASR::down_cast<ASR::IntegerConstant_t>(increment)->m_n == 1;
+        int64_t step = 0;
+        return ASRUtils::extract_int64_from_constant(increment, step) && step == 1;
     }
 
     void visit_DoConcurrentLoop(const ASR::DoConcurrentLoop_t &x) {
@@ -3074,10 +3074,25 @@ public:
         r += "(";
         bool is_method = takes_passed_object(x.m_name, x.m_dt);
         size_t start_idx = is_method ? 1 : 0;
+        ASR::symbol_t *callee = ASRUtils::symbol_get_past_external(x.m_name);
+        ASR::Function_t *callee_fn = ASR::is_a<ASR::Function_t>(*callee)
+            ? ASR::down_cast<ASR::Function_t>(callee) : nullptr;
         bool first_arg = true;
+        // Once an optional argument is absent, the arguments after it must be
+        // passed by keyword, or they would bind to the wrong dummy argument.
+        bool skipped_arg = false;
         for (size_t i = start_idx; i < x.n_args; i ++) {
-            if (!x.m_args[i].m_value) continue;
+            if (!x.m_args[i].m_value) {
+                skipped_arg = true;
+                continue;
+            }
             if (!first_arg) r += ", ";
+            if (skipped_arg && callee_fn && i < callee_fn->n_args
+                    && ASR::is_a<ASR::Var_t>(*callee_fn->m_args[i])) {
+                r += ASRUtils::symbol_name(
+                    ASR::down_cast<ASR::Var_t>(callee_fn->m_args[i])->m_v);
+                r += "=";
+            }
             visit_expr(*x.m_args[i].m_value);
             r += src;
             first_arg = false;
@@ -3594,6 +3609,7 @@ public:
             SET_INTRINSIC_SUBROUTINE_NAME(CoBroadcast, "co_broadcast")
             SET_INTRINSIC_SUBROUTINE_NAME(CoMax, "co_max")
             SET_INTRINSIC_SUBROUTINE_NAME(CoMin, "co_min")
+            SET_INTRINSIC_SUBROUTINE_NAME(Tokenize, "tokenize")
             default : {
                 throw LCompilersException("IntrinsicImpureSubroutine: `"
                     + ASRUtils::get_intrinsic_subroutine_name(x.m_sub_intrinsic_id)
@@ -3731,6 +3747,7 @@ public:
         else if(intrinsic_func_name == "ThisImage") intrinsic_func_name = "this_image";
         else if(intrinsic_func_name == "NumImages") intrinsic_func_name = "num_images";
         else if(intrinsic_func_name == "GetTeam") intrinsic_func_name = "get_team";
+        else if(intrinsic_func_name == "TeamNumber") intrinsic_func_name = "team_number";
         else if(intrinsic_func_name == "ErfcScaled") intrinsic_func_name = "erfc_scaled";
         else if(intrinsic_func_name == "StringConcat") {{visit_expr(*x.m_args[0]);out+=src;} out+="//"; {visit_expr(*x.m_args[1]);out+=src;} src=std::move(out);return;}
         visit_IntrinsicElementalFunction_helper(out, intrinsic_func_name, x);
@@ -3756,6 +3773,7 @@ public:
         std::string intrinsic_func_name = ASRUtils::get_array_intrinsic_name(static_cast<int64_t>(x.m_arr_intrinsic_id));
         if(intrinsic_func_name == "DotProduct") intrinsic_func_name = "dot_product";
         if(intrinsic_func_name == "Reduce") intrinsic_func_name = "reduce";
+        if(intrinsic_func_name == "ImageIndex") intrinsic_func_name = "image_index";
         std::string out = intrinsic_func_name + "(";
         if(intrinsic_func_name == "Spread" && x.m_overload_id == -1){
             // A scalar `source` is stored as a one element array (verified
@@ -3870,8 +3888,14 @@ public:
 
     void visit_IntegerConstant(const ASR::IntegerConstant_t &x) {
         // TODO: handle IntegerBOZ
-        src = std::to_string(x.m_n);
         int kind = ASRUtils::extract_kind_from_ttype_t(x.m_type);
+        if (kind == 16) {
+            char buf[48];
+            lf_i128_to_decimal(buf, sizeof(buf), ASRUtils::int128_constant_get(&x));
+            src = buf;
+        } else {
+            src = std::to_string(x.m_n);
+        }
         if (kind != 4) {
             // We skip this for default kind
             src += "_";

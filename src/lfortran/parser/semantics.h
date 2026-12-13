@@ -2592,7 +2592,7 @@ void add_ws_warning(const Location &loc,
                             LCompilers::diag::Level::Error, LCompilers::diag::Stage::Parser, {LCompilers::diag::Label("", {loc})}));
                 }
         } else if (end_token == yytokentype::KW_INTEGER) {
-                if (a_kind == 1 || a_kind == 2 || a_kind == 4 || a_kind == 8) {
+                if (a_kind == 1 || a_kind == 2 || a_kind == 4 || a_kind == 8 || a_kind == 16) {
                         std::string k = std::to_string(a_kind);
                         diagnostics.parser_style_label(
                         "Use integer(" + k + ") instead of integer*" + k,
@@ -3546,9 +3546,9 @@ static inline Vec<ast_t*> final_subroutine_names(Allocator &al,
         EXPR(COARRAY(p.m_a, id, empty5(), empty1(), coarray, l)), EXPR(e))
 
 #define FORMTEAM1(e, id, l) make_FormTeam_t(p.m_a, l, 0, \
-        EXPR(e), name2char(id), nullptr, 0, nullptr)
+        EXPR(e), EXPR(id), nullptr, 0, nullptr)
 #define FORMTEAM2(e, id, sync_stat, l) make_FormTeam_t(p.m_a, l, 0, EXPR(e), \
-        name2char(id), VEC_CAST(sync_stat, event_attribute), sync_stat.size(), nullptr)
+        EXPR(id), VEC_CAST(sync_stat, event_attribute), sync_stat.size(), nullptr)
 
 #define SYNCTEAM1(e, l) make_SyncTeam_t(p.m_a, l, 0, EXPR(e), nullptr, 0, nullptr)
 #define SYNCTEAM2(e, x, l) make_SyncTeam_t(p.m_a, l, 0, EXPR(e), \
