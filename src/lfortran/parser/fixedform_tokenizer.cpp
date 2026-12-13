@@ -1175,7 +1175,6 @@ struct FixedFormRecursiveDescent {
     void lex_derived_type(unsigned char *&cur) {
         push_token_advance(cur, "type");
         tokenize_line(cur);
-        bool contains = false;
         while (true) {
             if (next_is(cur, "endtype")) {
                 push_token_advance(cur, "endtype");
@@ -1183,12 +1182,9 @@ struct FixedFormRecursiveDescent {
                 break;
             } else if (*cur == '\0') {
                 error(cur, "Expecting terminating symbol for derived type");
-            } else if (next_is(cur, "contains")) {
-                contains = true;
-                tokenize_line(cur);
-            } else if (contains || !lex_declaration(cur)) {
-                // Type-bound procedure part, or other type-body statements,
-                // e.g. `sequence`
+            } else if (!lex_declaration(cur)) {
+                // Other type-body statements, e.g. `sequence`, `contains`
+                // and type-bound `procedure`, `generic` or `final`
                 tokenize_line(cur);
             }
         }

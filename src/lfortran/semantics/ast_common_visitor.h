@@ -15679,17 +15679,6 @@ public:
                 "in a module or main program", x.base.base.loc);
         }
 
-        // The components of a type are public by default, unless the type
-        // definition has a private-components-stmt, whatever the default
-        // accessibility of the module is (F2018 7.5.4.8). Such a `private`
-        // statement sets `dflt_access` until the end of the type only.
-        struct Restore {
-            ASR::accessType &access;
-            ASR::accessType saved;
-            ~Restore() { access = saved; }
-        } restore_module_access{dflt_access, dflt_access};
-        dflt_access = ASR::accessType::Public;
-
         // Parameterized Derived Type: store as template for later monomorphization
         if (x.n_namelist > 0) {
 

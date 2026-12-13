@@ -6,12 +6,10 @@
 #include <libasr/pass/inline_function_calls.h>
 #include <libasr/asr_builder.h>
 #include <libasr/pass/scoped_inlining.h>
-#include <libasr/pass/symbol_expr_substitution.h>
 #include <libasr/pass/pass_utils.h>
 
 #include <vector>
 #include <map>
-#include <set>
 #include <unordered_map>
 #include <utility>
 
@@ -366,64 +364,10 @@ class InlineFunctionCalls: public ASR::BaseExprReplacer<InlineFunctionCalls> {
                 PassUtils::inline_local_name(scope, dummy->m_name), type,
                 ASR::intentType::Local);
             substitutions.emplace(&dummy->base, local);
-            if (ASRUtils::is_array(type)) continue;
             bindings.push_back(reference
                 ? ASRUtils::STMT(ASRUtils::make_Associate_t_util(al, loc,
                     local, x->m_args[i].m_value))
                 : b.Assignment(local, x->m_args[i].m_value));
-        }
-        AssociateVarResolverVisitor replace(al, substitutions);
-        std::vector<ASR::Associate_t*> array_bindings;
-        std::set<ASR::symbol_t*> unbound;
-        for (size_t i = 0; i < function->n_args; i++) {
-            auto *dummy = ASR::down_cast<ASR::Variable_t>(
-                ASR::down_cast<ASR::Var_t>(function->m_args[i])->m_v);
-            if (!ASRUtils::is_array(dummy->m_type)) continue;
-            ASR::expr_t *actual = x->m_args[i].m_value;
-            ASR::ttype_t *actual_type = ASRUtils::expr_type(actual);
-            if (ASRUtils::extract_physical_type(actual_type) ==
-                    ASR::array_physical_typeType::PointerArray &&
-                    ASRUtils::is_dimension_empty(actual_type)) {
-                // A call-only data address acquires the dummy's shape when
-                // materialized as a descriptor. Substitute argument locals,
-                // which must be bound before this descriptor is constructed.
-                ASR::ttype_t *view_type = ASRUtils::duplicate_type(al,
-                    dummy->m_type, nullptr,
-                    ASR::array_physical_typeType::DescriptorArray, true);
-                replace.visit_ttype(*view_type);
-                actual = ASRUtils::EXPR(ASRUtils::make_ArrayPhysicalCast_t_util(
-                    al, loc, actual, ASR::array_physical_typeType::PointerArray,
-                    ASR::array_physical_typeType::DescriptorArray,
-                    view_type, nullptr));
-            }
-            ASR::expr_t *local = substitutions.at(&dummy->base);
-            array_bindings.push_back(ASR::down_cast<ASR::Associate_t>(
-                ASRUtils::STMT(ASRUtils::make_Associate_t_util(
-                    al, loc, local, actual))));
-            unbound.insert(ASR::down_cast<ASR::Var_t>(local)->m_v);
-        }
-        while (!unbound.empty()) {
-            size_t remaining = unbound.size();
-            for (auto *binding : array_bindings) {
-                auto *local = ASR::down_cast<ASR::Var_t>(binding->m_target)->m_v;
-                if (!unbound.count(local)) continue;
-                Vec<ASR::symbol_t*> dependencies;
-                dependencies.reserve(al, 1);
-                VarCollector collect(al, dependencies);
-                collect.visit_expr(*binding->m_value);
-                bool ready = true;
-                for (size_t i = 0; i < dependencies.size(); i++) {
-                    if (unbound.count(dependencies[i])) {
-                        ready = false;
-                        break;
-                    }
-                }
-                if (!ready) continue;
-                bindings.push_back(&binding->base);
-                unbound.erase(local);
-            }
-            // A cycle has no safe association order; retain the original call.
-            if (unbound.size() == remaining) return;
         }
         ASR::expr_t *result = b.Variable(current_scope,
             current_scope->get_unique_name(
