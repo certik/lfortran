@@ -65,6 +65,38 @@ public:
 
     void visit_Struct(const ASR::Struct_t &x) {
         if (x.m_parent) mark_symbol(x.m_parent);
+        if (x.m_kind_template) mark_symbol(x.m_kind_template);
+        for (size_t i = 0; i < x.n_trait_obligations; i++) {
+            mark_symbol(x.m_trait_obligations[i]);
+        }
+        if (x.m_generic) {
+            if (ASR::is_a<ASR::GenericTypeDefinition_t>(*x.m_generic)) {
+                auto *def = ASR::down_cast<ASR::GenericTypeDefinition_t>(x.m_generic);
+                for (size_t i = 0; i < def->n_parameters; i++) {
+                    mark_symbol(def->m_parameters[i]);
+                }
+                for (size_t i = 0; i < def->n_parent_arguments; i++) {
+                    const auto &arg = def->m_parent_arguments[i];
+                    if (arg.m_type_declaration) mark_symbol(arg.m_type_declaration);
+                    for (size_t j = 0; j < arg.n_evidence; j++) {
+                        mark_symbol(arg.m_evidence[j]);
+                    }
+                }
+            } else if (ASR::is_a<ASR::GenericTypeInstance_t>(*x.m_generic)) {
+                auto *inst = ASR::down_cast<ASR::GenericTypeInstance_t>(x.m_generic);
+                mark_symbol(inst->m_definition);
+                for (size_t i = 0; i < inst->n_arguments; i++) {
+                    const auto &arg = inst->m_arguments[i];
+                    if (arg.m_type_declaration) mark_symbol(arg.m_type_declaration);
+                    for (size_t j = 0; j < arg.n_evidence; j++) {
+                        mark_symbol(arg.m_evidence[j]);
+                    }
+                }
+                for (size_t i = 0; i < inst->n_procedures; i++) {
+                    mark_symbol(inst->m_procedures[i]);
+                }
+            }
+        }
         for (size_t i = 0; i < x.n_dependencies; i++) {
             if (ASR::symbol_t *dep = target_symtab->get_symbol(x.m_dependencies[i])) {
                 mark_symbol(dep);
@@ -81,6 +113,77 @@ public:
 
     void visit_StructMethodDeclaration(const ASR::StructMethodDeclaration_t &x) {
         mark_symbol(x.m_proc);
+        if (x.m_dispatch_proc) mark_symbol(x.m_dispatch_proc);
+    }
+
+    void visit_TraitObjectType(const ASR::TraitObjectType_t &x) {
+        mark_symbol(x.m_contract);
+    }
+
+    void visit_TraitOwnerList(const ASR::TraitOwnerList_t &x) {
+        mark_symbol(x.m_contract);
+    }
+
+    void visit_TraitDictionaryType(const ASR::TraitDictionaryType_t &x) {
+        mark_symbol(x.m_contract);
+    }
+
+    void visit_TraitFunctionCall(const ASR::TraitFunctionCall_t &x) {
+        mark_symbol(x.m_name);
+        ASR::BaseWalkVisitor<InterfaceSymbolCollector>::visit_TraitFunctionCall(x);
+    }
+
+    void visit_TraitPack(const ASR::TraitPack_t &x) {
+        mark_symbol(x.m_witness);
+        ASR::BaseWalkVisitor<InterfaceSymbolCollector>::visit_TraitPack(x);
+    }
+
+    void visit_TraitReceiver(const ASR::TraitReceiver_t &x) {
+        mark_symbol(x.m_witness);
+        mark_symbol(x.m_type_declaration);
+        ASR::BaseWalkVisitor<InterfaceSymbolCollector>::visit_TraitReceiver(x);
+    }
+
+    void visit_TraitInspect(const ASR::TraitInspect_t &x) {
+        mark_symbol(x.m_type_declaration);
+        ASR::BaseWalkVisitor<InterfaceSymbolCollector>::visit_TraitInspect(x);
+    }
+
+    void visit_TraitConforms(const ASR::TraitConforms_t &x) {
+        mark_symbol(x.m_contract);
+        for (size_t i = 0; i < x.n_witnesses; i++) mark_symbol(x.m_witnesses[i]);
+        ASR::BaseWalkVisitor<InterfaceSymbolCollector>::visit_TraitConforms(x);
+    }
+
+    void visit_TraitDiscover(const ASR::TraitDiscover_t &x) {
+        mark_symbol(x.m_contract);
+        for (size_t i = 0; i < x.n_witnesses; i++) mark_symbol(x.m_witnesses[i]);
+        ASR::BaseWalkVisitor<InterfaceSymbolCollector>::visit_TraitDiscover(x);
+    }
+
+    void visit_TraitDeferredPack(const ASR::TraitDeferredPack_t &x) {
+        mark_symbol(x.m_constraint);
+        ASR::BaseWalkVisitor<InterfaceSymbolCollector>::visit_TraitDeferredPack(x);
+    }
+
+    void visit_TraitDictionaryValue(const ASR::TraitDictionaryValue_t &x) {
+        mark_symbol(x.m_dictionary);
+        ASR::BaseWalkVisitor<InterfaceSymbolCollector>::visit_TraitDictionaryValue(x);
+    }
+
+    void visit_TraitDeferredDictionary(const ASR::TraitDeferredDictionary_t &x) {
+        mark_symbol(x.m_constraint);
+        ASR::BaseWalkVisitor<InterfaceSymbolCollector>::visit_TraitDeferredDictionary(x);
+    }
+
+    void visit_TraitRecover(const ASR::TraitRecover_t &x) {
+        mark_symbol(x.m_dictionary);
+        ASR::BaseWalkVisitor<InterfaceSymbolCollector>::visit_TraitRecover(x);
+    }
+
+    void visit_TraitDescriptor(const ASR::TraitDescriptor_t &x) {
+        mark_symbol(x.m_contract);
+        ASR::BaseWalkVisitor<InterfaceSymbolCollector>::visit_TraitDescriptor(x);
     }
 };
 
@@ -97,6 +200,25 @@ void prune_dead_function_locals(ASR::Function_t *fn) {
     }
     collector.visit_ttype(*fn->m_function_signature);
 
+    std::function<void(ASR::Block_t*)> strip_block = [&](ASR::Block_t *blk) {
+        blk->m_body = nullptr;
+        blk->n_body = 0;
+        std::vector<std::string> to_erase_in_block;
+        for (const auto &bkv : blk->m_symtab->get_scope()) {
+            ASR::symbol_t *bs = bkv.second;
+            if (ASR::is_a<ASR::Block_t>(*bs)) {
+                strip_block(ASR::down_cast<ASR::Block_t>(bs));
+            } else if (ASR::is_a<ASR::AssociateBlock_t>(*bs) ||
+                    (ASR::is_a<ASR::Variable_t>(*bs) &&
+                     ASR::down_cast<ASR::Variable_t>(bs)->m_common_block == nullptr)) {
+                to_erase_in_block.push_back(bkv.first);
+            }
+        }
+        for (const std::string &name : to_erase_in_block) {
+            blk->m_symtab->erase_symbol(name);
+        }
+    };
+
     // Strip block bodies first, and mark any symbols referenced by preserved
     // local declarations (types, generics, method declarations, blocks) so
     // their ExternalSymbols (e.g. Struct::m_parent) are not erased.
@@ -104,14 +226,8 @@ void prune_dead_function_locals(ASR::Function_t *fn) {
         ASR::symbol_t *s = kv.second;
         if (ASR::is_a<ASR::Block_t>(*s)) {
             ASR::Block_t *blk = ASR::down_cast<ASR::Block_t>(s);
-            blk->m_body = nullptr;
-            blk->n_body = 0;
+            strip_block(blk);
             collector.visit_Block(*blk);
-        } else if (ASR::is_a<ASR::AssociateBlock_t>(*s)) {
-            ASR::AssociateBlock_t *blk = ASR::down_cast<ASR::AssociateBlock_t>(s);
-            blk->m_body = nullptr;
-            blk->n_body = 0;
-            collector.visit_AssociateBlock(*blk);
         } else if (ASR::is_a<ASR::Struct_t>(*s)) {
             collector.visit_Struct(*ASR::down_cast<ASR::Struct_t>(s));
         } else if (ASR::is_a<ASR::Enum_t>(*s)) {
@@ -133,7 +249,6 @@ void prune_dead_function_locals(ASR::Function_t *fn) {
         // referenced by module-level ExternalSymbols), and common-block
         // variables.
         if (ASR::is_a<ASR::Block_t>(*s)
-                || ASR::is_a<ASR::AssociateBlock_t>(*s)
                 || ASR::is_a<ASR::Struct_t>(*s)
                 || ASR::is_a<ASR::Enum_t>(*s)
                 || ASR::is_a<ASR::Union_t>(*s)
