@@ -4430,22 +4430,6 @@ public:
         } else if (a_unit && ASRUtils::is_character(*ASRUtils::expr_type(a_unit))) {
             check_association_definable(a_unit);
         }
-        for (auto *output : {a_iostat, a_iomsg, a_size, a_id}) {
-            check_association_definable(output);
-        }
-        if (_type == AST::decl_stmtType::Read) {
-            for (auto *value : a_values_vec) check_association_definable(value);
-            if (a_nml) {
-                auto *group = ASR::down_cast<ASR::Namelist_t>(
-                    ASRUtils::symbol_get_past_external(a_nml));
-                for (size_t i = 0; i < group->n_var_list; i++) {
-                    check_association_definable(ASRUtils::EXPR(ASR::make_Var_t(
-                        al, loc, group->m_var_list[i])));
-                }
-            }
-        } else if (a_unit && ASRUtils::is_character(*ASRUtils::expr_type(a_unit))) {
-            check_association_definable(a_unit);
-        }
 
         // A editing of integer items is a legacy Fortran 66 feature (deleted
         // in Fortran 77); supported, but warn when a constant format edits
