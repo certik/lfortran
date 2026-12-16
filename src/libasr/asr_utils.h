@@ -2476,10 +2476,7 @@ Result<ASR::TranslationUnit_t*, ErrorMessage> find_and_load_module(Allocator &al
                                                 LCompilers::LocationManager &lm,
                                                 bool prefer_runtime_dir = false);
 
-// Whether the module search directories hold a modfile of the module `msym`:
-// a readable, non-empty `msym.mod`, the file that find_and_load_module loads.
-// A file that cannot be read counts as missing, and the empty placeholder of a
-// submodule is no module.
+// Whether find_and_load_module finds a modfile of the module `msym`.
 bool modfile_exists(const std::string &msym, const LCompilers::PassOptions &pass_options);
 
 Result<std::vector<ASR::TranslationUnit_t*>, ErrorMessage> find_and_load_submodules(Allocator &al, const std::string &msym,
@@ -2774,6 +2771,41 @@ static inline bool is_fixed_size_array(ASR::ttype_t* type) {
     ASR::dimension_t* m_dims = nullptr;
     size_t n_dims = ASRUtils::extract_dimensions_from_ttype(type, m_dims);
     return ASRUtils::is_fixed_size_array(m_dims, n_dims);
+}
+
+// True when a local (non-allocatable, non-pointer) array temporary of type `t`
+// can safely use FixedSizeArray physical representation (compile-time constant
+// lower bounds and positive extents, non-character, non-class, non-SIMD).
+static inline bool can_be_fixed_size_local_array(ASR::ttype_t* t) {
+    if (!t || !ASR::is_a<ASR::Array_t>(*t)) {
+        return false;
+    }
+    ASR::Array_t* arr = ASR::down_cast<ASR::Array_t>(t);
+    if (arr->m_physical_type == ASR::array_physical_typeType::FixedSizeArray ||
+        arr->m_physical_type == ASR::array_physical_typeType::SIMDArray ||
+        arr->m_physical_type == ASR::array_physical_typeType::AssumedRankArray ||
+        arr->m_physical_type == ASR::array_physical_typeType::UnboundedPointerArray) {
+        return false;
+    }
+    if (ASRUtils::is_character(*arr->m_type) || ASRUtils::is_class_type(arr->m_type)) {
+        return false;
+    }
+    if (arr->n_dims == 0) {
+        return false;
+    }
+    for (size_t i = 0; i < arr->n_dims; i++) {
+        int64_t val = 0;
+        if (!arr->m_dims[i].m_start ||
+            !ASRUtils::extract_value(ASRUtils::expr_value(arr->m_dims[i].m_start), val)) {
+            return false;
+        }
+        if (!arr->m_dims[i].m_length ||
+            !ASRUtils::extract_value(ASRUtils::expr_value(arr->m_dims[i].m_length), val) ||
+            val <= 0) {
+            return false;
+        }
+    }
+    return true;
 }
 
 int64_t get_fixed_size_of_array(ASR::dimension_t* m_dims, size_t n_dims);
@@ -3606,7 +3638,7 @@ class FuncParamToArgReplacer : public ASR::BaseExprReplacer<FuncParamToArgReplac
 };
 void set_absent_optional_arguments_to_null(
     Vec<ASR::call_arg_t>& args, ASR::Function_t* func, Allocator& al,
-    ASR::expr_t* dt=nullptr, bool nopass = false, size_t pass_index=0);
+    ASR::expr_t* dt=nullptr, bool nopass = false, size_t pass_index = 0);
 
 // Check if the passed ttype node is character type node of
 // physical type `DescriptorString`.
@@ -6962,6 +6994,11 @@ ASR::symbol_t *default_transfer_blocking_component(ASR::symbol_t *declaration,
 // Order SELECT TYPE guards so exact TYPE IS guards precede CLASS IS guards
 // and more specific CLASS IS extensions precede their ancestors (F2018 11.1.11.3).
 void order_select_type_guards(ASR::type_stmt_t **guards, size_t n);
+
+// Returns true if a module procedure's body is small, scalar-only, and
+// call-free enough to be emitted with `available_externally` linkage for
+// cross-module inlining under `--fast`.
+bool is_eligible_for_available_externally_body(const ASR::Function_t &x);
 
 } // namespace ASRUtils
 

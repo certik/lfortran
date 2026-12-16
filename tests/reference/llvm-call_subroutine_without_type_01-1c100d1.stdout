@@ -230,6 +230,26 @@ declare i8* @_lfortran_malloc_alloc(i8*, i64)
 ; Function Attrs: argmemonly nounwind willreturn writeonly
 declare void @llvm.memset.p0i8.i32(i8* nocapture writeonly, i8, i32, i1 immarg) #0
 
+define internal void @_copy_38_module_call_subroutine_without_type_016_mytype(i8* %0, i8* %1, i1 %2) {
+entry:
+  %3 = bitcast i8* %0 to %module_call_subroutine_without_type_01.mytype.3*
+  %4 = bitcast i8* %1 to %module_call_subroutine_without_type_01.mytype.3*
+  %5 = getelementptr %module_call_subroutine_without_type_01.mytype.3, %module_call_subroutine_without_type_01.mytype.3* %3, i32 0, i32 0
+  %6 = load float, float* %5, align 4
+  %7 = getelementptr %module_call_subroutine_without_type_01.mytype.3, %module_call_subroutine_without_type_01.mytype.3* %4, i32 0, i32 0
+  br i1 true, label %then, label %else
+
+then:                                             ; preds = %entry
+  store float %6, float* %7, align 4
+  br label %ifcont
+
+else:                                             ; preds = %entry
+  br label %ifcont
+
+ifcont:                                           ; preds = %else, %then
+  ret void
+}
+
 define internal void @_value_copy_38_module_call_subroutine_without_type_016_mytype(i8* %0, i8* %1, i1 %2, i1 %3, i1 %4) #1 {
 entry:
   %5 = bitcast i8* %0 to %module_call_subroutine_without_type_01.mytype.3*
@@ -285,26 +305,6 @@ ifcont9:                                          ; preds = %ifcont8, %ifcont4
 define internal void @release_StructType__mytype_3_of_module_call_subroutine_without_type_01_for_UPoly(i8* %0) {
 entry:
   %1 = bitcast i8* %0 to %module_call_subroutine_without_type_01.mytype.3*
-  ret void
-}
-
-define internal void @_copy_38_module_call_subroutine_without_type_016_mytype(i8* %0, i8* %1, i1 %2) {
-entry:
-  %3 = bitcast i8* %0 to %module_call_subroutine_without_type_01.mytype.3*
-  %4 = bitcast i8* %1 to %module_call_subroutine_without_type_01.mytype.3*
-  %5 = getelementptr %module_call_subroutine_without_type_01.mytype.3, %module_call_subroutine_without_type_01.mytype.3* %3, i32 0, i32 0
-  %6 = load float, float* %5, align 4
-  %7 = getelementptr %module_call_subroutine_without_type_01.mytype.3, %module_call_subroutine_without_type_01.mytype.3* %4, i32 0, i32 0
-  br i1 true, label %then, label %else
-
-then:                                             ; preds = %entry
-  store float %6, float* %7, align 4
-  br label %ifcont
-
-else:                                             ; preds = %entry
-  br label %ifcont
-
-ifcont:                                           ; preds = %else, %then
   ret void
 }
 

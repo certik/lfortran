@@ -1077,21 +1077,34 @@ public:
                 "asr.verify.associate.pointer_bounds_descriptor_target",
                 "Associate::m_value: the data target of a pointer with "
                 "bounds must be a descriptor array", x.base.base.loc);
+        } else if (!ASR::is_a<ASR::PointerNullConstant_t>(*x.m_value) &&
+                ASRUtils::is_array(target) && ASRUtils::is_array(value) &&
+                !ASRUtils::is_assumed_rank_array(target) &&
+                !ASRUtils::is_assumed_rank_array(value)) {
+            require_with_loc_id(
+                ASRUtils::extract_n_dims_from_ttype(target) ==
+                    ASRUtils::extract_n_dims_from_ttype(value),
+                "asr.verify.associate.rank_mismatch",
+                "Associate: without pointer bounds remapping, array target "
+                "and value must have the same rank",
+                x.base.base.loc);
         }
         verify_procedure_interface(value, target,
             "Procedure pointer association", x.base.base.loc);
     }
 
-    // A type guard names a type the selector could actually be at run time.
-    // One that names an unrelated type selects a branch nothing can enter,
-    // and the branch then reads the selector as a type it never holds.
+    // A SELECT TYPE selector must be polymorphic, each TYPE IS / CLASS IS
+    // guard must name a derived type compatible with the selector's declared
+    // type, and more-specific CLASS IS guards must precede matching ancestors
+    // (F2018 11.1.11.3).
     void visit_SelectType(const SelectType_t &x) {
         BaseWalkVisitor<VerifyVisitor>::visit_SelectType(x);
         if (!check_external || x.m_selector == nullptr) return;
-        auto *selector_type = typed_expr_type(x.m_selector);
-        require_id(selector_type && ASRUtils::is_class_type(ASRUtils::extract_type(selector_type)),
+        ASR::ttype_t *selector_type = typed_expr_type(x.m_selector);
+        require_id(selector_type != nullptr &&
+                ASRUtils::is_class_type(ASRUtils::extract_type(selector_type)),
             "asr.verify.select_type.polymorphic",
-            "SELECT TYPE requires an ordinary polymorphic selector; trait inspection must be explicit");
+            "SELECT TYPE selector must be polymorphic");
         for (size_t i = 0; i < x.n_body; i++) {
             ASR::symbol_t *guard = nullptr;
             if (ASR::is_a<ASR::TypeStmtName_t>(*x.m_body[i])) {
@@ -1100,24 +1113,24 @@ public:
                 guard = ASR::down_cast<ASR::ClassStmt_t>(x.m_body[i])->m_sym;
             }
             if (guard == nullptr) continue;
-            auto *concrete = ASRUtils::symbol_get_past_external(guard);
-            require_id(concrete && ASR::is_a<Struct_t>(*concrete),
+            ASR::symbol_t *concrete = ASRUtils::symbol_get_past_external(guard);
+            require_id(concrete != nullptr && ASR::is_a<ASR::Struct_t>(*concrete),
                 "asr.verify.select_type.concrete_guard",
-                "A type guard names a concrete derived type, not a trait contract");
+                "A type guard must name a derived type");
             require_id(
                 dynamic_type_is_compatible(guard, x.m_selector),
                 "asr.verify.select_type.guard_extends_selector",
                 "The type guard '" +
                 std::string(ASRUtils::symbol_name(guard)) +
                 "' does not extend the declared type of the selector");
-            if (ASR::is_a<ClassStmt_t>(*x.m_body[i])) {
+            if (ASR::is_a<ASR::ClassStmt_t>(*x.m_body[i])) {
                 for (size_t j = i + 1; j < x.n_body; j++) {
-                    if (!ASR::is_a<ClassStmt_t>(*x.m_body[j])) continue;
-                    auto *later = ASRUtils::symbol_get_past_external(
-                        ASR::down_cast<ClassStmt_t>(x.m_body[j])->m_sym);
-                    require_id(!later || !ASR::is_a<Struct_t>(*later) ||
-                            !struct_is_or_extends(ASR::down_cast<Struct_t>(later),
-                                ASR::down_cast<Struct_t>(concrete)),
+                    if (!ASR::is_a<ASR::ClassStmt_t>(*x.m_body[j])) continue;
+                    ASR::symbol_t *later = ASRUtils::symbol_get_past_external(
+                        ASR::down_cast<ASR::ClassStmt_t>(x.m_body[j])->m_sym);
+                    require_id(later == nullptr || !ASR::is_a<ASR::Struct_t>(*later) ||
+                            !struct_is_or_extends(ASR::down_cast<ASR::Struct_t>(later),
+                                ASR::down_cast<ASR::Struct_t>(concrete)),
                         "asr.verify.select_type.specificity",
                         "More-specific CLASS IS guards must precede matching ancestors");
                 }
@@ -9467,6 +9480,13 @@ public:
         _inside_call = _inside_call_copy;
     }
 
+    void visit_BitCast(const ASR::BitCast_t& x) {
+        BaseWalkVisitor<VerifyVisitor>::visit_BitCast(x);
+        require(!ASR::is_a<ASR::Pointer_t>(*x.m_type) &&
+                !ASR::is_a<ASR::Allocatable_t>(*x.m_type),
+            "BitCast result type must not be Pointer or Allocatable");
+    }
+
     void visit_ArrayPhysicalCast(const ASR::ArrayPhysicalCast_t& x) {
         BaseWalkVisitor<VerifyVisitor>::visit_ArrayPhysicalCast(x);
         if( x.m_old != ASR::array_physical_typeType::DescriptorArray ) {
@@ -12033,6 +12053,8 @@ public:
     }
 
     void visit_FileRead(const FileRead_t &x) {
+        require(x.m_overloaded == nullptr || x.n_values == 0,
+            "FileRead::m_values must be empty when m_overloaded is set");
         for (auto *output : {x.m_iostat, x.m_iomsg, x.m_size, x.m_id}) {
             verify_association_definable(output);
         }
@@ -12070,6 +12092,8 @@ public:
         // unformatted output.
         require(!x.m_is_formatted || x.m_overloaded == nullptr,
             "FileWrite::m_overloaded must be nil for formatted output");
+        require(x.m_overloaded == nullptr || x.n_values == 0,
+            "FileWrite::m_values must be empty when m_overloaded is set");
         // Unformatted output has no record terminator. On an unformatted
         // FileWrite, `end` can only be the empty string: the statement writes
         // a part of a record that a later FileWrite to the same unit
@@ -12202,6 +12226,30 @@ public:
         }
         verify_sync_stat_list("SyncImages", x.base.base.loc, x.m_stat, x.m_errmsg);
         BaseWalkVisitor<VerifyVisitor>::visit_SyncImages(x);
+    }
+
+    void visit_AtomicAdd(const AtomicAdd_t &x) {
+        BaseWalkVisitor<VerifyVisitor>::visit_AtomicAdd(x);
+        auto *type = ASRUtils::expr_type(x.m_target);
+        auto *increment = ASRUtils::expr_type(x.m_increment);
+        if (ASR::is_a<Var_t>(*x.m_target)) {
+            auto *sym = ASRUtils::symbol_get_past_external(
+                ASR::down_cast<Var_t>(x.m_target)->m_v);
+            require(ASR::is_a<Variable_t>(*sym)
+                && ASR::down_cast<Variable_t>(sym)->m_intent != ASR::intentType::In
+                && ASR::down_cast<Variable_t>(sym)->m_storage != ASR::storage_typeType::Parameter,
+                "AtomicAdd target must be writable");
+        } else {
+            require(ASR::is_a<StructInstanceMember_t>(*x.m_target),
+                "AtomicAdd target must be a variable or a structure member");
+        }
+        require(ASR::is_a<Integer_t>(*type) || ASR::is_a<Real_t>(*type),
+            "AtomicAdd target must be a scalar integer or real");
+        int kind = ASRUtils::extract_kind_from_ttype_t(type);
+        require(kind == 4 || kind == 8, "AtomicAdd target must have kind 4 or 8");
+        require(type->type == increment->type &&
+            ASRUtils::check_equal_type(type, increment, nullptr, nullptr),
+            "AtomicAdd increment must match the target type");
     }
 
     void visit_SyncMemory(const SyncMemory_t &x) {

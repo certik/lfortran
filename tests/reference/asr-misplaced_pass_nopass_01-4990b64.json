@@ -1,0 +1,13 @@
+{
+    "basename": "asr-misplaced_pass_nopass_01-4990b64",
+    "cmd": "lfortran --semantics-only --continue-compilation --no-color {infile}",
+    "infile": "tests/errors/misplaced_pass_nopass_01.f90",
+    "infile_hash": "cd92a13b9df1e639dc33a333d9d98060a34a72f7c1e9ed78cc1af781",
+    "outfile": null,
+    "outfile_hash": null,
+    "stdout": null,
+    "stdout_hash": null,
+    "stderr": "asr-misplaced_pass_nopass_01-4990b64.stderr",
+    "stderr_hash": "5f185ef047d4fb71aa8d43da18b2700898858f58157824ea18a3fe09",
+    "returncode": 1
+}

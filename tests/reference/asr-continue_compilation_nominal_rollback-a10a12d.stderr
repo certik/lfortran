@@ -25,7 +25,7 @@ semantic error: recursive type components require pointer or allocatable storage
 ...
    |
 33 |        end type
-   | ...^^^^^^^^^^^^^ 
+   | ...^^^^^^^^^^^^^ recursive inline derived-type component cycle
 
 semantic error: Symbol is already declared in the same scope
   --> tests/errors/continue_compilation_nominal_rollback.f90:55:20
@@ -44,7 +44,7 @@ semantic error: recursive type components require pointer or allocatable storage
 ...
    |
 94 |        end type
-   | ...^^^^^^^^^^^^^ 
+   | ...^^^^^^^^^^^^^ recursive inline derived-type component cycle
 
 semantic error: Variable 'missing_after_nominal_failure' is not declared
   --> tests/errors/continue_compilation_nominal_rollback.f90:71:9

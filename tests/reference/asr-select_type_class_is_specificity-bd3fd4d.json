@@ -1,0 +1,13 @@
+{
+    "basename": "asr-select_type_class_is_specificity-bd3fd4d",
+    "cmd": "lfortran --show-asr --no-color {infile} -o {outfile}",
+    "infile": "tests/asr/verify/select_type_class_is_specificity.asr",
+    "infile_hash": "2d99ee43a395cb3362c5bb49392f86db1642d99fd18f40a16861b235",
+    "outfile": null,
+    "outfile_hash": null,
+    "stdout": null,
+    "stdout_hash": null,
+    "stderr": "asr-select_type_class_is_specificity-bd3fd4d.stderr",
+    "stderr_hash": "0d96cd22dc0873269f355a04bc9aba8dec09d17708376db3cb1944a1",
+    "returncode": 2
+}
