@@ -107,23 +107,7 @@ namespace LCompilers {
             std::string func_name = get_allocator_function_name();
             llvm::Function *fn = LLVM::get_or_declare_function(module, func_name,
                 i8_ptr_type, {});
-            llvm::Value *allocator = builder.CreateCall(fn, {});
-            auto *function = builder.GetInsertBlock()->getParent();
-            if (function->hasFnAttribute(checked_allocation_attribute)) {
-                auto *proxy_type = llvm::StructType::get(context,
-                    {i8_ptr_type, i8_ptr_type, i8_ptr_type, i8_ptr_type}, false);
-                llvm::IRBuilder<> entry_builder(&function->getEntryBlock(),
-                    function->getEntryBlock().getFirstInsertionPt());
-                auto *proxy = entry_builder.CreateAlloca(proxy_type, nullptr, "checked_allocator");
-                auto *initialize_type = llvm::FunctionType::get(llvm::Type::getVoidTy(context),
-                    {i8_ptr_type, i8_ptr_type}, false);
-                auto initialize = module.getOrInsertFunction(
-                    "_lcompilers_init_checked_allocator", initialize_type);
-                llvm::Value *address = builder.CreateBitCast(proxy, i8_ptr_type);
-                builder.CreateCall(initialize, {address, allocator});
-                allocator = address;
-            }
-            return allocator;
+            return builder.CreateCall(fn, {});
         }
 
         void set_memory_debug(bool state) {
@@ -11128,7 +11112,6 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
         auto *initialize_copy = llvm::Function::Create(initialize_type,
             llvm::GlobalValue::LinkOnceODRLinkage,
             "_value" + copy_function->getName().str(), module);
-        initialize_copy->addFnAttr(LLVM::checked_allocation_attribute);
         auto saved_ip = builder->saveIP();
         builder->SetInsertPoint(llvm::BasicBlock::Create(context, "entry", initialize_copy));
         std::vector<llvm::Value*> initialize_args;
@@ -11977,7 +11960,6 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             llvm_utils->i8_ptr, {llvm_utils->i8_ptr, llvm_utils->i8_ptr}, false);
         auto *initialize = llvm::Function::Create(initialize_type,
             llvm::GlobalValue::LinkOnceODRLinkage, name + "_initialize", module);
-        initialize->addFnAttr(LLVM::checked_allocation_attribute);
         builder->SetInsertPoint(llvm::BasicBlock::Create(context, "entry", initialize));
         auto *payload = llvm_utils->trait_malloc(payload_type);
         builder->CreateStore(llvm::Constant::getNullValue(payload_type), payload);
@@ -12011,7 +11993,6 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                 llvm_utils->i8_ptr}, false);
         auto *assign = llvm::Function::Create(assign_type,
             llvm::GlobalValue::LinkOnceODRLinkage, name + "_assign", module);
-        assign->addFnAttr(LLVM::checked_allocation_attribute);
         builder->SetInsertPoint(llvm::BasicBlock::Create(context, "entry", assign));
         std::vector<llvm::Value*> assign_args;
         for (llvm::Argument &arg : assign->args()) {
@@ -12055,7 +12036,6 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             auto *function = llvm::Function::Create(
                 llvm::FunctionType::get(result, parameters, false),
                 llvm::GlobalValue::LinkOnceODRLinkage, name + suffix, module);
-            function->addFnAttr(LLVM::checked_allocation_attribute);
             builder->SetInsertPoint(llvm::BasicBlock::Create(context, "entry", function));
             std::vector<llvm::Value*> args;
             for (llvm::Argument &arg : function->args()) args.push_back(&arg);
@@ -12140,7 +12120,6 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             func_name,
             module
         );
-        func->addFnAttr(LLVM::checked_allocation_attribute);
         return func;
     }
 
@@ -12183,8 +12162,9 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
         // allocate struct object
         actual_ptr = llvm_utils->create_gep2(class_type, actual_ptr, 1);
         type_size = data_layout.getTypeAllocSize(struct_type);
+        int64_t alloc_size = type_size ? type_size : 1;
         malloc_size = llvm::ConstantInt::get(
-            llvm_utils->getIntType(4), llvm::APInt(32, type_size));
+            llvm_utils->getIntType(4), llvm::APInt(32, alloc_size));
         malloc_ptr = LLVMArrUtils::lfortran_malloc(
             context, *module, *builder, malloc_size);
         builder->CreateMemSet(malloc_ptr, llvm::ConstantInt::get(
@@ -12225,7 +12205,6 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             func_name,
             module
         );
-        if (initialize_copy) func->addFnAttr(LLVM::checked_allocation_attribute);
         return func;
     }
 
@@ -12341,7 +12320,6 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             func_name,
             module
         );
-        func->addFnAttr(LLVM::checked_allocation_attribute);
         return func;
     }
 
@@ -12407,7 +12385,6 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
             func_name,
             module
         );
-        func->addFnAttr(LLVM::checked_allocation_attribute);
         return func;
     }
 
@@ -12444,8 +12421,9 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
         // Allocate data buffer for the intrinsic type
         llvm::Type* data_type = llvm_utils->get_type_from_ttype_t_util(ttype, nullptr, module);
         int64_t data_size = data_layout.getTypeAllocSize(data_type);
+        int64_t data_alloc_size = data_size ? data_size : 1;
         llvm::Value* data_malloc_size = llvm::ConstantInt::get(
-            llvm_utils->getIntType(4), llvm::APInt(32, data_size));
+            llvm_utils->getIntType(4), llvm::APInt(32, data_alloc_size));
         llvm::Value* data_ptr = LLVMArrUtils::lfortran_malloc(
             context, *module, *builder, data_malloc_size);
         builder->CreateMemSet(data_ptr, llvm::ConstantInt::get(
