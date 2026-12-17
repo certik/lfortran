@@ -185,6 +185,21 @@ struct IntrinsicSignature {
 // the implied do loop is then not evaluated at compile time.
 struct ImpliedDoLoopNotEvaluated {};
 
+// Whether the values of an implied do loop of type `type` may be evaluated
+// from arrays and array reductions at compile time. The values of an
+// integer(1), integer(2) or integer(8) loop are collected as default
+// integers and read back with their own kind (#16808), so such a loop is
+// left to be evaluated only as before rather than to silently wrong values.
+// A zero-size item, e.g. `v(3:2)`, leaves such a loop unevaluated, as before.
+static inline bool implied_do_loop_evaluates_arrays(ASR::ttype_t* type) {
+    ASR::ttype_t* element_type = type == nullptr ? nullptr : ASRUtils::extract_type(type);
+    if (element_type == nullptr || !ASRUtils::is_integer(*element_type)) {
+        return true;
+    }
+    int kind = ASRUtils::extract_kind_from_ttype_t(element_type);
+    return kind == 4 || kind == 16;
+}
+
 class ImpliedDoLoopValuesVisitor : public ASR::BaseWalkVisitor<ImpliedDoLoopValuesVisitor> {
     public:
     Allocator &al;
@@ -229,6 +244,15 @@ class ImpliedDoLoopValuesVisitor : public ASR::BaseWalkVisitor<ImpliedDoLoopValu
             case ASR::exprType::IntrinsicElementalFunction:
                 ASR::BaseWalkVisitor<ImpliedDoLoopValuesVisitor>::visit_expr(x);
                 return;
+            case ASR::exprType::ArrayConstructor:
+            case ASR::exprType::ArraySection:
+            case ASR::exprType::ArrayPhysicalCast:
+            case ASR::exprType::IntrinsicArrayFunction:
+                if (implied_do_loop_evaluates_arrays(type)) {
+                    ASR::BaseWalkVisitor<ImpliedDoLoopValuesVisitor>::visit_expr(x);
+                    return;
+                }
+                break;
             default:
                 break;
         }
@@ -615,6 +639,234 @@ class ImpliedDoLoopValuesVisitor : public ASR::BaseWalkVisitor<ImpliedDoLoopValu
         ASR::expr_t* intrinsic_value = eval == nullptr ? nullptr :
             eval(al, x.base.base.loc, x.m_type, args, eval_diag);
         if (intrinsic_value == nullptr) {
+            throw ImpliedDoLoopNotEvaluated();
+        }
+        this->visit_expr(*intrinsic_value);
+    }
+
+    // The array constant of the shape `extents`, with lower bounds 1, whose
+    // elements, in array element order, are the scalar constants `elements`
+    // of the element type of `type`
+    ASR::ArrayConstant_t* make_array_constant(Vec<ASR::expr_t*>& elements,
+            ASR::ttype_t* type, const std::vector<int64_t>& extents,
+            const Location& loc) {
+        ASR::ttype_t* element_type = ASRUtils::extract_type(type);
+        int64_t len = 0;
+        if (!(ASRUtils::is_integer(*element_type) || ASRUtils::is_real(*element_type)
+                    || ASRUtils::is_complex(*element_type)
+                    || ASRUtils::is_logical(*element_type)
+                    || (ASRUtils::is_character(*element_type)
+                        && ASRUtils::extract_value(ASR::down_cast<ASR::String_t>(
+                            element_type)->m_len, len)))
+                || !ASRUtils::is_array_constant_element_type(element_type)) {
+            throw ImpliedDoLoopNotEvaluated();
+        }
+        // Each element must be a constant of the array's type class
+        for (size_t i = 0; i < elements.size(); i++) {
+            if (ASRUtils::extract_type(ASRUtils::expr_type(elements[i]))->type
+                    != element_type->type) {
+                throw ImpliedDoLoopNotEvaluated();
+            }
+        }
+        ASRUtils::ASRBuilder b(al, loc);
+        ASR::expr_t* array = b.ArrayConstant(
+            std::vector<ASR::expr_t*>(elements.p, elements.p + elements.size()),
+            element_type, false, b.Array(extents, element_type));
+        if (!ASR::is_a<ASR::ArrayConstant_t>(*array)) {
+            throw ImpliedDoLoopNotEvaluated();
+        }
+        return ASR::down_cast<ASR::ArrayConstant_t>(array);
+    }
+
+    // `[a, b, ...]`, with the elements of an array element in array element
+    // order
+    ASR::ArrayConstant_t* evaluate_array_constructor(const ASR::ArrayConstructor_t &x) {
+        Vec<ASR::expr_t*> elements; elements.reserve(al, x.n_args);
+        for (size_t i = 0; i < x.n_args; i++) {
+            if (ASRUtils::is_array(ASRUtils::expr_type(x.m_args[i]))) {
+                ASR::ArrayConstant_t* array = evaluate_array(*x.m_args[i]);
+                for (int64_t j = 0; j < ASRUtils::get_fixed_size_of_array(array->m_type); j++) {
+                    elements.push_back(al, ASRUtils::fetch_ArrayConstant_value(al, array, j));
+                }
+            } else {
+                elements.push_back(al, evaluate_constant(*x.m_args[i]));
+            }
+        }
+        return make_array_constant(elements, x.m_type,
+            {static_cast<int64_t>(elements.size())}, x.base.base.loc);
+    }
+
+    // `a(l:u:s, i, ...)` of a named constant array `a`, indexed from its
+    // declared lower bounds
+    ASR::ArrayConstant_t* evaluate_array_section(const ASR::ArraySection_t &x) {
+        auto evaluate_int = [&](ASR::expr_t* e) {
+            int64_t n = 0;
+            if (e == nullptr || !ASRUtils::extract_int64_from_constant(
+                    &evaluate_constant_of<ASR::IntegerConstant_t>(*e)->base, n)) {
+                throw ImpliedDoLoopNotEvaluated();
+            }
+            return n;
+        };
+        ASR::dimension_t* declared_dims = nullptr;
+        size_t n_declared_dims = ASRUtils::extract_dimensions_from_ttype(
+            ASRUtils::expr_type(x.m_v), declared_dims);
+        // The subscripts of each dimension, in order
+        std::vector<std::vector<int64_t>> subscripts;
+        std::vector<int64_t> extents;
+        int64_t size = 1;
+        for (size_t d = 0; d < x.n_args; d++) {
+            const ASR::array_index_t &index = x.m_args[d];
+            std::vector<int64_t> dim_subscripts;
+            if (index.m_left == nullptr && index.m_step == nullptr) {
+                dim_subscripts.push_back(evaluate_int(index.m_right));
+            } else {
+                int64_t start = evaluate_int(index.m_left);
+                int64_t end = evaluate_int(index.m_right);
+                int64_t step = evaluate_int(index.m_step);
+                if (step == 0) {
+                    throw ImpliedDoLoopNotEvaluated();
+                }
+                // A section with more elements than its dimension has is out
+                // of range, and is not enumerated
+                int64_t declared_extent = 0;
+                if ((step > 0 ? start <= end : start >= end) && d < n_declared_dims
+                        && ASRUtils::extract_value(declared_dims[d].m_length, declared_extent)
+                        && (end - start) / step >= declared_extent) {
+                    throw ImpliedDoLoopNotEvaluated();
+                }
+                for (int64_t i = start; step > 0 ? i <= end : i >= end; i += step) {
+                    dim_subscripts.push_back(i);
+                }
+                extents.push_back(static_cast<int64_t>(dim_subscripts.size()));
+            }
+            size *= static_cast<int64_t>(dim_subscripts.size());
+            subscripts.push_back(dim_subscripts);
+        }
+        ASR::ttype_t* index_type = ASRUtils::TYPE(ASR::make_Integer_t(al, x.base.base.loc, 8));
+        Vec<ASR::expr_t*> elements; elements.reserve(al, size);
+        for (int64_t flat = 0; flat < size; flat++) {
+            Vec<ASR::array_index_t> indices; indices.reserve(al, x.n_args);
+            int64_t rest = flat;
+            for (size_t d = 0; d < x.n_args; d++) {
+                int64_t n = static_cast<int64_t>(subscripts[d].size());
+                ASR::array_index_t index;
+                index.loc = x.base.base.loc;
+                index.m_left = nullptr;
+                index.m_step = nullptr;
+                index.m_right = ASRUtils::EXPR(ASR::make_IntegerConstant_t(al,
+                    x.base.base.loc, subscripts[d][rest % n], index_type));
+                indices.push_back(al, index);
+                rest /= n;
+            }
+            ASR::expr_t* element = ASRUtils::fold_ArrayItem_value(al, x.m_v,
+                indices.p, indices.size());
+            if (element == nullptr) {
+                throw ImpliedDoLoopNotEvaluated();
+            }
+            elements.push_back(al, element);
+        }
+        return make_array_constant(elements, x.m_type, extents, x.base.base.loc);
+    }
+
+    // An elemental array expression of constant shape, e.g. `v * k`,
+    // evaluated element by element
+    ASR::ArrayConstant_t* evaluate_elemental_array(const ASR::expr_t &x) {
+        ASR::ttype_t* type = ASRUtils::expr_type(const_cast<ASR::expr_t*>(&x));
+        ASR::dimension_t* dims = nullptr;
+        size_t n_dims = ASRUtils::extract_dimensions_from_ttype(type, dims);
+        std::vector<int64_t> extents;
+        int64_t size = 1;
+        for (size_t d = 0; d < n_dims; d++) {
+            int64_t extent = -1;
+            if (dims[d].m_length == nullptr
+                    || !ASRUtils::extract_value(dims[d].m_length, extent)
+                    || extent < 0) {
+                throw ImpliedDoLoopNotEvaluated();
+            }
+            extents.push_back(extent);
+            size *= extent;
+        }
+        Vec<ASR::expr_t*> elements; elements.reserve(al, size);
+        for (int64_t i = 0; i < size; i++) {
+            element_idx = i;
+            elements.push_back(al, evaluate_constant(x));
+        }
+        return make_array_constant(elements, type, extents, x.base.loc);
+    }
+
+    // The array constant the array `x` evaluates to, e.g. an argument of an
+    // array reduction, whatever element of an enclosing elemental
+    // expression is being evaluated
+    ASR::ArrayConstant_t* evaluate_array(const ASR::expr_t &x) {
+        const ASR::expr_t* e = &x;
+        while (ASR::is_a<ASR::ArrayPhysicalCast_t>(*e)) {
+            e = ASR::down_cast<ASR::ArrayPhysicalCast_t>(e)->m_arg;
+        }
+        struct ElementIdxGuard {
+            int64_t& element_idx;
+            int64_t enclosing_element_idx;
+            ~ElementIdxGuard() {
+                element_idx = enclosing_element_idx;
+            }
+        } element_idx_guard{element_idx, element_idx};
+        element_idx = -1;
+        ASR::expr_t* result = nullptr;
+        ASR::expr_t* e_value = ASRUtils::expr_value(const_cast<ASR::expr_t*>(e));
+        if (e_value != nullptr && ASR::is_a<ASR::ArrayConstant_t>(*e_value)) {
+            result = e_value;
+        } else if (ASR::is_a<ASR::ArrayConstructor_t>(*e)) {
+            result = &evaluate_array_constructor(
+                *ASR::down_cast<ASR::ArrayConstructor_t>(e))->base;
+        } else if (ASR::is_a<ASR::ArraySection_t>(*e)) {
+            result = &evaluate_array_section(
+                *ASR::down_cast<ASR::ArraySection_t>(e))->base;
+        } else if (ASR::is_a<ASR::Var_t>(*e)
+                || ASR::is_a<ASR::IntrinsicArrayFunction_t>(*e)) {
+            result = evaluate_constant(*e);
+        } else {
+            result = &evaluate_elemental_array(*e)->base;
+        }
+        if (!ASR::is_a<ASR::ArrayConstant_t>(*result)) {
+            throw ImpliedDoLoopNotEvaluated();
+        }
+        return ASR::down_cast<ASR::ArrayConstant_t>(result);
+    }
+
+    void visit_ArrayConstructor(const ASR::ArrayConstructor_t &x) {
+        visit_ArrayConstant(*evaluate_array(x.base));
+    }
+
+    void visit_ArraySection(const ASR::ArraySection_t &x) {
+        visit_ArrayConstant(*evaluate_array(x.base));
+    }
+
+    void visit_ArrayPhysicalCast(const ASR::ArrayPhysicalCast_t &x) {
+        this->visit_expr(*x.m_arg);
+    }
+
+    // A transformational intrinsic such as `sum([k, k])`, evaluated by the
+    // intrinsic's own evaluation function from the values of its arguments
+    void visit_IntrinsicArrayFunction(const ASR::IntrinsicArrayFunction_t &x) {
+        if (x.m_value != nullptr && ASRUtils::is_value_constant(x.m_value)) {
+            this->visit_expr(*x.m_value);
+            return;
+        }
+        Vec<ASR::expr_t*> args; args.reserve(al, x.n_args);
+        for (size_t i = 0; i < x.n_args; i++) {
+            if (x.m_args[i] == nullptr) {
+                args.push_back(al, nullptr);
+            } else if (ASRUtils::is_array(ASRUtils::expr_type(x.m_args[i]))) {
+                args.push_back(al, &evaluate_array(*x.m_args[i])->base);
+            } else {
+                args.push_back(al, evaluate_constant(*x.m_args[i]));
+            }
+        }
+        ASRUtils::eval_intrinsic_function eval =
+            ASRUtils::IntrinsicArrayFunctionRegistry::get_eval_function(x.m_arr_intrinsic_id);
+        diag::Diagnostics eval_diag;
+        ASR::expr_t* intrinsic_value = eval == nullptr ? nullptr :
+            eval(al, x.base.base.loc, x.m_type, args, eval_diag);
+        if (intrinsic_value == nullptr || eval_diag.has_error()) {
             throw ImpliedDoLoopNotEvaluated();
         }
         this->visit_expr(*intrinsic_value);
@@ -2284,6 +2536,8 @@ public:
         {"co_max", IntrinsicSignature({"a", "result_image", "stat", "errmsg"}, 1, 4)},
         {"co_min", IntrinsicSignature({"a", "result_image", "stat", "errmsg"}, 1, 4)},
         {"co_broadcast", IntrinsicSignature({"a", "source_image", "stat", "errmsg"}, 2, 4)},
+        {"atomic_define", IntrinsicSignature({"atom", "value", "stat"}, 2, 3)},
+        {"atomic_ref", IntrinsicSignature({"value", "atom", "stat"}, 2, 3)},
         {"move_alloc", IntrinsicSignature({"from", "to"}, 2, 2)},
         {"mvbits", IntrinsicSignature({"from", "frompos", "len", "to", "topos"}, 5, 5)},
         {"modulo", IntrinsicSignature({"a", "p"}, 2, 2)},
@@ -3597,11 +3851,21 @@ public:
                 throw SemanticAbort();
             }
             if (name.find('/') != std::string::npos) {
-                diag.add(Diagnostic(
-                    "`!$omp threadprivate(...)` common blocks are not "
-                    "supported yet",
-                    Level::Error, Stage::Semantic, { Label("", {loc}) }));
-                throw SemanticAbort();
+                // A common block is named between slashes, `/name/`; it is
+                // listed as such.
+                std::string block_name = name.size() >= 2 &&
+                    name.front() == '/' && name.back() == '/'
+                    ? trim_omp_directive_part(name.substr(1, name.size() - 2))
+                    : "";
+                if (block_name == "" ||
+                        block_name.find('/') != std::string::npos) {
+                    diag.add(Diagnostic(
+                        "malformed `!$omp threadprivate(...)` directive: "
+                        "a common block must be named as `/name/`",
+                        Level::Error, Stage::Semantic, { Label("", {loc}) }));
+                    throw SemanticAbort();
+                }
+                name = "/" + block_name + "/";
             }
             names.push_back(LCompilers::to_lower(name));
             if (comma == std::string::npos) break;
@@ -3609,48 +3873,147 @@ public:
         }
     }
 
+    // OpenMP: a variable of a common block is threadprivate only as part of
+    // its block, named as `/name/`.
+    static std::string threadprivate_common_object_message(const std::string &name) {
+        return "variable `" + name + "` of a common block cannot be named in "
+            "`!$omp threadprivate(...)`: name its common block as `/name/` "
+            "instead";
+    }
+
+    // A variable named in a threadprivate directive, resolved once the
+    // specification part of its scoping unit has been processed.
+    struct PendingThreadprivateVar {
+        SymbolTable *scope;
+        std::string name;
+        Location loc;
+    };
+    std::vector<PendingThreadprivateVar> pending_omp_threadprivate_vars;
+
     void mark_omp_threadprivate_vars(const std::string &text, const Location &loc) {
         std::vector<std::string> names;
         parse_omp_threadprivate_vars(text, loc, names);
         for (const std::string &name: names) {
+            if (name.front() == '/') {
+                // Each thread has its own copy of the storage of the common
+                // block, which a COMMON statement of the current scoping unit
+                // declares (complete_common_blocks reports one that does not).
+                get_or_create_common_block(name.substr(1, name.size() - 2),
+                    loc)->m_storage = ASR::storage_typeType::Threadprivate;
+                continue;
+            }
+            // Whether the variable has the save attribute is known only once
+            // the SAVE, COMMON and DATA statements of the unit are seen,
+            // which may follow the directive.
+            pending_omp_threadprivate_vars.push_back({current_scope, name, loc});
+        }
+    }
+
+    // Adds the name of the variable that a DATA statement object `object`
+    // (a variable, an array element or section, a structure component or
+    // an implied DO) gives an initial value to `names`.
+    static void collect_data_object_names(const AST::expr_t &object,
+            std::set<std::string> &names) {
+        if (AST::is_a<AST::DataImpliedDo_t>(object)) {
+            const AST::DataImpliedDo_t *d =
+                AST::down_cast<AST::DataImpliedDo_t>(&object);
+            for (size_t i = 0; i < d->n_object_list; i++) {
+                collect_data_object_names(*d->m_object_list[i], names);
+            }
+        } else if (AST::is_a<AST::Name_t>(object)) {
+            const AST::Name_t *n = AST::down_cast<AST::Name_t>(&object);
+            names.insert(to_lower(n->n_member > 0 ? n->m_member[0].m_name
+                : n->m_id));
+        } else if (AST::is_a<AST::FuncCallOrArray_t>(object)) {
+            const AST::FuncCallOrArray_t *f =
+                AST::down_cast<AST::FuncCallOrArray_t>(&object);
+            names.insert(to_lower(f->n_member > 0 ? f->m_member[0].m_name
+                : f->m_func));
+        }
+    }
+
+    // OpenMP requires a variable named in a threadprivate directive to have
+    // the save attribute: a module variable, a variable of a main program
+    // (both saved implicitly), or a variable saved explicitly, by a SAVE
+    // statement, or by its initialization in a declaration or a DATA
+    // statement. The directive is resolved here, after the specification
+    // part of the scoping unit (`items`) has been processed, so that the
+    // order of these statements does not matter and a bare SAVE statement
+    // does not turn a threadprivate variable back into a saved one.
+    void resolve_omp_threadprivate_vars(AST::decl_stmt_t **items,
+            size_t n_items) {
+        std::vector<PendingThreadprivateVar> vars;
+        std::vector<PendingThreadprivateVar> others;
+        for (PendingThreadprivateVar &p: pending_omp_threadprivate_vars) {
+            (p.scope == current_scope ? vars : others).push_back(p);
+        }
+        if (vars.empty()) return;
+        pending_omp_threadprivate_vars = others;
+        std::set<std::string> data_objects;
+        bool data_objects_collected = false;
+        auto report = [&](const std::string &message, const Location &loc) {
+            diag.add(Diagnostic(message, Level::Error, Stage::Semantic,
+                { Label("", {loc}) }));
+            if (!compiler_options.continue_compilation) throw SemanticAbort();
+        };
+        for (const PendingThreadprivateVar &p: vars) {
+            const std::string &name = p.name;
             ASR::symbol_t *sym = current_scope->resolve_symbol(name);
             if (!sym) {
-                diag.add(Diagnostic(
-                    "symbol `" + name + "` named in `!$omp threadprivate(...)` "
-                    "is not declared in this scope",
-                    Level::Error, Stage::Semantic, { Label("", {loc}) }));
-                throw SemanticAbort();
+                report("symbol `" + name + "` named in "
+                    "`!$omp threadprivate(...)` is not declared in this scope",
+                    p.loc);
+                continue;
             }
             ASR::symbol_t *resolved = ASRUtils::symbol_get_past_external(sym);
             if (!ASR::is_a<ASR::Variable_t>(*resolved)) {
-                diag.add(Diagnostic(
-                    "symbol `" + name + "` named in `!$omp threadprivate(...)` "
-                    "is not a variable",
-                    Level::Error, Stage::Semantic, { Label("", {loc}) }));
-                throw SemanticAbort();
+                report("symbol `" + name + "` named in "
+                    "`!$omp threadprivate(...)` is not a variable", p.loc);
+                continue;
             }
             ASR::Variable_t *var = ASR::down_cast<ASR::Variable_t>(resolved);
             if (var->m_storage == ASR::storage_typeType::Parameter) {
-                diag.add(Diagnostic(
-                    "symbol `" + name + "` named in `!$omp threadprivate(...)` "
-                    "cannot have the parameter attribute",
-                    Level::Error, Stage::Semantic, { Label("", {loc}) }));
-                throw SemanticAbort();
-            }
-            ASR::symbol_t *owner = ASRUtils::get_asr_owner(resolved);
-            if (owner == nullptr || !ASR::is_a<ASR::Module_t>(*owner)) {
-                diag.add(Diagnostic(
-                    "symbol `" + name + "` named in `!$omp threadprivate(...)` "
-                    "must be a module variable",
-                    Level::Error, Stage::Semantic, { Label("", {loc}) }));
-                throw SemanticAbort();
+                report("symbol `" + name + "` named in "
+                    "`!$omp threadprivate(...)` cannot have the parameter "
+                    "attribute", p.loc);
+                continue;
             }
             if (var->m_common_block != nullptr) {
-                diag.add(Diagnostic(
-                    "`!$omp threadprivate(...)` common block variables are "
-                    "not supported yet",
-                    Level::Error, Stage::Semantic, { Label("", {loc}) }));
-                throw SemanticAbort();
+                report(threadprivate_common_object_message(name), p.loc);
+                continue;
+            }
+            ASR::symbol_t *owner = ASRUtils::get_asr_owner(resolved);
+            bool is_saved = var->m_storage == ASR::storage_typeType::Save ||
+                var->m_storage == ASR::storage_typeType::Threadprivate ||
+                (owner != nullptr && (ASR::is_a<ASR::Module_t>(*owner) ||
+                    ASR::is_a<ASR::Program_t>(*owner)));
+            if (!is_saved && var->m_parent_symtab == current_scope &&
+                    var->m_intent == ASR::intentType::Local) {
+                // DATA statements are processed with the executable
+                // statements, after this.
+                if (!data_objects_collected) {
+                    for (size_t i = 0; i < n_items; i++) {
+                        if (!AST::is_a<AST::DataStmt_t>(*items[i])) continue;
+                        AST::DataStmt_t *d =
+                            AST::down_cast<AST::DataStmt_t>(items[i]);
+                        for (size_t j = 0; j < d->n_items; j++) {
+                            AST::DataStmtSet_t *set =
+                                AST::down_cast<AST::DataStmtSet_t>(d->m_items[j]);
+                            for (size_t k = 0; k < set->n_object; k++) {
+                                collect_data_object_names(*set->m_object[k],
+                                    data_objects);
+                            }
+                        }
+                    }
+                    data_objects_collected = true;
+                }
+                is_saved = data_objects.find(name) != data_objects.end();
+            }
+            if (!is_saved) {
+                report("symbol `" + name + "` named in "
+                    "`!$omp threadprivate(...)` must be a module variable or "
+                    "have the save attribute", p.loc);
+                continue;
             }
             var->m_storage = ASR::storage_typeType::Threadprivate;
         }
@@ -5730,7 +6093,8 @@ public:
         if (!v) return false;
         ASR::symbol_t* owner = ASRUtils::get_asr_owner(&v->base);
         return is_data_saved_local_owner(owner)
-            && v->m_storage == ASR::storage_typeType::Save
+            && (v->m_storage == ASR::storage_typeType::Save
+                || v->m_storage == ASR::storage_typeType::Threadprivate)
             && v->m_symbolic_value != nullptr && v->m_common_block == nullptr;
     }
 
@@ -8163,10 +8527,6 @@ public:
         if (v.m_abi == ASR::abiType::BindC || v.m_bindc_name != nullptr) {
             reject("variable '" + name + "' with the BIND attribute cannot "
                 "be in a common block");
-        }
-        if (v.m_storage == ASR::storage_typeType::Threadprivate) {
-            reject("threadprivate variable '" + name + "' in a common block "
-                "is not supported yet");
         }
         if (ASRUtils::is_pointer(v.m_type)) {
             return;
@@ -11410,9 +11770,16 @@ public:
                                 } else if (sa->m_attr == AST::simple_attributeType
                                         ::AttrSave) {
                                     if (s.m_sym == AST::symbolType::Slash) {
-                                        get_or_create_common_block(sym,
-                                            x.m_syms[i].loc)->m_storage =
+                                        // The storage of a threadprivate
+                                        // block is saved already.
+                                        ASR::CommonBlock_t *block =
+                                            get_or_create_common_block(sym,
+                                                x.m_syms[i].loc);
+                                        if (block->m_storage !=
+                                                ASR::storage_typeType::Threadprivate) {
+                                            block->m_storage =
                                                 ASR::storage_typeType::Save;
+                                        }
                                         continue;
                                     }
                                     ASR::symbol_t* sym_ = current_scope->get_symbol(sym);
@@ -25663,7 +26030,15 @@ public:
 
         ASR::ttype_t* a_type = ASRUtils::TYPE(ASR::make_Logical_t(
                                             al, x.base.base.loc, compiler_options.po.default_integer_kind));
-        return ASR::make_ArrayIsContiguous_t(al, x.base.base.loc, array, a_type, nullptr);
+        ASR::expr_t* value = nullptr;
+        if (ASR::is_a<ASR::ComplexRe_t>(*array) || ASR::is_a<ASR::ComplexIm_t>(*array)) {
+            // The real or imaginary part of a complex array is a stride-2
+            // view of it. For zero or one element the result is processor
+            // dependent; like GFortran, return .false. there as well.
+            value = ASRUtils::EXPR(ASR::make_LogicalConstant_t(
+                al, x.base.base.loc, false, a_type));
+        }
+        return ASR::make_ArrayIsContiguous_t(al, x.base.base.loc, array, a_type, value);
     }
 
     ASR::asr_t* create_unsigned_const(const AST::FuncCallOrArray_t& x) {
@@ -30696,15 +31071,19 @@ public:
                                         type, nullptr);
     }
 
-    bool contains_loop_vars(ASR::expr_t* expr, std::vector<ASR::symbol_t*>& loop_vars) {
+    bool contains_loop_vars(ASR::expr_t* expr, std::vector<ASR::symbol_t*>& loop_vars,
+            bool evaluates_arrays) {
 
         class ImpliedDoLoopValuesVisitor : public ASR::BaseWalkVisitor<ImpliedDoLoopValuesVisitor> {
             public:
             std::vector<ASR::symbol_t*>& loop_vars;
             bool &contain_loop_vars;
+            bool evaluates_arrays;
 
-            ImpliedDoLoopValuesVisitor(std::vector<ASR::symbol_t*>& loop_vars, bool &contain_loop_vars) :
-                loop_vars(loop_vars), contain_loop_vars(contain_loop_vars) {}
+            ImpliedDoLoopValuesVisitor(std::vector<ASR::symbol_t*>& loop_vars, bool &contain_loop_vars,
+                    bool evaluates_arrays) :
+                loop_vars(loop_vars), contain_loop_vars(contain_loop_vars),
+                evaluates_arrays(evaluates_arrays) {}
 
             void visit_Var(const ASR::Var_t &x) {
                 ASR::symbol_t* sym = x.m_v;
@@ -30712,8 +31091,12 @@ public:
                     contain_loop_vars &= true;
                     return;
                 }
-                ASR::Variable_t* var = ASR::down_cast<ASR::Variable_t>(
-                                            ASRUtils::symbol_get_past_external(sym));
+                ASR::symbol_t* var_sym = ASRUtils::symbol_get_past_external(sym);
+                if (!ASR::is_a<ASR::Variable_t>(*var_sym)) {
+                    contain_loop_vars = false;
+                    return;
+                }
+                ASR::Variable_t* var = ASR::down_cast<ASR::Variable_t>(var_sym);
                 contain_loop_vars &= ASRUtils::is_value_constant(var->m_value);
                 return;
             }
@@ -30739,22 +31122,30 @@ public:
                 }
             }
 
-            void visit_IntrinsicArrayFunction(const ASR::IntrinsicArrayFunction_t &/*x*/) {
-                // TODO: will have to handle this
-                contain_loop_vars = false;
+            void visit_IntrinsicArrayFunction(const ASR::IntrinsicArrayFunction_t &x) {
+                if (!evaluates_arrays) {
+                    contain_loop_vars = false;
+                    return;
+                }
+                for (size_t i = 0; i < x.n_args; i++) {
+                    if (x.m_args[i] == nullptr) continue;
+                    this->visit_expr(*x.m_args[i]);
+                    if (!contain_loop_vars) return;
+                }
             }
         };
 
         bool contain_loop_vars = true;
-        ImpliedDoLoopValuesVisitor visitor(loop_vars, contain_loop_vars);
+        ImpliedDoLoopValuesVisitor visitor(loop_vars, contain_loop_vars, evaluates_arrays);
         visitor.visit_expr(*expr);
         return contain_loop_vars;
     }
 
     bool is_compiletime_implied_do_loop(ASR::ImpliedDoLoop_t* idl, std::vector<ASR::symbol_t*>& loop_vars) {
-        if ((!ASRUtils::is_value_constant(ASRUtils::expr_value(idl->m_start)) && !contains_loop_vars(idl->m_start, loop_vars)) ||
-            (!ASRUtils::is_value_constant(ASRUtils::expr_value(idl->m_end)) && !contains_loop_vars(idl->m_end, loop_vars)) ||
-            (idl->m_increment != nullptr && !ASRUtils::is_value_constant(ASRUtils::expr_value(idl->m_increment)) && !contains_loop_vars(idl->m_increment, loop_vars))) {
+        bool evaluates_arrays = implied_do_loop_evaluates_arrays(idl->m_type);
+        if ((!ASRUtils::is_value_constant(ASRUtils::expr_value(idl->m_start)) && !contains_loop_vars(idl->m_start, loop_vars, evaluates_arrays)) ||
+            (!ASRUtils::is_value_constant(ASRUtils::expr_value(idl->m_end)) && !contains_loop_vars(idl->m_end, loop_vars, evaluates_arrays)) ||
+            (idl->m_increment != nullptr && !ASRUtils::is_value_constant(ASRUtils::expr_value(idl->m_increment)) && !contains_loop_vars(idl->m_increment, loop_vars, evaluates_arrays))) {
             return false;
         }
 
@@ -30767,7 +31158,7 @@ public:
             }
             if (!ASRUtils::is_value_constant(ASRUtils::expr_value(expr))) {
                 // may be possible that it contains a loop variable
-                if (!contains_loop_vars(expr, loop_vars)) {
+                if (!contains_loop_vars(expr, loop_vars, evaluates_arrays)) {
                     return false;
                 }
             }
@@ -31004,10 +31395,18 @@ public:
                     populate_compiletime_array_for_idl(ASR::down_cast<ASR::ImpliedDoLoop_t>(idl->m_values[i]), array, loop_vars, loop_indices, curr_nesting_level, itr);
                 } else if (ASRUtils::is_array(ASRUtils::expr_type(idl->m_values[i]))) {
                     int64_t n_elements = ASRUtils::get_fixed_size_of_array(ASRUtils::expr_type(idl->m_values[i]));
-                    if (n_elements <= 0) {
-                        n_elements = 1;
+                    if (n_elements < 0) {
+                        // The size depends on the loop variables, e.g. `v(1:k)`
+                        idl_not_evaluated = true;
+                        continue;
                     }
-                    
+                    if (n_elements == 0 && !implied_do_loop_evaluates_arrays(idl->m_type)) {
+                        // A zero-size item would let the other items of an
+                        // integer(1), integer(2) or integer(8) loop be folded
+                        // to wrong values (#16808); leave the loop unevaluated
+                        idl_not_evaluated = true;
+                        continue;
+                    }
                     for (int64_t element_idx = 0; element_idx < n_elements; ++element_idx) {
                         ImpliedDoLoopValuesVisitor visitor(al, loop_vars, loop_indices, nullptr, idl->m_type);
                         visitor.element_idx = element_idx;
@@ -32580,9 +32979,13 @@ public:
             } else {
                 // x[k]
                 ASR::expr_t *base = ASRUtils::EXPR(ASR::make_Var_t(al, loc, v));
+                // A coindexed object is not a pointer, even when the coarray
+                // is the associate name of a coarray association of CHANGE
+                // TEAM, which is a pointer to the selector's storage.
                 tmp = ASR::make_CoarrayRef_t(
                     al, loc, base,
-                    coindices.p, coindices.n, ASRUtils::expr_type(base), nullptr);
+                    coindices.p, coindices.n,
+                    ASRUtils::type_get_past_pointer(ASRUtils::expr_type(base)), nullptr);
             }
         }
     }

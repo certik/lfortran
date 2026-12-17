@@ -2550,9 +2550,15 @@ std::vector<std::filesystem::path> get_mod_files_dirs(
 
 bool modfile_exists(const std::string &msym, const LCompilers::PassOptions &pass_options) {
     std::filesystem::path filename {msym + ".mod"};
-    std::string content;
     for (const auto &path : get_mod_files_dirs(pass_options)) {
-        if (read_file((path / filename).string(), content) && !content.empty()) return true;
+        std::filesystem::path full_path = path / filename;
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(full_path, ec) && !ec) {
+            auto sz = std::filesystem::file_size(full_path, ec);
+            if (!ec && sz > 0) {
+                return true;
+            }
+        }
     }
     return false;
 }
@@ -3026,7 +3032,19 @@ ASR::asr_t* getStructInstanceMember_t(Allocator& al, const Location& loc,
             ASR::Variable_t *v_variable_s = ASR::down_cast<ASR::Variable_t>(v);
             ASR::expr_t* parameter_value = v_variable_s->m_value ?
                 v_variable_s->m_value : v_variable_s->m_symbolic_value;
-            if (value == nullptr) {
+            // The component of the named constant's initializer is the value
+            // of the component of the whole constant, and of any element or
+            // section of it of known size if the initializer broadcasts one
+            // value to every element. Otherwise an element or section selected
+            // by a variable subscript is not a constant: its component must be
+            // read from the selected element(s), not taken from the whole
+            // constant.
+            bool value_is_initializer_component = ASR::is_a<ASR::Var_t>(*ASRUtils::EXPR(v_var))
+                || (parameter_value != nullptr
+                    && ASR::is_a<ASR::ArrayBroadcast_t>(*parameter_value)
+                    && (!ASRUtils::is_array(member_type)
+                        || ASRUtils::is_fixed_size_array(member_type)));
+            if (value == nullptr && value_is_initializer_component) {
                 ASR::expr_t* init_value = get_struct_member_value_from_constant_array(
                     al, loc, parameter_value, member, member_type);
                 if (init_value != nullptr) {
@@ -18597,11 +18615,17 @@ ASR::symbol_t* import_struct_instance_member(Allocator& al,
                        *ASR::down_cast<ASR::symbol_t>(struct_t_import_scope->asr_owner)) ||
                     ASRUtils::is_device_kernel(
                        ASR::down_cast<ASR::symbol_t>(struct_t_import_scope->asr_owner)))) {
-            struct_t_import_scope = struct_t_import_scope->parent;
-            if (struct_t_import_scope->asr_owner != nullptr
-                && !ASR::is_a<ASR::symbol_t>(*struct_t_import_scope->asr_owner)) {
+            // Outside a module the import stays in the outermost procedure
+            // or program. A symbol in the global scope is visible from the
+            // modules of the same file too, and their module files could not
+            // reference it.
+            SymbolTable* parent = struct_t_import_scope->parent;
+            if (parent == nullptr || parent->parent == nullptr
+                || (parent->asr_owner != nullptr
+                    && !ASR::is_a<ASR::symbol_t>(*parent->asr_owner))) {
                 break;
             }
+            struct_t_import_scope = parent;
         }
         LCOMPILERS_ASSERT(struct_t_import_scope != nullptr);
 
@@ -21836,7 +21860,8 @@ bool is_side_effect_free_function(ASR::Function_t &fn,
                     if (scope == nullptr || (v->m_intent !=
                             ASR::intentType::Local && v->m_intent !=
                             ASR::intentType::ReturnVar) ||
-                            v->m_storage == ASR::storage_typeType::Save) {
+                            v->m_storage == ASR::storage_typeType::Save ||
+                            v->m_storage == ASR::storage_typeType::Threadprivate) {
                         free = false;
                     }
                 }

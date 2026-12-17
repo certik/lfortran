@@ -233,6 +233,9 @@ public:
 
     // True when the innermost enclosing loop is a DO CONCURRENT construct
     bool in_do_concurrent = false;
+    // The enclosing loops, innermost last: the construct name (empty when
+    // the loop has none) and whether the loop is a DO CONCURRENT construct
+    std::vector<std::pair<std::string, bool>> enclosing_loops;
 
     // Marks the body of a loop as being inside a loop and restores the
     // previous state when the loop visitor exits, including when it exits
@@ -240,18 +243,25 @@ public:
     class LoopScope {
         bool &in_loop;
         bool &in_do_concurrent;
+        std::vector<std::pair<std::string, bool>> &enclosing_loops;
         bool saved_in_loop;
         bool saved_in_do_concurrent;
     public:
-        LoopScope(bool &in_loop_, bool &in_do_concurrent_, bool is_do_concurrent)
+        LoopScope(bool &in_loop_, bool &in_do_concurrent_,
+                std::vector<std::pair<std::string, bool>> &enclosing_loops_,
+                const char *name, bool is_do_concurrent)
                 : in_loop(in_loop_), in_do_concurrent(in_do_concurrent_),
+                  enclosing_loops(enclosing_loops_),
                   saved_in_loop(in_loop_), saved_in_do_concurrent(in_do_concurrent_) {
             in_loop = true;
             in_do_concurrent = is_do_concurrent;
+            enclosing_loops.push_back({name ? to_lower(name) : std::string(),
+                is_do_concurrent});
         }
         ~LoopScope() {
             in_loop = saved_in_loop;
             in_do_concurrent = saved_in_do_concurrent;
+            enclosing_loops.pop_back();
         }
         LoopScope(const LoopScope &) = delete;
         LoopScope &operator=(const LoopScope &) = delete;
@@ -6269,8 +6279,24 @@ public:
 
             bool target_is_sub = (target_func_type->m_return_var_type == nullptr);
             bool value_is_sub = (value_func_type->m_return_var_type == nullptr);
-            
-            if (target_is_sub != value_is_sub && !implicit_iface) {
+            // A procedure with an implicit interface (an `external` or dummy
+            // procedure, or a procedure pointer with an implicit interface)
+            // is accepted as the target of a subroutine pointer even when it
+            // has a type, implicit or declared, and is cast to the pointer's
+            // interface below. The association counts as a subroutine
+            // reference, so a procedure also referenced as a function is
+            // rejected.
+            bool value_may_be_sub = target_is_sub &&
+                ASRUtils::is_opaque_procedure_type(value_type);
+            if (value_may_be_sub && !value_is_sub && !implicit_iface &&
+                    ASR::is_a<ASR::Var_t>(*value)) {
+                ASR::symbol_t* value_sym = ASR::down_cast<ASR::Var_t>(value)->m_v;
+                check_implicit_procedure_kind(value->base.loc,
+                    ASRUtils::symbol_name(value_sym), value_sym, false);
+            }
+
+            if (target_is_sub != value_is_sub && !implicit_iface &&
+                    !value_may_be_sub) {
                 std::string value_name = "";
                 if (ASR::is_a<ASR::IntrinsicElementalFunction_t>(*value) || 
                     ASR::is_a<ASR::IntrinsicImpureFunction_t>(*value)) {
@@ -7310,6 +7336,64 @@ public:
             current_scope);
     }
 
+    // Lower the codimensions `[...]` written after the name of an allocate
+    // object, or of the associate name of a coarray association.
+    void lower_coarray_codims(const AST::CoarrayRef_t &coarray_ast,
+            Vec<ASR::codimension_t> &codims_vec) {
+        ASR::ttype_t *int_type = ASRUtils::TYPE(ASR::make_Integer_t(al,
+            coarray_ast.base.base.loc, compiler_options.po.default_integer_kind));
+        ASR::expr_t *const_1 = ASRUtils::EXPR(ASR::make_IntegerConstant_t(al,
+            coarray_ast.base.base.loc, 1, int_type));
+        codims_vec.reserve(al, coarray_ast.n_coargs);
+        for (size_t j = 0; j < coarray_ast.n_coargs; j++) {
+            ASR::codimension_t new_codim;
+            new_codim.loc = coarray_ast.m_coargs[j].loc;
+            new_codim.m_start = nullptr;
+            new_codim.m_end = nullptr;
+            if (coarray_ast.m_coargs[j].m_star == AST::codimension_typeType::CodimensionStar) {
+                if (j != coarray_ast.n_coargs - 1) {
+                    diag.add(Diagnostic(
+                        "The upper cobound `*` must appear "
+                        "only in the last codimension",
+                        Level::Error, Stage::Semantic, {
+                            Label("", {coarray_ast.m_coargs[j].loc})
+                        }));
+                    throw SemanticAbort();
+                }
+                if (coarray_ast.m_coargs[j].m_start) {
+                    this->visit_expr(*(coarray_ast.m_coargs[j].m_start));
+                    new_codim.m_start = ASRUtils::EXPR(tmp);
+                } else {
+                    new_codim.m_start = const_1;
+                }
+                new_codim.m_end = nullptr;
+                new_codim.m_end_star = ASR::codimension_typeType::CodimensionStar;
+            } else {
+                if (j == coarray_ast.n_coargs - 1) {
+                    diag.add(Diagnostic(
+                        "The last upper cobound of a coarray must be `*`",
+                        Level::Error, Stage::Semantic, {
+                            Label("", {coarray_ast.m_coargs[j].loc})
+                        }));
+                    throw SemanticAbort();
+                }
+                if (coarray_ast.m_coargs[j].m_start) {
+                    this->visit_expr(*(coarray_ast.m_coargs[j].m_start));
+                    new_codim.m_start = ASRUtils::EXPR(tmp);
+                } else {
+                    // If only a scalar cobound is provided (e.g. 2), it represents the upper bound.
+                    // The lower bound implicitly defaults to 1.
+                    new_codim.m_start = const_1;
+                }
+                LCOMPILERS_ASSERT_MSG(coarray_ast.m_coargs[j].m_end, "missing ucobound")
+                this->visit_expr(*(coarray_ast.m_coargs[j].m_end));
+                new_codim.m_end = ASRUtils::EXPR(tmp);
+                new_codim.m_end_star = ASR::codimension_typeType::CodimensionExpr;
+            }
+            codims_vec.push_back(al, new_codim);
+        }
+    }
+
     void visit_Allocate(const AST::Allocate_t& x) {
         Vec<ASR::alloc_arg_t> alloc_args_vec;
         alloc_args_vec.reserve(al, x.n_args);
@@ -7394,54 +7478,7 @@ public:
                         throw SemanticAbort();
                     }
                     Vec<ASR::codimension_t> codims_vec;
-                    codims_vec.reserve(al, coarray_ast.n_coargs);
-                    for (size_t j = 0; j < coarray_ast.n_coargs; j++) {
-                        ASR::codimension_t new_codim;
-                        new_codim.loc = coarray_ast.m_coargs[j].loc;
-                        new_codim.m_start = nullptr;
-                        new_codim.m_end = nullptr;
-                        if (coarray_ast.m_coargs[j].m_star == AST::codimension_typeType::CodimensionStar) {
-                            if (j != coarray_ast.n_coargs - 1) {
-                                diag.add(Diagnostic(
-                                    "The upper cobound `*` must appear "
-                                    "only in the last codimension",
-                                    Level::Error, Stage::Semantic, {
-                                        Label("", {coarray_ast.m_coargs[j].loc})
-                                    }));
-                                throw SemanticAbort();
-                            }
-                            if (coarray_ast.m_coargs[j].m_start) {
-                                this->visit_expr(*(coarray_ast.m_coargs[j].m_start));
-                                new_codim.m_start = ASRUtils::EXPR(tmp);
-                            } else {
-                                new_codim.m_start = const_1;
-                            }
-                            new_codim.m_end = nullptr;
-                            new_codim.m_end_star = ASR::codimension_typeType::CodimensionStar;
-                        } else {
-                            if (j == coarray_ast.n_coargs - 1) {
-                                diag.add(Diagnostic(
-                                    "The last upper cobound of a coarray must be `*`",
-                                    Level::Error, Stage::Semantic, {
-                                        Label("", {coarray_ast.m_coargs[j].loc})
-                                    }));
-                                throw SemanticAbort();
-                            }
-                            if (coarray_ast.m_coargs[j].m_start) {
-                                this->visit_expr(*(coarray_ast.m_coargs[j].m_start));
-                                new_codim.m_start = ASRUtils::EXPR(tmp);
-                            } else {
-                                // If only a scalar cobound is provided (e.g. 2), it represents the upper bound.
-                                // The lower bound implicitly defaults to 1.
-                                new_codim.m_start = const_1;
-                            }
-                            LCOMPILERS_ASSERT_MSG(coarray_ast.m_coargs[j].m_end, "missing ucobound")
-                            this->visit_expr(*(coarray_ast.m_coargs[j].m_end));
-                            new_codim.m_end = ASRUtils::EXPR(tmp);
-                            new_codim.m_end_star = ASR::codimension_typeType::CodimensionExpr;
-                        }
-                        codims_vec.push_back(al, new_codim);
-                    }
+                    lower_coarray_codims(coarray_ast, codims_vec);
                     new_arg.m_codims = codims_vec.p;
                     new_arg.n_codims = codims_vec.size();
 
@@ -7554,11 +7591,14 @@ public:
                 new_arg.m_dims = nullptr;
                 new_arg.n_dims = 0;
             }
-            check_association_definable(new_arg.m_a);
-            if (ASR::is_a<ASR::Var_t>(*new_arg.m_a) &&
-                    ASRUtils::association_variable(new_arg.m_a)) {
-                trait_call_error("a select type associate name is neither allocatable nor a pointer",
-                    new_arg.m_a->base.loc);
+            if (new_arg.m_a) {
+                check_association_definable(new_arg.m_a);
+                if (ASR::is_a<ASR::Var_t>(*new_arg.m_a) &&
+                        ASRUtils::association_variable(new_arg.m_a)) {
+                    trait_call_error("a select type associate name is neither allocatable nor a pointer",
+                        new_arg.m_a->base.loc);
+                }
+                check_not_associate_name(new_arg.m_a, "allocated");
             }
             if( arg_type_spec_template && new_arg.m_a ) {
                 check_allocate_derived_type_spec(new_arg.m_a,
@@ -8193,6 +8233,27 @@ public:
         throw SemanticAbort();
     }
 
+    // Report `expr` if it is the associate name of an enclosing ASSOCIATE
+    // or CHANGE TEAM construct. An associating entity has neither the
+    // ALLOCATABLE nor the POINTER attribute (F2023 11.1.3.3), though in ASR
+    // it may be a pointer to the selector's storage, so it is not an
+    // allocate or a deallocate object.
+    void check_not_associate_name(ASR::expr_t *expr,
+            const std::string &verb) {
+        if (!ASR::is_a<ASR::Var_t>(*expr) || !is_associate_name_var(expr)) {
+            return;
+        }
+        ASR::symbol_t *sym = ASRUtils::symbol_get_past_external(
+            ASR::down_cast<ASR::Var_t>(expr)->m_v);
+        diag.add(Diagnostic(
+            "the associate name `" + std::string(ASRUtils::symbol_name(sym)) + "` is neither "
+            "allocatable nor a pointer, so it cannot be " + verb,
+            Level::Error, Stage::Semantic, {
+                Label("", {expr->base.loc})
+            }));
+        throw SemanticAbort();
+    }
+
     inline void check_for_deallocation(ASR::symbol_t* tmp_sym, const Location& loc) {
         tmp_sym = ASRUtils::symbol_get_past_external(tmp_sym);
         if( !ASR::is_a<ASR::Variable_t>(*tmp_sym) ) {
@@ -8265,6 +8326,7 @@ public:
                 trait_owners.push_back(tmp_expr);
             }
             if( ASR::is_a<ASR::Var_t>(*tmp_expr) ) {
+                check_not_associate_name(tmp_expr, "deallocated");
                 const ASR::Var_t* tmp_var = ASR::down_cast<ASR::Var_t>(tmp_expr);
                 ASR::symbol_t* tmp_sym = tmp_var->m_v;
                 check_for_deallocation(tmp_sym, tmp_expr->base.loc);
@@ -8321,6 +8383,16 @@ public:
     }
 
     void visit_Return(const AST::Return_t& x) {
+        if (std::any_of(enclosing_loops.begin(), enclosing_loops.end(),
+                [](const std::pair<std::string, bool> &loop) {
+                    return loop.second; })) {
+            // C1140 (F2023): no RETURN within a DO CONCURRENT construct
+            diag.add(Diagnostic("`return` statement is not allowed in a `do concurrent` loop",
+                                Level::Error,
+                                Stage::Semantic,
+                                { Label("", { x.base.base.loc }) }));
+            throw SemanticAbort();
+        }
         if (x.m_value) {
             // RETURN n — alternate return: assign n to __lfortran_alt_ret, then return
             ASR::symbol_t *alt_ret_sym = current_scope->resolve_symbol("__lfortran_alt_ret");
@@ -12661,6 +12733,15 @@ public:
     ASR::asr_t* intrinsic_subroutine_as_node(const AST::SubroutineCall_t &x, std::string var_name) {
         if (is_intrinsic_registry_subroutine(var_name)) {
             if ( ASRUtils::IntrinsicImpureSubroutineRegistry::is_intrinsic_subroutine(var_name)) {
+                if ((var_name == "atomic_define" || var_name == "atomic_ref")
+                        && !compiler_options.po.coarray) {
+                    diag.add(Diagnostic(
+                        "`" + var_name + "` is only supported with --coarray=true",
+                        Level::Error, Stage::Semantic, {
+                            Label("", {x.base.base.loc})
+                        }));
+                    throw SemanticAbort();
+                }
                 if (var_name == "tokenize") {
                     size_t total_args = x.n_args + x.n_keywords;
                     check_intrinsic_arg_count(x.base.base.loc, total_args, 3, 4, var_name);
@@ -14762,7 +14843,8 @@ public:
 
     void visit_WhileLoop(const AST::WhileLoop_t &x) {
         all_loops_blocks_nesting += 1;
-        LoopScope loop_scope(in_loop, in_do_concurrent, false);
+        LoopScope loop_scope(in_loop, in_do_concurrent, enclosing_loops,
+            x.m_stmt_name, false);
         // Statements the condition needs (e.g. associating the
         // procedure-pointer temporary of a call through an implicit
         // interface) must run before every evaluation of the condition.
@@ -14843,7 +14925,8 @@ public:
                 al, var_loc, x.m_var, nullptr, 0));
             infer_type_and_declare(name, x.m_start, start);
         }
-        LoopScope loop_scope(in_loop, in_do_concurrent, false);
+        LoopScope loop_scope(in_loop, in_do_concurrent, enclosing_loops,
+            loop_name, false);
         all_loops_blocks_nesting += 1;
         if (x.m_var) {
             const Location &var_loc = x.m_var_loc ? *x.m_var_loc : x.base.base.loc;
@@ -15045,7 +15128,8 @@ public:
 
     void visit_DoConcurrentLoop(const AST::DoConcurrentLoop_t &x) {
         all_loops_blocks_nesting += 1;
-        LoopScope loop_scope(in_loop, in_do_concurrent, true);
+        LoopScope loop_scope(in_loop, in_do_concurrent, enclosing_loops,
+            x.m_stmt_name, true);
         Vec<ASR::do_loop_head_t> heads;  // Create a vector of loop heads
         heads.reserve(al,x.n_control);
         AST::decl_attribute_t *current_type = nullptr;
@@ -15430,6 +15514,26 @@ public:
                                 Stage::Semantic,
                                 { Label("", { x.base.base.loc }) }));
             throw SemanticAbort();
+        }
+        if (x.m_stmt_name) {
+            // A CYCLE statement belongs to the loop it names; it may not
+            // leave a DO CONCURRENT construct nested in that loop (C1139).
+            std::string name = to_lower(x.m_stmt_name);
+            bool leaves_do_concurrent = false;
+            for (auto it = enclosing_loops.rbegin();
+                    it != enclosing_loops.rend(); ++it) {
+                if (it->first == name) {
+                    if (leaves_do_concurrent) {
+                        diag.add(Diagnostic("`cycle` statements cannot leave a `do concurrent` loop",
+                                            Level::Error,
+                                            Stage::Semantic,
+                                            { Label("", { x.base.base.loc }) }));
+                        throw SemanticAbort();
+                    }
+                    break;
+                }
+                leaves_do_concurrent = leaves_do_concurrent || it->second;
+            }
         }
         tmp = ASR::make_Cycle_t(al, x.base.base.loc, x.m_stmt_name);
     }
@@ -15995,16 +16099,95 @@ public:
         }
     };
 
-    void visit_ChangeTeam(const AST::ChangeTeam_t &x) {
-        if (x.n_coarray_assoc > 0) {
-            diag.add(Diagnostic(
-                "Coarray association list in `change team` is not supported yet",
-                Level::Error, Stage::Semantic, {
-                    Label("coarray association list is not supported yet", {x.m_coarray_assoc[0]->base.loc})
-                }));
-            throw SemanticAbort();
-        }
+    // Declare, in `assoc_scope`, the associate name of each coarray
+    // association of a CHANGE TEAM statement. The selectors and cobounds are
+    // resolved in the scope enclosing the construct, where the associate
+    // names are not visible.
+    void lower_coarray_associations(const AST::ChangeTeam_t &x,
+            SymbolTable *assoc_scope, Vec<ASR::coarray_association_t> &assocs) {
+        assocs.reserve(al, x.n_coarray_assoc);
+        for (size_t i = 0; i < x.n_coarray_assoc; i++) {
+            AST::CoarrayAssociation_t *ca = AST::down_cast<AST::CoarrayAssociation_t>(
+                x.m_coarray_assoc[i]);
+            LCOMPILERS_ASSERT(AST::is_a<AST::CoarrayRef_t>(*ca->m_coarray));
+            const AST::CoarrayRef_t &name_ast = *AST::down_cast<AST::CoarrayRef_t>(
+                ca->m_coarray);
+            std::string name = to_lower(name_ast.m_name);
+            if (assoc_scope->get_symbol(name) != nullptr) {
+                diag.add(Diagnostic(
+                    "`" + name + "` appears more than once as a coarray name "
+                    "in the coarray association list of `change team`",
+                    Level::Error, Stage::Semantic, {
+                        Label("", {name_ast.base.base.loc})
+                    }));
+                throw SemanticAbort();
+            }
 
+            visit_expr(*ca->m_selector);
+            ASR::expr_t *selector = ASRUtils::EXPR(tmp);
+            ASR::Variable_t *selector_var = nullptr;
+            if (ASR::is_a<ASR::Var_t>(*selector)) {
+                ASR::symbol_t *sym = ASRUtils::symbol_get_past_external(
+                    ASR::down_cast<ASR::Var_t>(selector)->m_v);
+                if (ASR::is_a<ASR::Variable_t>(*sym)) {
+                    selector_var = ASR::down_cast<ASR::Variable_t>(sym);
+                }
+            }
+            if (selector_var == nullptr || selector_var->n_codims == 0) {
+                diag.add(Diagnostic(
+                    "the selector of a coarray association must be a named "
+                    "coarray that is not coindexed",
+                    Level::Error, Stage::Semantic, {
+                        Label("", {selector->base.loc})
+                    }));
+                throw SemanticAbort();
+            }
+
+            Vec<ASR::codimension_t> codims;
+            lower_coarray_codims(name_ast, codims);
+
+            // The associate name has the type, type parameters and shape of
+            // the selector, but neither the allocatable attribute nor the
+            // codimensions of it. It has no POINTER attribute either
+            // (F2023 11.1.3.3), but it is associated with the selector's
+            // storage when the construct starts, so ASR represents it as a
+            // pointer, as it does the associate name of an ASSOCIATE construct
+            // with a variable selector. Registering it in
+            // `associate_variables` makes semantics treat it as a nonpointer
+            // (pointer assignment, NULLIFY, ALLOCATE and DEALLOCATE reject
+            // it). The selector is a pointer itself when it is the associate
+            // name of an enclosing CHANGE TEAM construct.
+            ASR::ttype_t *type = ASRUtils::duplicate_type_with_empty_dims(al,
+                ASRUtils::type_get_past_allocatable_pointer(selector_var->m_type));
+            type = ASRUtils::TYPE(ASR::make_Pointer_t(al, type->base.loc, type));
+            SetChar dependencies;
+            dependencies.reserve(al, 1);
+            ASRUtils::collect_variable_dependencies(al, dependencies, type,
+                nullptr, nullptr, name);
+            ASR::symbol_t *struct_sym = ASRUtils::import_struct_sym_as_external(
+                al, selector, current_scope);
+            ASR::symbol_t *assoc_sym = ASR::down_cast<ASR::symbol_t>(
+                ASRUtils::make_Variable_t_util(al, name_ast.base.base.loc,
+                    assoc_scope, s2c(al, name), dependencies.p, dependencies.size(),
+                    ASR::intentType::Local, nullptr, nullptr,
+                    ASR::storage_typeType::Default, type, struct_sym,
+                    ASR::abiType::Source, ASR::accessType::Private,
+                    ASR::presenceType::Required, false, false, false,
+                    nullptr, false, false, false, ASR::pass_attrType::NotMethod,
+                    nullptr, codims.p, codims.size()));
+            assoc_scope->add_symbol(name, assoc_sym);
+            associate_variables.insert(assoc_sym);
+
+            ASR::coarray_association_t assoc;
+            assoc.loc = ca->base.base.loc;
+            assoc.m_associate_name = ASRUtils::EXPR(ASR::make_Var_t(al,
+                name_ast.base.base.loc, assoc_sym));
+            assoc.m_selector = selector;
+            assocs.push_back(al, assoc);
+        }
+    }
+
+    void visit_ChangeTeam(const AST::ChangeTeam_t &x) {
         LCOMPILERS_ASSERT(x.m_team_value != nullptr);
         visit_expr(*x.m_team_value);
         ASR::expr_t *team_value = ASRUtils::EXPR(tmp);
@@ -16031,20 +16214,54 @@ public:
             throw SemanticAbort();
         }
 
+        // The associate names of a coarray association list are construct
+        // entities, so the construct gets a scope of its own: an associate
+        // block whose body is the CHANGE TEAM statement.
+        ASR::asr_t *assoc_block = nullptr;
+        SymbolTable *parent_scope = current_scope;
+        Vec<ASR::coarray_association_t> assocs;
+        assocs.reserve(al, 0);
+        if (x.n_coarray_assoc > 0) {
+            SymbolTable *assoc_scope = al.make_new<SymbolTable>(parent_scope);
+            assoc_block = ASR::make_AssociateBlock_t(al, x.base.base.loc,
+                assoc_scope, s2c(al, parent_scope->get_unique_name("change_team_block")),
+                nullptr, 0);
+            lower_coarray_associations(x, assoc_scope, assocs);
+            current_scope = assoc_scope;
+        }
+
         Vec<ASR::stmt_t*> body;
         body.reserve(al, x.n_body);
         // An EXIT that names this construct may appear in its body.
         all_loops_blocks_nesting++;
         transform_stmts(body, x.n_body, x.m_body);
         all_loops_blocks_nesting--;
+        if (assoc_block != nullptr) {
+            for (auto &item: current_scope->get_scope()) {
+                associate_variables.erase(item.second);
+            }
+        }
+        current_scope = parent_scope;
 
         ASR::expr_t *end_stat = nullptr;
         ASR::expr_t *end_errmsg = nullptr;
         resolve_stat_errmsg(x.m_sync_stat, x.n_sync_stat, x.base.base.loc, "end team", end_stat, end_errmsg);
 
         tmp = ASR::make_ChangeTeam_t(al, x.base.base.loc, x.m_stmt_name,
-            team_value, stat, errmsg,
+            team_value, assocs.p, assocs.size(), stat, errmsg,
             body.p, body.size(), end_stat, end_errmsg);
+        if (assoc_block != nullptr) {
+            ASR::AssociateBlock_t *block = ASR::down_cast<ASR::AssociateBlock_t>(
+                ASR::down_cast<ASR::symbol_t>(assoc_block));
+            Vec<ASR::stmt_t*> block_body;
+            block_body.reserve(al, 1);
+            block_body.push_back(al, ASRUtils::STMT(tmp));
+            block->m_body = block_body.p;
+            block->n_body = block_body.size();
+            parent_scope->add_symbol(block->m_name, ASR::down_cast<ASR::symbol_t>(assoc_block));
+            tmp = ASR::make_AssociateBlockCall_t(al, x.base.base.loc,
+                ASR::down_cast<ASR::symbol_t>(assoc_block));
+        }
     }
 
     void visit_FormTeam(const AST::FormTeam_t &x) {
@@ -16357,13 +16574,25 @@ public:
         Vec<ASR::omp_clause_t*> clauses;
         clauses.reserve(al, x.n_clauses);
         bool has_if_clause = false;
+        bool has_proc_bind_clause = false;
 
         for (size_t i = 0; i < x.n_clauses; i++) {
             std::string clause = AST::down_cast<AST::String_t>(x.m_clauses[i])->m_s;
             size_t lparen = clause.find('(');
             size_t rparen = clause.rfind(')');
             std::string clause_name = trim_omp_ws(clause.substr(0, lparen));
-            if (clause_name == "private" || clause_name == "reduction" || clause_name == "shared" || clause_name == "firstprivate" || clause_name == "collapse" || clause_name == "num_teams" || clause_name == "thread_limit" || clause_name == "schedule" || clause_name == "num_threads" || clause_name == "map" || clause_name == "device") {
+            if (clause_name == "lastprivate") {
+                std::string construct = to_lower(x.m_construct_name);
+                if (construct != "do" && construct != "do simd"
+                        && construct != "parallel do"
+                        && construct != "parallel do simd") {
+                    diag.add(Diagnostic(
+                        "the clause lastprivate is not supported for " + construct,
+                        Level::Error, Stage::Semantic, {Label("", {loc})}));
+                    throw SemanticAbort();
+                }
+            }
+            if (clause_name == "private" || clause_name == "lastprivate" || clause_name == "reduction" || clause_name == "shared" || clause_name == "firstprivate" || clause_name == "collapse" || clause_name == "num_teams" || clause_name == "thread_limit" || clause_name == "schedule" || clause_name == "num_threads" || clause_name == "map" || clause_name == "device") {
                 if (lparen == std::string::npos || rparen == std::string::npos
                         || rparen < lparen || !trim_omp_ws(clause.substr(rparen + 1)).empty()) {
                     diag.add(Diagnostic("missing parenthesized argument in OpenMP `" + clause_name + "` clause",
@@ -16530,6 +16759,9 @@ public:
                 } else if (clause_name == "firstprivate") {
                     clauses.push_back(al, ASR::down_cast<ASR::omp_clause_t>(
                         ASR::make_OMPFirstPrivate_t(al, loc, vars.p, vars.n)));
+                } else if (clause_name == "lastprivate") {
+                    clauses.push_back(al, ASR::down_cast<ASR::omp_clause_t>(
+                        ASR::make_OMPLastPrivate_t(al, loc, vars.p, vars.n)));
                 } else if (clause_name == "map") {
                     clauses.push_back(al, ASR::down_cast<ASR::omp_clause_t>(
                         ASR::make_OMPMap_t(al, loc, map_type, vars.p, vars.n)));
@@ -16661,6 +16893,47 @@ public:
                 }
                 clauses.push_back(al, ASR::down_cast<ASR::omp_clause_t>(
                     ASR::make_OMPIf_t(al, loc, cond_expr)));
+                continue;
+            } else if (clause_name == "proc_bind") {
+                std::string construct = to_lower(x.m_construct_name);
+                if (construct != "parallel" && construct != "parallel do"
+                        && construct != "parallel do simd"
+                        && construct != "parallel sections"
+                        && construct != "parallel workshare"
+                        && construct != "distribute parallel do") {
+                    diag.add(Diagnostic(
+                        "the clause proc_bind is not supported for " + construct,
+                        Level::Error, Stage::Semantic, {Label("", {loc})}));
+                    throw SemanticAbort();
+                }
+                if (has_proc_bind_clause) {
+                    diag.add(Diagnostic(
+                        "duplicate proc_bind clause in openmp directive",
+                        Level::Error, Stage::Semantic, {Label("", {loc})}));
+                    throw SemanticAbort();
+                }
+                has_proc_bind_clause = true;
+                std::string kind;
+                if (lparen != std::string::npos && rparen != std::string::npos
+                        && rparen > lparen
+                        && trim_omp_ws(clause.substr(rparen + 1)).empty()) {
+                    kind = trim_omp_ws(clause.substr(lparen + 1, rparen - lparen - 1));
+                }
+                ASR::proc_bind_kindType proc_bind_kind;
+                if (kind == "primary" || kind == "master") {
+                    proc_bind_kind = ASR::proc_bind_kindType::ProcBindPrimary;
+                } else if (kind == "close") {
+                    proc_bind_kind = ASR::proc_bind_kindType::ProcBindClose;
+                } else if (kind == "spread") {
+                    proc_bind_kind = ASR::proc_bind_kindType::ProcBindSpread;
+                } else {
+                    diag.add(Diagnostic(
+                        "the proc_bind clause expects one of primary, master, close or spread",
+                        Level::Error, Stage::Semantic, {Label("", {loc})}));
+                    throw SemanticAbort();
+                }
+                clauses.push_back(al, ASR::down_cast<ASR::omp_clause_t>(
+                    ASR::make_OMPProcBind_t(al, loc, proc_bind_kind)));
                 continue;
             } else if (clause_name == "default") {
                 std::string kind;

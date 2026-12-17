@@ -9663,7 +9663,8 @@ class TransformVariableInitialiser:
                 x.m_type->type == ASR::ttypeType::StructType &&
                 value != nullptr && ASRUtils::is_value_constant(value)) ||
             skip_parameter_constant || (
-                x.m_storage == ASR::storage_typeType::Save &&
+                (x.m_storage == ASR::storage_typeType::Save ||
+                    x.m_storage == ASR::storage_typeType::Threadprivate) &&
                 value &&
                 ASRUtils::is_value_constant(value)
             )
@@ -10137,7 +10138,9 @@ class VerifySimplifierASROutput:
             // A variable in a common block keeps its static initial value,
             // and a HostAssociated variable denotes a host variable.
             ASRUtils::has_own_storage(x) &&
-            !(x.m_storage == ASR::storage_typeType::Save && x.m_symbolic_value &&
+            !((x.m_storage == ASR::storage_typeType::Save ||
+                    x.m_storage == ASR::storage_typeType::Threadprivate) &&
+                x.m_symbolic_value &&
                 ASRUtils::is_value_constant(x.m_symbolic_value)
             ) &&
             x.m_storage != ASR::storage_typeType::Parameter ) {

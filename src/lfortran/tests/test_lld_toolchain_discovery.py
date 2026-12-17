@@ -7,7 +7,8 @@ Verifies:
    `lfortran_crt1.o`, compiler-rt startup objects and builtins, and host
    runtime `libc.so.6`/`libm.so.6` (non-PIE, `-Wl,-pie`, explicit `-lm`/`-lc`,
    runtime variable exponents that actually require `__powidf2` from the archive,
-   and `real(16)` arithmetic).
+   and `real(16)` arithmetic), also when only `stat()` and `open()` can see the
+   host's loader and libc, as under qemu-user.
 2. Direct C helper accuracy and ABI tests (`__divdc3`, `__floattidf`,
    `__floattisf`, `__floattixf`, `__mulxc3`).
 3. Mixed C and C++ object linking: `atexit`, `at_quick_exit`, the `stat` family,
@@ -500,6 +501,34 @@ __attribute__((noinline)) int depth1(void) { return depth2() + 1; }
 int main(void) { return depth1() >= 6 ? 0 : 1; }
 """
 
+# qemu-user redirects stat() and open() into QEMU_LD_PREFIX, but passes access()
+# through to the machine that runs the emulator, which has neither the target's
+# loader nor its libc. Hide the system library directories in the same way.
+C_ACCESS_SHIM = r"""
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <string.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+static int hidden(const char *path) {
+    return !strncmp(path, "/lib", 4) || !strncmp(path, "/usr/lib", 8);
+}
+
+/* The system call takes no flags. */
+int faccessat(int dirfd, const char *path, int mode, int flags) {
+    (void)flags;
+    if (hidden(path)) {
+        errno = ENOENT;
+        return -1;
+    }
+    return syscall(SYS_faccessat, dirfd, path, mode);
+}
+
+int access(const char *path, int mode) { return faccessat(AT_FDCWD, path, mode, 0); }
+"""
+
 
 def run_cmd(cmd, cwd, env=None):
     return subprocess.run(
@@ -629,12 +658,12 @@ def check_compiler_rt_layouts(lfortran, cwd, src):
     return failures
 
 
-def check_self_sufficient(lfortran, cwd, src, exe_name, extra_flags, label):
+def check_self_sufficient(lfortran, cwd, src, exe_name, extra_flags, label, link_env=None):
     failures = []
     exe = os.path.join(cwd, exe_name)
     bare_env = {}
     cmd = [lfortran, "--no-color", "-v"] + extra_flags + [src, "-o", exe]
-    p = run_cmd(cmd, cwd, env=bare_env)
+    p = run_cmd(cmd, cwd, env=link_env or bare_env)
     if p.returncode != 0:
         failures.append(f"{label}: compile failed ({p.returncode}):\n{p.stdout}")
         return failures
@@ -670,6 +699,26 @@ def check_self_sufficient(lfortran, cwd, src, exe_name, extra_flags, label):
     if r.returncode != 0 or "hello from lld" not in r.stdout or "arg1=self_sufficient_ok" not in r.stdout:
         failures.append(f"{label}: run failed ({r.returncode}):\n{r.stdout}")
     return failures
+
+
+def check_host_without_access(lfortran, cwd, src, env):
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    # Without the bundled compiler-rt the link needs the system GCC, whose
+    # libraries LLD itself looks up with access().
+    if not cc or not (bundle_dir(lfortran) / "libclang_rt.builtins.a").is_file():
+        return []
+    obj, p = compile_c(cc, cwd, env, "access_shim", C_ACCESS_SHIM)
+    shim = os.path.join(cwd, "libaccess_shim.so")
+    if not p.returncode:
+        p = run_cmd([cc, "-shared", obj, "-o", shim], cwd, env=env)
+    if p.returncode:
+        return [f"access() shim build failed:\n{p.stdout}"]
+    # Preload the shim into the compiler only, not into the linked program.
+    return check_self_sufficient(
+        lfortran, cwd, src, "hello_without_access", [],
+        "default self-sufficient (host hidden from access())",
+        link_env={"LD_PRELOAD": shim},
+    )
 
 
 def check_bundled_library_search(lfortran, cwd, src):
@@ -1520,6 +1569,39 @@ def check_self_contained_sysroot(lfortran, cwd, src, sysroot, real_prefix):
     return failures
 
 
+def check_foreign_runtime(lfortran, cwd, src, real_prefix, sysroot):
+    # Another LFortran's runtime, such as a distribution package in
+    # /usr/lib/<triple>, can sit in a directory the linker searches
+    # automatically. It must not replace the compiler's own runtime.
+    prefix = Path(cwd) / "foreign_runtime"
+    lib = prefix / "lib"
+    lib.mkdir(parents=True)
+    cases = [("default", [])]
+    if real_prefix and sysroot:
+        # Mirror the toolchain prefix so that a static link finds its libc.
+        for entry in Path(real_prefix).iterdir():
+            if entry.name != "lib":
+                (prefix / entry.name).symlink_to(entry)
+        for entry in Path(real_prefix, "lib").iterdir():
+            if not entry.name.startswith("liblfortran_runtime"):
+                (lib / entry.name).symlink_to(entry)
+        cases.append(("--static", ["--static"]))
+    (lib / "liblfortran_runtime.so").write_text("foreign shared runtime\n")
+    (lib / "liblfortran_runtime_static.a").write_text("foreign static runtime\n")
+    env = dict(base_env(), CONDA_PREFIX=str(prefix))
+    failures = []
+    for label, flags in cases:
+        exe = os.path.join(cwd, "foreign_runtime_" + label.replace("-", ""))
+        p = run_cmd([lfortran, "--no-color", "-v", *flags, src, "-o", exe], cwd, env=env)
+        if p.returncode:
+            failures.append(f"foreign runtime ({label}): link failed:\n{p.stdout}")
+            continue
+        r = run_cmd([exe, "runtime_ok"], cwd, env=env)
+        if r.returncode or "hello from lld" not in r.stdout:
+            failures.append(f"foreign runtime ({label}): run failed ({r.returncode}):\n{r.stdout}")
+    return failures
+
+
 def check_diagnostics(lfortran, cwd, src):
     failures = []
     # Invalid --linker-crt value
@@ -1601,6 +1683,7 @@ def main():
             lfortran, cwd, src, "hello_self_sufficient_lm_lc", ["-lm", "-lc"],
             "default self-sufficient (explicit -lm -lc)",
         )
+        failures += check_host_without_access(lfortran, cwd, src, base_env())
 
         failures += check_compiler_rt_layouts(lfortran, cwd, src)
         failures += check_bundled_library_search(lfortran, cwd, src)
@@ -1616,6 +1699,7 @@ def main():
         failures += check_host_loader_symbols(lfortran, cwd, base_env())
         failures += check_nonshared_wrappers(lfortran, cwd, base_env())
         failures += check_glibc_libraries(lfortran, cwd, base_env())
+        failures += check_foreign_runtime(lfortran, cwd, src, real_prefix, sysroot)
 
         # Case 3: Diagnostics for invalid/unsupported options and malformed sysroots.
         failures += check_diagnostics(lfortran, cwd, src)

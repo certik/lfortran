@@ -881,6 +881,8 @@ public:
                     if ( !compiler_options.continue_compilation ) throw e;
                 }
             }
+            resolve_omp_threadprivate_vars(global_declarations.data(),
+                global_declarations.size());
         }
         // The operator interfaces of external procedures that are not
         // followed by a module or a main program.
@@ -1316,6 +1318,7 @@ public:
             }
         }
         check_runtime_trait_locals();
+        resolve_omp_threadprivate_vars(x.m_items, x.n_items);
         // Update access of use-associated ExternalSymbol entries based on the
         // final dflt_access (set by private/public statements processed above).
         // use statements are processed before private/public, so ExternalSymbols
@@ -2054,6 +2057,7 @@ public:
         handle_save();
         check_runtime_trait_locals();
         bind_inherent_implements();
+        resolve_omp_threadprivate_vars(x.m_items, x.n_items);
         finalize_interfaces();
         try {
             complete_trait_implementations();
@@ -3339,6 +3343,7 @@ public:
         check_runtime_trait_dummies(*ASR::down_cast2<ASR::Function_t>(tmp));
         check_runtime_trait_locals();
         procedure_scope_recovery.checking_traits = false;
+        resolve_omp_threadprivate_vars(x.m_items, x.n_items);
         parent_scope->add_or_overwrite_symbol(sym_name, ASR::down_cast<ASR::symbol_t>(tmp));
 
         // Self referencing procedure declarations
@@ -4424,6 +4429,7 @@ public:
         check_runtime_trait_dummies(*ASR::down_cast2<ASR::Function_t>(tmp));
         check_runtime_trait_locals();
         procedure_scope_recovery.checking_traits = false;
+        resolve_omp_threadprivate_vars(x.m_items, x.n_items);
         parent_scope->add_symbol(sym_name, ASR::down_cast<ASR::symbol_t>(tmp));
 
         // Self referencing procedure declarations
@@ -4821,11 +4827,15 @@ public:
         bool old_is_interface = is_interface;
         bool old_in_Subroutine = in_Subroutine;
         std::vector<std::string> old_procedure_args = current_procedure_args;
+        // The interface body builds and then clears its own implicit typing
+        // rules; the scope containing the interface block keeps its rules.
+        std::map<std::string, ASR::ttype_t*> implicit_dictionary_copy = implicit_dictionary;
         is_interface = true;
         visit_program_unit(*x.m_proc);
         is_interface = old_is_interface;
         in_Subroutine = old_in_Subroutine;
         current_procedure_args = old_procedure_args;
+        implicit_dictionary = implicit_dictionary_copy;
         // An `optional :: q` statement that precedes the interface body of
         // the dummy procedure `q` is recorded in assgnd_presence; apply it
         // now that `q` has been declared.
@@ -8521,6 +8531,7 @@ public:
         // otherwise, so their objects are checked here.
         complete_common_blocks(x.m_items, x.n_items);
         report_untyped_attribute_symbols();
+        resolve_omp_threadprivate_vars(x.m_items, x.n_items);
         for (size_t i=0; i<x.n_items; i++) {
             if (!is_equivalence_declaration(x.m_items[i])) continue;
             AST::Declaration_t *d = AST::down_cast<AST::Declaration_t>(x.m_items[i]);

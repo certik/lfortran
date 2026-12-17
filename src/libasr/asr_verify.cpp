@@ -540,9 +540,10 @@ public:
             "asr.verify.common_block.abi",
             view + " must have the Source or the BindC ABI");
         require_id(x.m_storage == ASR::storage_typeType::Default ||
-                x.m_storage == ASR::storage_typeType::Save,
+                x.m_storage == ASR::storage_typeType::Save ||
+                x.m_storage == ASR::storage_typeType::Threadprivate,
             "asr.verify.common_block.storage",
-            view + " must have Default or Save storage");
+            view + " must have Default, Save or Threadprivate storage");
         require_id(x.n_members > 0,
             "asr.verify.common_block.members",
             view + " must have at least one member");
@@ -8428,7 +8429,19 @@ public:
         }
     }
 
+    template <typename T>
+    void verify_association_deallocation(const T &x) {
+        for (size_t i = 0; i < x.n_vars; i++) {
+            auto *association = ASRUtils::association_variable(x.m_vars[i]);
+            require_id(!association || (association->m_intent != intentType::In &&
+                    !ASR::is_a<Var_t>(*x.m_vars[i])),
+                "asr.verify.association.deallocate",
+                "A data association owns no storage and cannot deallocate a read-only subobject");
+        }
+    }
+
     void visit_ImplicitDeallocate(const ImplicitDeallocate_t &x) {
+        verify_association_deallocation(x);
         // TODO: check that every allocated variable is deallocated.
         verify_trait_deallocation(x, true);
         BaseWalkVisitor::visit_ImplicitDeallocate(x);
@@ -12206,6 +12219,7 @@ public:
     }
 
     void visit_ExplicitDeallocate(const ExplicitDeallocate_t &x) {
+        verify_association_deallocation(x);
         verify_trait_deallocation(x);
         verify_sync_stat_list("ExplicitDeallocate", x.base.base.loc, x.m_stat, x.m_errmsg);
         BaseWalkVisitor<VerifyVisitor>::visit_ExplicitDeallocate(x);
@@ -12265,6 +12279,32 @@ public:
     void visit_ChangeTeam(const ChangeTeam_t &x) {
         verify_sync_stat_list("ChangeTeam", x.base.base.loc, x.m_stat, x.m_errmsg);
         verify_sync_stat_list("ChangeTeam", x.base.base.loc, x.m_end_stat, x.m_end_errmsg, "m_end_stat", "m_end_errmsg");
+        if (x.n_coarray_associations > 0) {
+            ASR::asr_t *owner = current_symtab->asr_owner;
+            require(owner != nullptr && ASR::is_a<ASR::symbol_t>(*owner) &&
+                    ASR::is_a<ASR::AssociateBlock_t>(*ASR::down_cast<ASR::symbol_t>(owner)),
+                "ChangeTeam with coarray associations must be in an AssociateBlock");
+        }
+        for (size_t i = 0; i < x.n_coarray_associations; i++) {
+            const ASR::coarray_association_t &assoc = x.m_coarray_associations[i];
+            require(assoc.m_associate_name != nullptr &&
+                    ASR::is_a<ASR::Var_t>(*assoc.m_associate_name),
+                "ChangeTeam::m_coarray_associations[i].m_associate_name must be a Var");
+            ASR::symbol_t *name_sym = ASR::down_cast<ASR::Var_t>(assoc.m_associate_name)->m_v;
+            require(ASR::is_a<ASR::Variable_t>(*name_sym) &&
+                    ASR::down_cast<ASR::Variable_t>(name_sym)->n_codims > 0 &&
+                    ASRUtils::symbol_parent_symtab(name_sym) == current_symtab,
+                "ChangeTeam::m_coarray_associations[i].m_associate_name must be a coarray "
+                "declared in the AssociateBlock that encloses the ChangeTeam");
+            require(assoc.m_selector != nullptr &&
+                    ASR::is_a<ASR::Var_t>(*assoc.m_selector),
+                "ChangeTeam::m_coarray_associations[i].m_selector must be a Var");
+            ASR::symbol_t *selector_sym = ASRUtils::symbol_get_past_external(
+                ASR::down_cast<ASR::Var_t>(assoc.m_selector)->m_v);
+            require(ASR::is_a<ASR::Variable_t>(*selector_sym) &&
+                    ASR::down_cast<ASR::Variable_t>(selector_sym)->n_codims > 0,
+                "ChangeTeam::m_coarray_associations[i].m_selector must be a coarray");
+        }
         BaseWalkVisitor<VerifyVisitor>::visit_ChangeTeam(x);
     }
 
