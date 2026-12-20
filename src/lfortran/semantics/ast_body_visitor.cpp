@@ -266,6 +266,24 @@ public:
         LoopScope(const LoopScope &) = delete;
         LoopScope &operator=(const LoopScope &) = delete;
     };
+
+    // Sets `in_executable_stmt` and restores its previous value on exit,
+    // including through a SemanticAbort.
+    class ExecutableStmtScope {
+        bool &in_executable_stmt;
+        bool saved;
+    public:
+        ExecutableStmtScope(bool &in_executable_stmt_, bool value)
+                : in_executable_stmt(in_executable_stmt_),
+                  saved(in_executable_stmt_) {
+            in_executable_stmt = value;
+        }
+        ~ExecutableStmtScope() {
+            in_executable_stmt = saved;
+        }
+        ExecutableStmtScope(const ExecutableStmtScope &) = delete;
+        ExecutableStmtScope &operator=(const ExecutableStmtScope &) = delete;
+    };
     int all_loops_blocks_nesting = 0;
     int pragma_nesting_level = 0;
     int pragma_nesting_level_2 = 0;
@@ -347,6 +365,47 @@ public:
             }
         }
         return false;
+    }
+
+    // A named constant, or a subobject of one, is not a variable, so it
+    // cannot be the data target of a pointer assignment (F2023 C1028).
+    // Neither is an associate name of a constant selector (F2023 11.1.3.3).
+    // Returns whether it reported an error.
+    bool check_pointer_assignment_to_constant(ASR::expr_t* value) {
+        if (designator_traverses_pointer(value, false)) {
+            return false;
+        }
+        ASR::symbol_t* sym = extract_assignment_base_symbol(value);
+        if (!sym) {
+            return false;
+        }
+        ASR::symbol_t* base_sym = ASRUtils::symbol_get_past_external(sym);
+        if (!ASR::is_a<ASR::Variable_t>(*base_sym)) {
+            return false;
+        }
+        ASR::Variable_t* v = ASR::down_cast<ASR::Variable_t>(base_sym);
+        std::string message, constant_label;
+        if (v->m_storage == ASR::storage_typeType::Parameter) {
+            message = "is a named constant";
+            constant_label = "declared as a named constant here";
+        } else if (non_definable_associate_variables.count(sym) ||
+                non_definable_associate_variables.count(base_sym)) {
+            message = "is associated with a constant";
+            constant_label = "associated with constant selector";
+        } else {
+            return false;
+        }
+        diag.add(diag::Diagnostic(
+            "pointer assignment target `"
+                + std::string(ASRUtils::symbol_name(sym)) + "` " + message
+                + ", not a variable",
+            diag::Level::Error, diag::Stage::Semantic, {
+                diag::Label("a pointer assignment target must have the "
+                    "target or pointer attribute", {value->base.loc}),
+                diag::Label(constant_label, {v->base.base.loc}, false),
+            }));
+        if (!compiler_options.continue_compilation) throw SemanticAbort();
+        return true;
     }
 
     // Checks that depend only on the target of an assignment, not its value.
@@ -575,6 +634,9 @@ public:
     void visit_Block(const AST::Block_t &x) {
         ImplicitNoneExternalScope implicit_none_external_scope(*this,
             x.m_items, x.n_items, true);
+        // The specification part of the BLOCK is not executable; its
+        // statements are, again, in transform_stmts.
+        ExecutableStmtScope specification_part_scope(in_executable_stmt, false);
         all_loops_blocks_nesting++;
         from_block = true;
         // A BLOCK is the only construct through which the body visitor adds to
@@ -795,6 +857,9 @@ public:
             // Visit the statement
             LCOMPILERS_ASSERT(current_body != nullptr)
             try {
+                // DATA initializes the objects it names, so they must exist
+                ExecutableStmtScope executable_stmt_scope(in_executable_stmt,
+                    m_body[i]->type != AST::decl_stmtType::DataStmt);
                 this->visit_decl_stmt(*m_body[i]);
             } catch (const SemanticAbort &a) {
                 if (!compiler_options.continue_compilation) {
@@ -2476,13 +2541,39 @@ public:
                 throw SemanticAbort();
             }
         }
+        ASR::expr_t *orig_iostat = prepare_i32_iostat_temp(x.base.base.loc, a_iostat);
         tmp = ASR::make_FileOpen_t(
             al, x.base.base.loc, x.m_label, a_newunit, a_filename, a_status, a_form, a_access, a_iostat, a_iomsg, a_action, a_delim, a_recl, a_position, a_blank, a_encoding, a_sign, a_decimal, a_round, a_pad, a_asynchronous, a_convert);
         tmp_vec.push_back(tmp);
+        emit_i32_iostat_copyback(x.base.base.loc, orig_iostat, a_iostat, tmp_vec);
         if (err_label != -1) {
-            emit_err_label_jump(err_label, a_iostat, x.base.base.loc, tmp_vec);
+            emit_err_label_jump(err_label, orig_iostat ? orig_iostat : a_iostat, x.base.base.loc, tmp_vec);
         }
         tmp = nullptr;
+    }
+
+    ASR::expr_t* prepare_i32_iostat_temp(const Location &loc, ASR::expr_t *&iostat_arg) {
+        if (!iostat_arg || !ASRUtils::is_integer(*ASRUtils::expr_type(iostat_arg)) ||
+                ASRUtils::extract_kind_from_ttype_t(ASRUtils::expr_type(iostat_arg)) == 4) {
+            return nullptr;
+        }
+        ASR::expr_t *orig_iostat = iostat_arg;
+        ASR::ttype_t *int32_type = ASRUtils::TYPE(ASR::make_Integer_t(al, loc, 4));
+        ASRUtils::ASRBuilder b(al, loc);
+        std::string temp_name = current_scope->get_unique_name("__lfortran_iostat");
+        iostat_arg = b.Variable(current_scope, temp_name, int32_type, ASRUtils::intent_local);
+        return orig_iostat;
+    }
+
+    void emit_i32_iostat_copyback(const Location &loc, ASR::expr_t *orig_iostat,
+            ASR::expr_t *temp_iostat, std::vector<ASR::asr_t*> &stmts) {
+        if (!orig_iostat) return;
+        ASR::expr_t *value = temp_iostat;
+        ImplicitCastRules::set_converted_value(al, loc, &value,
+            ASRUtils::expr_type(value),
+            ASRUtils::type_get_past_allocatable_pointer(ASRUtils::expr_type(orig_iostat)), diag);
+        stmts.push_back(ASRUtils::make_Assignment_t_util(
+            al, loc, orig_iostat, value, nullptr, false, false));
     }
 
     void visit_Close(const AST::Close_t& x) {
@@ -2631,7 +2722,13 @@ public:
                 }));
             throw SemanticAbort();
         }
+        ASR::expr_t *orig_iostat = prepare_i32_iostat_temp(x.base.base.loc, a_iostat);
         tmp = ASR::make_FileClose_t(al, x.base.base.loc, x.m_label, a_unit, a_iostat, a_iomsg, a_err, a_status);
+        if (orig_iostat) {
+            tmp_vec.push_back(tmp);
+            emit_i32_iostat_copyback(x.base.base.loc, orig_iostat, a_iostat, tmp_vec);
+            tmp = nullptr;
+        }
     }
 
     void visit_Backspace(const AST::Backspace_t& x) {
@@ -2765,7 +2862,13 @@ public:
                 }));
             throw SemanticAbort();
         }
+        ASR::expr_t *orig_iostat = prepare_i32_iostat_temp(x.base.base.loc, a_iostat);
         tmp = ASR::make_FileBackspace_t(al, x.base.base.loc, x.m_label, a_unit, a_iostat, a_iomsg, a_err);
+        if (orig_iostat) {
+            tmp_vec.push_back(tmp);
+            emit_i32_iostat_copyback(x.base.base.loc, orig_iostat, a_iostat, tmp_vec);
+            tmp = nullptr;
+        }
     }
 
     void check_io_item_definable(ASR::expr_t *item, bool input) {
@@ -5539,7 +5642,13 @@ public:
         ASR::expr_t *unit = args[0], *iostat = args[1], *err = args[2], *iomsg = args[3];
         check_io_specifier_is_variable(iostat, "iostat");
         check_io_specifier_is_variable(iomsg, "iomsg");
+        ASR::expr_t *orig_iostat = prepare_i32_iostat_temp(x.base.base.loc, iostat);
         tmp = ASR::make_FileRewind_t(al, x.base.base.loc, x.m_label, unit, iostat, err, iomsg);
+        if (orig_iostat) {
+            tmp_vec.push_back(tmp);
+            emit_i32_iostat_copyback(x.base.base.loc, orig_iostat, iostat, tmp_vec);
+            tmp = nullptr;
+        }
     }
 
     void visit_Endfile(const AST::Endfile_t& x) {
@@ -5551,7 +5660,13 @@ public:
         ASR::expr_t *unit = args[0], *iostat = args[1], *iomsg  = args[2], *err = args[3];
         check_io_specifier_is_variable(iostat, "iostat");
         check_io_specifier_is_variable(iomsg, "iomsg");
+        ASR::expr_t *orig_iostat = prepare_i32_iostat_temp(x.base.base.loc, iostat);
         tmp = ASR::make_FileEndfile_t(al, x.base.base.loc, x.m_label, unit, iostat, iomsg, err);
+        if (orig_iostat) {
+            tmp_vec.push_back(tmp);
+            emit_i32_iostat_copyback(x.base.base.loc, orig_iostat, iostat, tmp_vec);
+            tmp = nullptr;
+        }
     }
 
     void visit_Instantiate(const AST::Instantiate_t &x) {
@@ -5763,26 +5878,40 @@ public:
         check_inquire_integer_variable(size, "size");
         check_inquire_integer_variable(pos, "pos");
 
-        // SIZE= and POS= are queried as integer(8); a variable of another
-        // kind is assigned from a statement-local integer(8) temporary.
+        // UNIT= is passed to the runtime as integer(4).
+        if (unit && ASRUtils::is_integer(*ASRUtils::expr_type(unit)) &&
+                ASRUtils::extract_kind_from_ttype_t(ASRUtils::expr_type(unit)) != 4) {
+            ASR::ttype_t *int32_type = ASRUtils::TYPE(ASR::make_Integer_t(al, x.base.base.loc, 4));
+            ImplicitCastRules::set_converted_value(al, x.base.base.loc, &unit,
+                ASRUtils::expr_type(unit), int32_type, diag);
+        }
+
+        // SIZE= and POS= are queried as integer(8), while RECL=, NUMBER=,
+        // IOSTAT=, and NEXTREC= are queried as integer(4); a variable of
+        // another kind is assigned from a statement-local temporary.
         SymbolTable *int64_scope = nullptr;
         std::vector<std::pair<ASR::expr_t*, ASR::expr_t*>> int64_targets;
-        auto query_as_int64 = [&](ASR::expr_t *&arg, const char *temp_name) {
-            if (!arg || ASRUtils::extract_kind_from_ttype_t(ASRUtils::expr_type(arg)) == 8) {
+        auto query_as_int_kind = [&](ASR::expr_t *&arg, const char *temp_name, int target_kind) {
+            if (!arg || !ASRUtils::is_integer(*ASRUtils::expr_type(arg)) ||
+                    ASRUtils::extract_kind_from_ttype_t(ASRUtils::expr_type(arg)) == target_kind) {
                 return;
             }
             if (!int64_scope) {
                 int64_scope = al.make_new<SymbolTable>(current_scope);
             }
-            ASR::ttype_t *int64_type = ASRUtils::TYPE(ASR::make_Integer_t(al, x.base.base.loc, 8));
+            ASR::ttype_t *target_type = ASRUtils::TYPE(ASR::make_Integer_t(al, x.base.base.loc, target_kind));
             ASRUtils::ASRBuilder b(al, x.base.base.loc);
             ASR::expr_t *temp = b.Variable(int64_scope, temp_name,
-                int64_type, ASRUtils::intent_local);
+                target_type, ASRUtils::intent_local);
             int64_targets.push_back({arg, temp});
             arg = temp;
         };
-        query_as_int64(size, "__lfortran_inquire_size");
-        query_as_int64(pos, "__lfortran_inquire_pos");
+        query_as_int_kind(size, "__lfortran_inquire_size", 8);
+        query_as_int_kind(pos, "__lfortran_inquire_pos", 8);
+        query_as_int_kind(recl, "__lfortran_inquire_recl", 4);
+        query_as_int_kind(number, "__lfortran_inquire_number", 4);
+        query_as_int_kind(iostat, "__lfortran_inquire_iostat", 4);
+        query_as_int_kind(nextrec, "__lfortran_inquire_nextrec", 4);
 
         tmp = ASR::make_FileInquire_t(al, x.base.base.loc, x.m_label,
                                   unit, file, iostat, err,
@@ -5836,7 +5965,13 @@ public:
         ASR::expr_t *unit = args[0], *err = args[1], *iomsg = args[2], *iostat = args[3];
         check_io_specifier_is_variable(iostat, "iostat");
         check_io_specifier_is_variable(iomsg, "iomsg");
+        ASR::expr_t *orig_iostat = prepare_i32_iostat_temp(x.base.base.loc, iostat);
         tmp = ASR::make_Flush_t(al, x.base.base.loc, x.m_label, unit, err, iomsg, iostat);
+        if (orig_iostat) {
+            tmp_vec.push_back(tmp);
+            emit_i32_iostat_copyback(x.base.base.loc, orig_iostat, iostat, tmp_vec);
+            tmp = nullptr;
+        }
     }
 
     // F2018 R1035 and R1036: a bound of a pointer bounds-spec or
@@ -6188,8 +6323,12 @@ public:
             trait_call_error("this select type association does not have the target attribute",
                 value->base.loc);
         }
-        is_invalid = check_procedure_component_of_constant(value,
-            "a pointer assignment target") || is_invalid;
+        bool is_invalid_value = check_procedure_component_of_constant(value,
+            "a pointer assignment target");
+        if (!is_invalid_value) {
+            is_invalid_value = check_pointer_assignment_to_constant(value);
+        }
+        is_invalid = is_invalid_value || is_invalid;
         // With --continue-compilation, drop the reported statement.
         if (is_invalid) {
             throw SemanticAbort();
@@ -6388,15 +6527,23 @@ public:
                     ASRUtils::get_function_from_expr(value));
                 if (actual && expected) {
                     auto mismatch = ASRUtils::interface_mismatch(
-                        "procedure pointer target", actual, expected, actual->n_args, true);
+                        "procedure pointer target", actual, expected,
+                        actual->n_args, true);
                     if (mismatch.mismatch) {
-                        trait_call_error("interface mismatch in procedure pointer assignment: " +
-                            mismatch.message, x.base.base.loc);
+                        diag.semantic_error_label(
+                            "interface mismatch in procedure pointer assignment",
+                            {target->base.loc, value->base.loc},
+                            mismatch.message);
+                        throw SemanticAbort();
                     }
                 }
-                if (target_func_type->m_pure && !value_func_type->m_pure) {
-                    trait_call_error("a pure procedure pointer requires a pure target",
-                        x.base.base.loc);
+                if (target_func_type->m_pure && !value_func_type->m_pure &&
+                        !ASR::is_a<ASR::PointerNullConstant_t>(*value)) {
+                    diag.semantic_error_label(
+                        "interface mismatch in procedure pointer assignment",
+                        {target->base.loc, value->base.loc},
+                        "a pure procedure pointer requires a pure target");
+                    throw SemanticAbort();
                 }
                 tmp = ASRUtils::make_Associate_t_util(al, x.base.base.loc, target, value);
             }
@@ -7469,14 +7616,6 @@ public:
             auto visit_ast_alloc_expr = [&](AST::expr_t* ast_target) -> ASR::expr_t* {
                 if (AST::is_a<AST::CoarrayRef_t>(*ast_target)) {
                     const AST::CoarrayRef_t &coarray_ast = *AST::down_cast<AST::CoarrayRef_t>(ast_target);
-                    if (coarray_ast.n_member > 0) {
-                        diag.add(Diagnostic(
-                            "Allocating a coarray component of a derived type is not supported yet",
-                            Level::Error, Stage::Semantic, {
-                                Label("coarray component", {coarray_ast.base.base.loc})
-                            }));
-                        throw SemanticAbort();
-                    }
                     Vec<ASR::codimension_t> codims_vec;
                     lower_coarray_codims(coarray_ast, codims_vec);
                     new_arg.m_codims = codims_vec.p;
@@ -7599,6 +7738,7 @@ public:
                         new_arg.m_a->base.loc);
                 }
                 check_not_associate_name(new_arg.m_a, "allocated");
+                check_association_definable(new_arg.m_a, /*pointer_association=*/true);
             }
             if( arg_type_spec_template && new_arg.m_a ) {
                 check_allocate_derived_type_spec(new_arg.m_a,
@@ -7623,9 +7763,11 @@ public:
             if( is_stat ) {
                 this->visit_expr(*(x.m_keywords[i].m_value));
                 stat = ASRUtils::EXPR(tmp);
+                check_association_definable(stat);
             } else if( is_errmsg ) {
                 this->visit_expr(*(x.m_keywords[i].m_value));
                 errmsg = ASRUtils::EXPR(tmp);
+                check_association_definable(errmsg);
             } else if( is_source ) {
                 source_cond = true;
                 this->visit_expr(*(x.m_keywords[i].m_value));
@@ -8332,6 +8474,7 @@ public:
                 check_for_deallocation(tmp_sym, tmp_expr->base.loc);
                 check_module_coarray_alloc(tmp_sym, tmp_expr->base.loc, "Deallocating");
             } else if( ASR::is_a<ASR::StructInstanceMember_t>(*tmp_expr) ) {
+                check_association_definable(tmp_expr, /*pointer_association=*/true);
                 const ASR::StructInstanceMember_t* tmp_struct_ref = ASR::down_cast<ASR::StructInstanceMember_t>(tmp_expr);
                 if ((ASRUtils::is_trait_owner(ASRUtils::expr_type(tmp_expr)) &&
                         !ASRUtils::trait_owner_is_definable(tmp_expr)) ||
@@ -8362,6 +8505,7 @@ public:
             }
             this->visit_expr(*(x.m_keywords[i].m_value));
             ASR::expr_t* value = ASRUtils::EXPR(tmp);
+            check_association_definable(value);
             ASR::ttype_t* value_type = ASRUtils::expr_type(value);
             bool is_stat = name == "stat";
             if (ASRUtils::is_array(value_type) || (is_stat ?
@@ -8448,7 +8592,11 @@ public:
             if (AST::is_a<AST::CaseCondExpr_t>(*(Case_Stmt->m_test[i]))) {
                 AST::CaseCondExpr_t *condexpr
                     = AST::down_cast<AST::CaseCondExpr_t>(Case_Stmt->m_test[i]);
-                this->visit_expr(*condexpr->m_cond);
+                {
+                    // A case value is a constant expression
+                    ExecutableStmtScope case_value_scope(in_executable_stmt, false);
+                    this->visit_expr(*condexpr->m_cond);
+                }
                 ASR::expr_t* case_expr = ASRUtils::EXPR(tmp);
                 if (ASRUtils::is_array(ASRUtils::expr_type(case_expr))) {
                     diag.add(Diagnostic(
@@ -8465,6 +8613,9 @@ public:
                 AST::CaseCondRange_t *condrange
                     = AST::down_cast<AST::CaseCondRange_t>(Case_Stmt->m_test[i]);
                 ASR::expr_t *m_start = nullptr, *m_end = nullptr;
+                // The bounds are constant expressions; transform_stmts marks
+                // the statements of the case as executable again.
+                ExecutableStmtScope case_value_scope(in_executable_stmt, false);
                 if( condrange->m_start != nullptr ) {
                     this->visit_expr(*(condrange->m_start));
                     m_start = ASRUtils::EXPR(tmp);
@@ -9257,10 +9408,12 @@ public:
     }
 
     void visit_SelectType(const AST::SelectType_t& x) {
-        all_loops_blocks_nesting++;
         struct SelectDepth {
             int &depth;
+            explicit SelectDepth(int &d) : depth(d) { depth++; }
             ~SelectDepth() { depth--; }
+            SelectDepth(const SelectDepth &) = delete;
+            SelectDepth &operator=(const SelectDepth &) = delete;
         } nesting{all_loops_blocks_nesting};
         if( !x.m_selector ) {
             diag.add(Diagnostic(
@@ -11916,6 +12069,14 @@ public:
         this->visit_expr(*x.m_target);
         assignment_target = nullptr;
         ASR::expr_t *target = ASRUtils::EXPR(tmp);
+        // A `where` assigns only the elements its mask selects, which the
+        // lowering of a coindexed target cannot do yet.
+        if (body_enclosing_where != nullptr && ASR::is_a<ASR::CoarrayRef_t>(*target)) {
+            diag.add(Diagnostic(
+                "assignment to a coindexed object in a `where` construct is not supported yet",
+                Level::Error, Stage::Semantic, {Label("", {target->base.loc})}));
+            throw SemanticAbort();
+        }
 
         // Handle character array section with substring on LHS:
         if (ASR::is_a<ASR::ArrayConstructor_t>(*target)) {
@@ -15072,7 +15233,83 @@ public:
         head.m_start = start;
         head.m_end = end;
         head.m_increment = increment;
-        if (head.m_v != nullptr) {
+        if (head.m_v != nullptr && ASRUtils::is_real(
+                *ASRUtils::type_get_past_allocatable_pointer(ASRUtils::expr_type(head.m_v)))) {
+            // Legacy Fortran 77/90 real-valued DO loop:
+            //   m1 = start; m2 = end; m3 = step (default 1.0)
+            //   cnt = max(int((m2 - m1 + m3) / m3, kind=8), 0_8)
+            //   var = m1
+            //   do idx = 1_8, cnt
+            //       if (idx > 1_8) var = var + m3
+            //       <body>
+            //   end do
+            //   if (cnt > 0_8 .and. idx > cnt) var = var + m3
+            const Location &loc = x.base.base.loc;
+            ASR::ttype_t *real_type = ASRUtils::type_get_past_allocatable_pointer(
+                ASRUtils::expr_type(head.m_v));
+            ASR::ttype_t *i64_type = ASRUtils::TYPE(ASR::make_Integer_t(al, loc, 8));
+            ASRUtils::ASRBuilder b(al, loc);
+            ASRUtils::ExprStmtDuplicator dup(al);
+
+            ASR::expr_t *m1 = b.Variable(current_scope,
+                current_scope->get_unique_name("__do_real_start"), real_type, ASRUtils::intent_local);
+            ASR::expr_t *m2 = b.Variable(current_scope,
+                current_scope->get_unique_name("__do_real_end"), real_type, ASRUtils::intent_local);
+            ASR::expr_t *m3 = b.Variable(current_scope,
+                current_scope->get_unique_name("__do_real_step"), real_type, ASRUtils::intent_local);
+            ASR::expr_t *cnt = b.Variable(current_scope,
+                current_scope->get_unique_name("__do_real_count"), i64_type, ASRUtils::intent_local);
+            ASR::expr_t *idx = b.Variable(current_scope,
+                current_scope->get_unique_name("__do_real_idx"), i64_type, ASRUtils::intent_local);
+
+            ASR::expr_t *step_expr = head.m_increment
+                ? head.m_increment
+                : ASRUtils::EXPR(ASR::make_RealConstant_t(al, loc, 1.0, real_type));
+            tmp_vec.push_back((ASR::asr_t*)b.Assignment(m1, head.m_start));
+            tmp_vec.push_back((ASR::asr_t*)b.Assignment(m2, head.m_end));
+            tmp_vec.push_back((ASR::asr_t*)b.Assignment(m3, step_expr));
+
+            ASR::expr_t *num = b.Add(b.Sub(m2, m1), m3);
+            ASR::expr_t *quot = b.Div(num, m3);
+            ASR::expr_t *cnt_expr = ASRUtils::EXPR(ASR::make_Cast_t(
+                al, loc, quot, ASR::cast_kindType::RealToInteger, i64_type, nullptr, nullptr));
+            tmp_vec.push_back((ASR::asr_t*)b.Assignment(cnt, cnt_expr));
+            tmp_vec.push_back((ASR::asr_t*)b.If(b.Lt(cnt, b.i64(0)), {
+                b.Assignment(cnt, b.i64(0))
+            }, {}));
+            tmp_vec.push_back((ASR::asr_t*)b.Assignment(dup.duplicate_expr(head.m_v), m1));
+
+            Vec<ASR::stmt_t*> new_body;
+            new_body.reserve(al, body.size() + 1);
+            new_body.push_back(al, b.If(b.Gt(idx, b.i64(1)), {
+                b.Assignment(dup.duplicate_expr(head.m_v),
+                    b.Add(dup.duplicate_expr(head.m_v), m3))
+            }, {}));
+            for (size_t i = 0; i < body.size(); i++) {
+                new_body.push_back(al, body[i]);
+            }
+
+            ASR::do_loop_head_t int_head;
+            int_head.loc = head.m_v->base.loc;
+            int_head.m_v = idx;
+            int_head.m_start = b.i64(1);
+            int_head.m_end = cnt;
+            int_head.m_increment = nullptr;
+            ASR::asr_t *loop_asr = ASRUtils::make_DoLoop_t_util(al, loc, x.m_stmt_name,
+                int_head, new_body.p, new_body.size(), nullptr, 0);
+            do_loop_ended(*ASR::down_cast2<ASR::DoLoop_t>(loop_asr));
+            tmp_vec.push_back(loop_asr);
+
+            tmp_vec.push_back((ASR::asr_t*)b.If(b.And(b.Gt(cnt, b.i64(0)), b.Gt(idx, cnt)), {
+                b.Assignment(dup.duplicate_expr(head.m_v),
+                    b.Add(dup.duplicate_expr(head.m_v), m3))
+            }, {}));
+
+            if (do_loop_variables.size() > 0) {
+                do_loop_variables.pop_back();
+            }
+            tmp = nullptr;
+        } else if (head.m_v != nullptr) {
             head.loc = head.m_v->base.loc;
             tmp = ASRUtils::make_DoLoop_t_util(al, x.base.base.loc, x.m_stmt_name,
                 head, body.p, body.size(), nullptr, 0);

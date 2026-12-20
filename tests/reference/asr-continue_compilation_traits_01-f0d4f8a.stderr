@@ -2372,29 +2372,29 @@ semantic error: interface mismatch in procedure pointer assignment
 3970 |         p => total{integer}
      |         ^    ^^^^^^^^^^^^^^ incompatible interfaces (procedure(integer_scalar) and procedure)
 
-semantic error: interface mismatch in procedure pointer assignment: procedure pointer target, argument 1 'x', must have the same intent as 'x'
+semantic error: interface mismatch in procedure pointer assignment
     --> tests/errors/continue_compilation_traits_01.f90:3974:9
      |
 3974 |         p => total{integer}
-     |         ^^^^^^^^^^^^^^^^^^^ 
+     |         ^    ^^^^^^^^^^^^^^ procedure pointer target, argument 1 'x', must have the same intent as 'x'
 
-semantic error: interface mismatch in procedure pointer assignment: procedure pointer target, argument 1 'x', must agree with 'x' on the OPTIONAL attribute
+semantic error: interface mismatch in procedure pointer assignment
     --> tests/errors/continue_compilation_traits_01.f90:3978:9
      |
 3978 |         p => total{integer}
-     |         ^^^^^^^^^^^^^^^^^^^ 
+     |         ^    ^^^^^^^^^^^^^^ procedure pointer target, argument 1 'x', must agree with 'x' on the OPTIONAL attribute
 
-semantic error: a pure procedure pointer requires a pure target
+semantic error: interface mismatch in procedure pointer assignment
     --> tests/errors/continue_compilation_traits_01.f90:3982:9
      |
 3982 |         p => total{integer}
-     |         ^^^^^^^^^^^^^^^^^^^ 
+     |         ^    ^^^^^^^^^^^^^^ a pure procedure pointer requires a pure target
 
-semantic error: interface mismatch in procedure pointer assignment: procedure pointer target, argument 1 'x', must agree with 'x' on the VALUE attribute
+semantic error: interface mismatch in procedure pointer assignment
     --> tests/errors/continue_compilation_traits_01.f90:3986:9
      |
 3986 |         p => identity{integer}
-     |         ^^^^^^^^^^^^^^^^^^^^^^ 
+     |         ^    ^^^^^^^^^^^^^^^^^ procedure pointer target, argument 1 'x', must agree with 'x' on the VALUE attribute
 
 semantic error: 'ordinary' is not a generic procedure
     --> tests/errors/continue_compilation_traits_01.f90:3990:14

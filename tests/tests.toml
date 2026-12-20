@@ -969,6 +969,10 @@ filename = "warnings/dim_assgn_test.f90"
 asr = true
 
 [[test]]
+filename = "warnings/array_item_out_of_bounds_01.f90"
+asr = true
+
+[[test]]
 filename = "warnings/character_01.f90"
 asr = true
 
@@ -4152,6 +4156,10 @@ filename = "errors/associate_pointer_assign_01.f90"
 semantics_only_cc = true
 
 [[test]]
+filename = "errors/associate_alloc_dealloc_01.f90"
+semantics_only_cc = true
+
+[[test]]
 filename = "errors/conditional_expr_syntax_1.f90"
 syntax_only_cc = true
 semantics_only_cc = true
@@ -4231,6 +4239,14 @@ filename = "errors/continue_compilation_initial_proc_target.f90"
 semantics_only_cc = true
 
 [[test]]
+filename = "errors/continue_compilation_derived_type_binding_rollback.f90"
+semantics_only_cc = true
+
+[[test]]
+filename = "errors/continue_compilation_select_type_depth.f90"
+semantics_only_cc = true
+
+[[test]]
 filename = "errors/continue_compilation_proc_component_constant.f90"
 continue_compilation = true
 
@@ -4238,6 +4254,10 @@ continue_compilation = true
 filename = "errors/procedure_pointer_result_mismatch_01.f90"
 semantics_only_cc = true
 options = "--implicit-interface --implicit-typing"
+
+[[test]]
+filename = "errors/procedure_pointer_interface_mismatch_01.f90"
+semantics_only_cc = true
 
 [[test]]
 filename = "errors/implicit_none_host_01.f90"
@@ -6522,6 +6542,10 @@ filename = "errors/array_bounds_check_38.f90"
 run = true
 
 [[test]]
+filename = "errors/array_bounds_check_39.f90"
+run = true
+
+[[test]]
 filename = "../integration_tests/statement_01.f90"
 asr_implicit_interface_and_typing = true
 
@@ -7170,10 +7194,6 @@ options = "--coarray=true"
 filename = "errors/get_team_04.f90"
 asr = true
 options = "--coarray=true"
-
-[[test]]
-filename = "errors/coarray_component_01.f90"
-asr = true
 
 [[test]]
 filename = "errors/atomic_01.f90"
@@ -8551,6 +8571,12 @@ fortran = true
 pass = "coarray"
 options = "--coarray=true"
 
+
+[[test]]
+filename = "coarray_block_exit_01.f90"
+fortran = true
+pass = "coarray"
+options = "--coarray=true"
 [[test]]
 filename = "coarray_error_stop_01.f90"
 fortran = true
@@ -9536,4 +9562,52 @@ semantics_only_cc = true
 # An array passed to a scalar dummy argument.
 [[test]]
 filename = "errors/array_to_scalar_dummy_01.f90"
+semantics_only_cc = true
+
+# A comma after the type is allowed only after a CHARACTER*len selector.
+[[test]]
+filename = "errors/character_len_comma_01.f90"
+ast = true
+
+# A coindexed object as the target of an assignment in WHERE.
+[[test]]
+filename = "errors/coarray_where_01.f90"
+asr = true
+
+[[test]]
+filename = "coarray_short_circuit_01.f90"
+fortran = true
+pass = "coarray"
+options = "--coarray=true --logical-short-circuit"
+
+[[test]]
+filename = "coarray_internal_io_01.f90"
+fortran = true
+pass = "coarray"
+options = "--coarray=true"
+
+[[test]]
+filename = "coarray_dummy_01.f90"
+fortran = true
+pass = "coarray"
+options = "--coarray=true"
+
+[[test]]
+filename = "coarray_component_01.f90"
+fortran = true
+pass = "coarray"
+options = "--coarray=true"
+
+# array_struct_temporary runs before the coarray pass in the pipeline. It
+# gives the scalar assigned to a coindexed section its shape, which the
+# coarray pass alone would otherwise get from the other image.
+[[test]]
+filename = "coarray_strided_01.f90"
+fortran = true
+pass = "array_struct_temporary,coarray"
+options = "--coarray=true"
+
+# CLASS(t) / CLASS(*) function prefix results must be ALLOCATABLE or POINTER.
+[[test]]
+filename = "errors/class_prefix_return_err_01.f90"
 semantics_only_cc = true

@@ -239,7 +239,7 @@ class ASRToLLVMVisitor;
         void set_memory_debug(bool state);
         bool use_memory_debug();
         llvm::Value* get_allocator(llvm::LLVMContext &context, llvm::Module &module,
-            llvm::IRBuilder<> &builder);
+                llvm::IRBuilder<> &builder);
         llvm::Value* lfortran_malloc(llvm::LLVMContext &context, llvm::Module &module,
                 llvm::IRBuilder<> &builder, llvm::Value* arg_size);
         llvm::Value* lfortran_malloc_alloc(llvm::LLVMContext &context, llvm::Module &module,
@@ -441,6 +441,7 @@ class ASRToLLVMVisitor;
             llvm::Type* vptr_type;
             llvm::Type* dim_descr_type_; // dimension_descriptor type (used with descriptorArrays)
             llvm::FunctionType* struct_copy_functype;
+            llvm::FunctionType* struct_value_copy_functype;
 
             // Allocator support: the allocator is an opaque struct pointer
             // passed to runtime functions for compiler-controlled allocation.
@@ -1115,6 +1116,19 @@ class ASRToLLVMVisitor;
                 AArch64,     // AAPCS64, also Apple's
             };
             CStructABI get_c_struct_abi();
+
+            // How the C ABI passes and returns a complex(4) value: by the
+            // target, except on Windows, which the platform decides
+            enum class CComplex4ABI {
+                Vector, // <2 x float>: x86-64 System V and other targets
+                Int64,  // i64: Windows
+                HFA,    // {float, float} result, [2 x float] argument: AArch64
+            };
+            CComplex4ABI get_c_complex4_abi();
+
+            // The type a C function receives a complex(4) value passed by
+            // value as
+            llvm::Type* get_c_complex4_arg_type();
 
             // The parameter type a C function receives the structure `st`
             // passed by value as, by the C ABI of the target: a type the
@@ -2780,9 +2794,6 @@ class ASRToLLVMVisitor;
                 }
             } else {
                 key += ASRUtils::get_type_code(t_past, false, false, false);
-                if (!invoke_user_finalizers_ && ASRUtils::is_class_type(t_past)) {
-                    key += "_no_final";
-                }
             }
             return key; 
         }
@@ -3867,6 +3878,12 @@ class ASRToLLVMVisitor;
             llvm::Constant* get_pointer_to_method(ASR::symbol_t* struct_sym, llvm::Module* module);
             llvm::Function* get_struct_copy_function(ASR::symbol_t* struct_sym, llvm::Module* module);
             llvm::Function* get_struct_value_copy_function(ASR::symbol_t* struct_sym, llvm::Module* module);
+            // Copies `source` to `destination` through the copy functions of
+            // the VTable `vptr`. `finalize_dest` is an i1 that says whether
+            // `destination` is finalized before it is defined.
+            void call_struct_copy(llvm::Value* vptr, llvm::Value* source,
+                llvm::Value* destination, llvm::Value* finalize_dest,
+                bool initialize_storage = false, bool defined_components = false);
             llvm::Function* get_Upoly_finalize_fn(ASR::Struct_t* struct_sym, llvm::Value* upoly_ptr);
             void store_class_vptr(ASR::symbol_t* struct_sym, llvm::Value* ptr, llvm::Module* module);
             void store_class_struct(ASR::Struct_t* class_sym, llvm::Value* class_ptr, llvm::Value* struct_ptr);
@@ -3902,16 +3919,12 @@ class ASRToLLVMVisitor;
             void fill_allocate_struct_body(ASR::symbol_t* struct_sym, llvm::Function* func, llvm::Module* module);
 
             llvm::Function* define_struct_copy_function(ASR::symbol_t* struct_sym,
-                llvm::Module* module, bool initialize_copy = false);
+                                                        llvm::Module* module,
+                                                        bool value_copy = false);
             void fill_struct_copy_body(ASR::symbol_t* struct_sym,
-                llvm::Function* func, llvm::Module* module,
-                bool initialize_copy = false);
-            // Copies `source` to `destination` through the copy functions of
-            // the VTable `vptr`. `finalize_dest` is an i1 that says whether
-            // `destination` is finalized before it is defined.
-            void call_struct_copy(llvm::Value* vptr, llvm::Value* source,
-                llvm::Value* destination, llvm::Value* finalize_dest,
-                bool initialize_storage, bool defined_components);
+                                    llvm::Function* func,
+                                    llvm::Module* module,
+                                    bool value_copy = false);
             llvm::GlobalVariable* create_value_lifecycle(llvm::Module* module,
                 const std::string& name, llvm::Function* initialize_copy,
                 llvm::Function* release);

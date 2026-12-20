@@ -219,15 +219,15 @@ entry:
   ret void
 }
 
-define linkonce_odr void @_value_copy_integer_8(i8* %0, i8* %1, i1 %2, i1 %3, i1 %4) {
-entry:
-  call void @_copy_integer_8(i8* %0, i8* %1, i1 %4)
-  ret void
-}
-
 define internal void @release_i64_for_UPoly(i8* %0) {
 entry:
   %1 = bitcast i8* %0 to i64*
+  ret void
+}
+
+define linkonce_odr void @_value_copy_integer_8(i8* %0, i8* %1, i1 %2, i1 %3, i1 %4) {
+entry:
+  call void @_copy_integer_8(i8* %0, i8* %1, i1 %4)
   ret void
 }
 

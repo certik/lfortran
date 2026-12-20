@@ -211,6 +211,13 @@ bool struct_needs_finalization(ASR::symbol_t* struct_sym);
 // the scope that declares the parameter owns that storage.
 bool struct_has_character_member(ASR::Struct_t* struct_type);
 
+// Whether an entity of the derived type `struct_type` owns storage outside
+// its own bytes, so that a bytewise copy of it would share that storage: the
+// type, a type it extends, or a nonpointer component of derived type has an
+// allocatable, array pointer or polymorphic component, or a character
+// component that is not stored inline (see is_inline_character_struct_member).
+bool struct_has_owning_component(ASR::Struct_t* struct_type);
+
 // Whether a function result of type `type`, declared by `struct_sym`, is one
 // that F2018 7.5.6.3 p5 finalizes after its using construct: an ordinary
 // nonpointer, nonallocatable, nonpolymorphic derived scalar whose finalization
@@ -2836,6 +2843,10 @@ static inline std::pair<int64_t, int64_t> compute_struct_member_size_align(
 // Compute the byte size and alignment of an ASR type, matching the
 // LLVM struct layout rules used by LFortran's codegen on LP64 targets.
 // Returns {size_bytes, align_bytes}. Returns {-1, -1} on failure.
+// A derived type is laid out from its StructType alone, which omits inherited
+// components and does not say whether character components are stored
+// inline, so this assumes they are; use compute_struct_type_size_align or
+// get_expr_element_byte_size for the layout the backend generates.
 std::pair<int64_t, int64_t> compute_type_size_align(ASR::ttype_t* type);
 
     // Compute the LLVM layout for a declared derived type. StructType_t carries
@@ -2854,6 +2865,12 @@ std::pair<int64_t, int64_t> compute_type_size_align(ASR::ttype_t* type);
     int64_t get_struct_expr_byte_size(ASR::expr_t* expr);
 
 int64_t get_type_byte_size(ASR::ttype_t* type);
+
+// Byte size of one element of `expr` (of `expr` itself for a scalar), or -1
+// when it is not known at compile time. A derived type is laid out from its
+// declared type symbol (see get_struct_expr_byte_size): its type alone does
+// not say whether its character components are stored inline.
+int64_t get_expr_element_byte_size(ASR::expr_t* expr);
 
 inline int extract_n_dims_from_ttype(ASR::ttype_t *x) {
     ASR::dimension_t* m_dims_temp = nullptr;
@@ -5890,6 +5907,17 @@ static inline bool is_array_indexed_with_array_indices(T* x) {
     return is_array_indexed_with_array_indices(x->m_args, x->n_args);
 }
 
+// Whether `x` is a section or an element selection with a vector subscript,
+// as in `w(idx)` or `w(idx, 1:2)`.
+static inline bool is_vector_subscripted_selection(ASR::expr_t* x) {
+    return (ASR::is_a<ASR::ArraySection_t>(*x) &&
+            is_array_indexed_with_array_indices(
+                ASR::down_cast<ASR::ArraySection_t>(x))) ||
+        (ASR::is_a<ASR::ArrayItem_t>(*x) &&
+            is_array_indexed_with_array_indices(
+                ASR::down_cast<ASR::ArrayItem_t>(x)));
+}
+
 // The part of nonzero rank of a chain of components, as in `w%nest` with `w`
 // an array, or `s%w` with `s` a scalar and `w` an array component: walk down
 // the chain for as long as the parent of a component is itself an array. What
@@ -5920,8 +5948,22 @@ static inline ASR::expr_t* get_struct_member_chain_array_part(ASR::expr_t* expr)
 // an array variable (of any kind: fixed size, `allocatable`, `pointer`,
 // assumed-shape), in an array component of a scalar, as in `s%w%u(1)`, or in
 // a section of either, as in `w(2:4)%u(1)`. The array passes bind such a
-// section to a pointer, or copy it, before they index it.
+// section to a pointer, or copy it, before they index it. With a vector
+// subscript, as in `w(idx)%u(1)`, they copy it or index it as `w(idx(i))`.
 ASR::expr_t* struct_base_lending_shape(ASR::ArrayItem_t* x);
+
+// The address of the array with a vector subscript below the components of
+// `w(idx)%u`, `w(idx)%u(2)` or `w(idx, 1:2)%u`, which gives the reference its
+// shape, or nullptr when there is none. The array passes index it element by
+// element, as `w(idx(i))`, and select the components out of each element.
+ASR::expr_t** vector_subscripted_struct_base(ASR::expr_t** expr_address);
+
+// The array with a vector subscript below the components of `x`, as found by
+// the function above, or nullptr.
+static inline ASR::expr_t* get_vector_subscripted_struct_base(ASR::expr_t* x) {
+    ASR::expr_t** base = vector_subscripted_struct_base(&x);
+    return base != nullptr ? *base : nullptr;
+}
 
 ASR::ttype_t* create_array_type_with_empty_dims(Allocator& al,
     size_t value_n_dims, ASR::ttype_t* value_type);

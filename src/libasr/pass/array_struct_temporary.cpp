@@ -1872,18 +1872,16 @@ bool set_allocation_size(
                         ASR::ttype_t* source_unwrapped =
                             ASRUtils::type_get_past_allocatable_pointer(
                                 ASRUtils::expr_type(bit_cast->m_source));
-                        ASR::ttype_t* mold_type = ASRUtils::expr_type(bit_cast->m_mold);
                         int64_t source_bytes =
-                            ASRUtils::get_type_byte_size(source_unwrapped);
-                        if (ASR::is_a<ASR::StructType_t>(*source_unwrapped)) {
-                            int64_t struct_bytes =
-                                ASRUtils::get_struct_expr_byte_size(bit_cast->m_source);
-                            if (struct_bytes > 0) {
-                                source_bytes = struct_bytes;
-                            }
+                            ASRUtils::get_expr_element_byte_size(bit_cast->m_source);
+                        if (ASRUtils::is_array(source_unwrapped)) {
+                            int64_t n_source = ASRUtils::get_fixed_size_of_array(
+                                source_unwrapped);
+                            source_bytes = (n_source > 0 && source_bytes > 0)
+                                ? n_source * source_bytes : -1;
                         }
-                        int64_t mold_bytes = ASRUtils::get_type_byte_size(
-                            ASRUtils::extract_type(mold_type));
+                        int64_t mold_bytes =
+                            ASRUtils::get_expr_element_byte_size(bit_cast->m_mold);
                         if (source_bytes <= 0 || mold_bytes <= 0) {
                             return false;
                         }
@@ -6451,6 +6449,12 @@ class ArgSimplifier: public ASR::CallReplacerOnExpressionsVisitor<ArgSimplifier>
             ASRUtils::get_intrinsic_subroutine_name(x.m_sub_intrinsic_id);
         Vec<ASR::expr_t*> x_m_args; x_m_args.reserve(al, x.n_args);
         for( size_t i = 0; i < x.n_args; i++ ) {
+            // The coarray pass reads a coindexed argument into a temporary,
+            // and writes it back when the intrinsic defines it.
+            if( ASR::is_a<ASR::CoarrayRef_t>(*x.m_args[i]) ) {
+                x_m_args.push_back(al, x.m_args[i]);
+                continue;
+            }
             // A strided designator, such as `w%y` or `a%u(1)`, is passed as a
             // contiguous copy, which is copied back when the intrinsic
             // defines the argument, as in `call random_number(a%u(1))`.
@@ -7098,6 +7102,9 @@ class ReplaceExprWithTemporary: public ASR::BaseExprReplacer<ReplaceExprWithTemp
     ASR::expr_t* parent_expr;
     ASR::expr_t* lhs_var;
     bool reading_target_in_place = false;
+    // The array with a vector subscript below the components of the
+    // assignment target being replaced, as `w(idx)` in `w(idx)%u(2) = ...`.
+    ASR::expr_t* assignment_target_vector_base = nullptr;
     // Sections that ArgSimplifier left in place (see get_sections_read_in_place)
     const std::set<ASR::expr_t*>* sections_read_in_place = nullptr;
 
@@ -7960,6 +7967,50 @@ class ReplaceExprWithTemporary: public ASR::BaseExprReplacer<ReplaceExprWithTemp
         current_expr = saved;
     }
 
+    // The designator of a coindexed object names storage on another image,
+    // which the coarray pass reads or writes as a whole, so no part of it
+    // may be replaced by a local temporary. Only the expressions inside it
+    // (subscripts and cosubscripts) are.
+    void replace_coindexed_designator(ASR::expr_t* x) {
+        ASR::expr_t** current_expr_copy = current_expr;
+        auto replace_in = [&](ASR::expr_t*& e) {
+            if( e == nullptr ) return ;
+            current_expr = &e;
+            replace_expr(e);
+        };
+        auto replace_indices = [&](ASR::array_index_t* args, size_t n_args) {
+            for( size_t i = 0; i < n_args; i++ ) {
+                replace_in(args[i].m_left);
+                replace_in(args[i].m_right);
+                replace_in(args[i].m_step);
+            }
+        };
+        if( ASR::is_a<ASR::ArraySection_t>(*x) ) {
+            ASR::ArraySection_t* s = ASR::down_cast<ASR::ArraySection_t>(x);
+            replace_indices(s->m_args, s->n_args);
+            replace_coindexed_designator(s->m_v);
+        } else if( ASR::is_a<ASR::ArrayItem_t>(*x) ) {
+            ASR::ArrayItem_t* s = ASR::down_cast<ASR::ArrayItem_t>(x);
+            replace_indices(s->m_args, s->n_args);
+            replace_coindexed_designator(s->m_v);
+        } else if( ASR::is_a<ASR::StructInstanceMember_t>(*x) ) {
+            replace_coindexed_designator(
+                ASR::down_cast<ASR::StructInstanceMember_t>(x)->m_v);
+        }
+        current_expr = current_expr_copy;
+    }
+
+    void replace_CoarrayRef(ASR::CoarrayRef_t* x) {
+        replace_coindexed_designator(x->m_var);
+        ASR::expr_t** current_expr_copy = current_expr;
+        for( size_t i = 0; i < x->n_coindices; i++ ) {
+            if( x->m_coindices[i].m_index == nullptr ) continue;
+            current_expr = &(x->m_coindices[i].m_index);
+            replace_expr(x->m_coindices[i].m_index);
+        }
+        current_expr = current_expr_copy;
+    }
+
     void replace_ArraySection(ASR::ArraySection_t* x) {
         if( sections_read_in_place != nullptr &&
                 sections_read_in_place->count(&x->base) > 0 ) {
@@ -8092,6 +8143,11 @@ class ReplaceExprWithTemporary: public ASR::BaseExprReplacer<ReplaceExprWithTemp
             }
         }
         current_expr = current_expr_copy;
+        // The target `w(idx)%u(2) = ...` is assigned in place, through
+        // `w(idx(i))`, so only its subscripts are evaluated beforehand.
+        if( x->m_v == assignment_target_vector_base ) {
+            return ;
+        }
         ASR::ttype_t* declared_type = ASRUtils::make_StructType_t_util(al, loc,
             ASRUtils::symbol_get_past_external(
                 ASRUtils::get_struct_sym_from_struct_expr(x->m_v)), true);
@@ -8657,6 +8713,11 @@ class ReplaceExprWithTemporaryVisitor:
     }
 
 
+    void visit_CoarrayRef(const ASR::CoarrayRef_t& /*x*/) {
+        // The replacer has already visited the expressions inside the
+        // coindexed designator; the designator itself must stay as is.
+    }
+
     void visit_ArrayItem(const ASR::ArrayItem_t& x) {
         if( ASR::is_a<ASR::StructInstanceMember_t>(*x.m_v) ) {
             return ;
@@ -8930,11 +8991,15 @@ class ReplaceExprWithTemporaryVisitor:
             ASRUtils::extract_indices(x.m_target, m_args, n_args);
             bool is_assignment_target_array_section_item = replacer.is_assignment_target_array_section_item;
             replacer.is_assignment_target_array_section_item = true;
+            ASR::expr_t* assignment_target_vector_base = replacer.assignment_target_vector_base;
+            replacer.assignment_target_vector_base =
+                ASRUtils::get_vector_subscripted_struct_base(x.m_target);
             ASR::expr_t** current_expr_copy_8 = current_expr;
             ASR::expr_t* original_target = x.m_target;
             current_expr = const_cast<ASR::expr_t**>(&(x.m_target));
             call_replacer();
             current_expr = current_expr_copy_8;
+            replacer.assignment_target_vector_base = assignment_target_vector_base;
             replacer.is_assignment_target_array_section_item = is_assignment_target_array_section_item;
             if( x.m_target != original_target ) {
                 exprs_with_target[x.m_value] = std::make_pair(x.m_target, targetType::GeneratedTargetPointerForArraySection);
@@ -9019,7 +9084,11 @@ class ReplaceExprWithTemporaryVisitor:
         replacer.evaluate_function_references_once = evaluate_once_copy;
         replacer.in_array_context = false;
         replacer.lhs_var = nullptr;
-        bool is_assignment_target_array_section_item = ASRUtils::is_array_indexed_with_array_indices(m_args, n_args) &&
+        // `w(idx)%u = ...` is assigned element by element through `w(idx(i))`
+        // just like `w(idx) = ...`.
+        bool is_assignment_target_array_section_item =
+                    (ASRUtils::is_array_indexed_with_array_indices(m_args, n_args) ||
+                     ASRUtils::get_vector_subscripted_struct_base(x.m_target) != nullptr) &&
                     ASRUtils::is_array(ASRUtils::expr_type(x.m_value)) && !is_directly_addressable_expr(x.m_value);
         if(  is_assignment_target_array_section_item ||
             (!reads_target_in_place &&
@@ -9825,11 +9894,14 @@ class VerifySimplifierASROutput:
     void check_for_var_if_array(ASR::expr_t* expr) {
         if ( is_temporary_needed(expr) && sections_read_in_place.count(expr) == 0 &&
                 assignment_sections_read_in_place.count(expr) == 0 ) {
+            // A coindexed object is read into a temporary, and written back,
+            // by the coarray pass.
             [[maybe_unused]] ASR::expr_t* stripped_expr = ASRUtils::get_past_array_physical_cast(expr);
             LCOMPILERS_ASSERT(
                 ASR::is_a<ASR::Var_t>(*stripped_expr) ||
                 ASR::is_a<ASR::StructInstanceMember_t>(*stripped_expr) ||
-                ASR::is_a<ASR::UnionInstanceMember_t>(*stripped_expr));
+                ASR::is_a<ASR::UnionInstanceMember_t>(*stripped_expr) ||
+                ASR::is_a<ASR::CoarrayRef_t>(*stripped_expr));
         }
     }
 

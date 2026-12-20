@@ -2182,10 +2182,10 @@ public:
                         this->visit_expr(*func->m_return_var);
                     }
                 }
-                scope = parent_scope;
                 for (auto &item: func->m_symtab->get_scope()) {
                     this->visit_symbol(*item.second);
                 }
+                scope = parent_scope;
             }
         };
 
@@ -2321,6 +2321,12 @@ public:
                 ASR::Variable_t* var = ASR::down_cast<ASR::Variable_t>(item.second);
                 if (var->m_type) {
                     rebind_dims.visit_ttype(*var->m_type);
+                }
+                if (var->m_symbolic_value) {
+                    rebind_dims.visit_expr(*var->m_symbolic_value);
+                }
+                if (var->m_value) {
+                    rebind_dims.visit_expr(*var->m_value);
                 }
                 if (std::find(current_procedure_args.begin(), current_procedure_args.end(), item.first) != current_procedure_args.end()) {
                     var->m_intent = ASR::intentType::Unspecified;
@@ -4050,8 +4056,11 @@ public:
                     for (size_t i = 0; i < x.n_attributes; i++) {
                         if (AST::is_a<AST::SimpleAttribute_t>(*x.m_attributes[i])) {
                             auto *sa = AST::down_cast<AST::SimpleAttribute_t>(x.m_attributes[i]);
-                            if (sa->m_attr == AST::simple_attributeType::AttrAllocatable) is_alloc = true;
-                            else if (sa->m_attr == AST::simple_attributeType::AttrPointer) is_ptr = true;
+                            if (sa->m_attr == AST::simple_attributeType::AttrAllocatable) {
+                                is_alloc = true;
+                            } else if (sa->m_attr == AST::simple_attributeType::AttrPointer) {
+                                is_ptr = true;
+                            }
                         }
                     }
                     bool class_intrinsic = is_class_intrinsic_ast((AST::decl_attribute_t*)return_type);
@@ -4070,7 +4079,7 @@ public:
                         diag.add(diag::Diagnostic(
                             "CLASS variable '" + return_var_name + "' must be dummy, allocatable or pointer",
                             diag::Level::Error, diag::Stage::Semantic, {
-                                diag::Label("", {x.base.base.loc})}));
+                                diag::Label("", {return_type->base.base.loc})}));
                         throw SemanticAbort();
                     }
                     Vec<ASR::dimension_t> dims;
@@ -4190,6 +4199,14 @@ public:
                             was_pointer = true;
                         }
                     }
+                }
+                if (return_type->m_type == AST::decl_typeType::TypeClass &&
+                        !was_allocatable && !was_pointer) {
+                    diag.add(diag::Diagnostic(
+                        "CLASS variable '" + return_var_name + "' must be dummy, allocatable or pointer",
+                        diag::Level::Error, diag::Stage::Semantic, {
+                            diag::Label("", {return_type->base.base.loc})}));
+                    throw SemanticAbort();
                 }
                 if (return_variable->m_type && ASRUtils::is_array_t(return_variable->m_type)) {
                     return_variable->m_type = make_array_of_declared_element_type(
@@ -4704,30 +4721,32 @@ public:
         // These queues belong to the declaration, although their bindings are
         // resolved only when its enclosing unit is complete. A rejected type
         // must not leave work targeting its abandoned nominal identity.
-        auto saved_entry = [](const auto &bindings, const std::string &name) {
-            auto it = bindings.find(name);
+        auto saved_entry = [](const auto &bindings, const std::string &key) {
+            auto it = bindings.find(key);
             using Map = std::decay_t<decltype(bindings)>;
             return it == bindings.end() ? typename Map::mapped_type{} : it->second;
         };
         auto procedures = saved_entry(class_procedures, name);
         auto attributes = saved_entry(class_deferred_procedures, deferred_name);
         auto generics = saved_entry(generic_class_procedures, name);
+        auto generic_access = saved_entry(generic_class_procedure_access, name);
         auto constructors = saved_entry(generic_procedures, name);
         size_t initializers = pending_type_initializers.size();
         try {
             visit_DerivedTypeUtil(x);
         } catch (const SemanticAbort &) {
-            auto restore_entry = [](auto &bindings, const std::string &name,
+            auto restore_entry = [](auto &bindings, const std::string &key,
                     auto &saved) {
                 if (saved.empty()) {
-                    bindings.erase(name);
+                    bindings.erase(key);
                 } else {
-                    bindings[name] = std::move(saved);
+                    bindings[key] = std::move(saved);
                 }
             };
             restore_entry(class_procedures, name, procedures);
             restore_entry(class_deferred_procedures, deferred_name, attributes);
             restore_entry(generic_class_procedures, name, generics);
+            restore_entry(generic_class_procedure_access, name, generic_access);
             restore_entry(generic_procedures, name, constructors);
             pending_type_initializers.resize(initializers);
             binding_dflt_access = ASR::accessType::Public;

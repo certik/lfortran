@@ -9,12 +9,12 @@ target datalayout = "..."
 
 @_Name_point = private unnamed_addr constant [6 x i8] c"point\00", align 1
 @_Type_Info_4_defs5_point = linkonce_odr constant { i8*, i8*, i8*, i8*, i8* } { i8* getelementptr inbounds ([6 x i8], [6 x i8]* @_Name_point, i32 0, i32 0), i8* null, i8* null, i8* null, i8* null }, align 8
-@_Value_Lifecycle_4_defs5_point = linkonce_odr constant [2 x i8*] [i8* bitcast (void (i8*, i8*, i1, i1, i1)* @_value_copy_4_defs5_point to i8*), i8* bitcast (void (i8*)* @release_StructType__point_3_of_defs_for_UPoly to i8*)]
-@_VTable_4_defs5_point = linkonce_odr unnamed_addr constant { [8 x i8*] } { [8 x i8*] [i8* bitcast ([2 x i8*]* @_Value_Lifecycle_4_defs5_point to i8*), i8* bitcast ({ i8*, i8*, i8*, i8*, i8* }* @_Type_Info_4_defs5_point to i8*), i8* bitcast (void (i8*, i8*, i1)* @_copy_4_defs5_point to i8*), i8* bitcast (void (i8**)* @_allocate_struct_4_defs5_point to i8*), i8* bitcast (void (i8*)* @finalize_StructType__point_3_of_defs_for_UPoly to i8*), i8* bitcast (void (i8*)* @release_StructType__point_3_of_defs_for_UPoly to i8*), i8* bitcast (void (%defs.point.3_class*)* @__libasr_intent_out_reset_point to i8*), i8* null] }, align 8
+@_Value_Lifecycle_4_defs5_point = linkonce_odr constant [2 x i8*] [i8* bitcast (void (i8*, i8*, i1, i1, i1)* @_value_copy_defs_point to i8*), i8* bitcast (void (i8*)* @release_StructType__point_3_of_defs_for_UPoly to i8*)]
+@_VTable_4_defs5_point = linkonce_odr unnamed_addr constant { [8 x i8*] } { [8 x i8*] [i8* bitcast ([2 x i8*]* @_Value_Lifecycle_4_defs5_point to i8*), i8* bitcast ({ i8*, i8*, i8*, i8*, i8* }* @_Type_Info_4_defs5_point to i8*), i8* bitcast (void (i8*, i8*, i1)* @_copy_defs_point to i8*), i8* bitcast (void (i8**)* @_allocate_struct_4_defs5_point to i8*), i8* bitcast (void (i8*)* @finalize_StructType__point_3_of_defs_for_UPoly to i8*), i8* bitcast (void (i8*)* @release_StructType__point_3_of_defs_for_UPoly to i8*), i8* bitcast (void (%defs.point.3_class*)* @__libasr_intent_out_reset_point to i8*), i8* null] }, align 8
 @_Name_point2d = private unnamed_addr constant [8 x i8] c"point2d\00", align 1
 @_Type_Info_4_defs7_point2d = linkonce_odr constant { i8*, i8*, i8*, i8*, i8* } { i8* getelementptr inbounds ([8 x i8], [8 x i8]* @_Name_point2d, i32 0, i32 0), i8* inttoptr (i64 8 to i8*), i8* bitcast ({ i8*, i8*, i8*, i8*, i8* }* @_Type_Info_4_defs5_point to i8*), i8* null, i8* null }, align 8
-@_Value_Lifecycle_4_defs7_point2d = linkonce_odr constant [2 x i8*] [i8* bitcast (void (i8*, i8*, i1, i1, i1)* @_value_copy_4_defs7_point2d to i8*), i8* bitcast (void (i8*)* @release_StructType__point2d_5_of_defs_for_UPoly to i8*)]
-@_VTable_4_defs7_point2d = linkonce_odr unnamed_addr constant { [8 x i8*] } { [8 x i8*] [i8* bitcast ([2 x i8*]* @_Value_Lifecycle_4_defs7_point2d to i8*), i8* bitcast ({ i8*, i8*, i8*, i8*, i8* }* @_Type_Info_4_defs7_point2d to i8*), i8* bitcast (void (i8*, i8*, i1)* @_copy_4_defs7_point2d to i8*), i8* bitcast (void (i8**)* @_allocate_struct_4_defs7_point2d to i8*), i8* bitcast (void (i8*)* @finalize_StructType__point2d_5_of_defs_for_UPoly to i8*), i8* bitcast (void (i8*)* @release_StructType__point2d_5_of_defs_for_UPoly to i8*), i8* bitcast (void (%defs.point2d.5_class*)* @__libasr_intent_out_reset_point2d to i8*), i8* bitcast (float (%defs.point2d.5_class*)* @__module_defs_r2d to i8*)] }, align 8
+@_Value_Lifecycle_4_defs7_point2d = linkonce_odr constant [2 x i8*] [i8* bitcast (void (i8*, i8*, i1, i1, i1)* @_value_copy_defs_point2d to i8*), i8* bitcast (void (i8*)* @release_StructType__point2d_5_of_defs_for_UPoly to i8*)]
+@_VTable_4_defs7_point2d = linkonce_odr unnamed_addr constant { [8 x i8*] } { [8 x i8*] [i8* bitcast ([2 x i8*]* @_Value_Lifecycle_4_defs7_point2d to i8*), i8* bitcast ({ i8*, i8*, i8*, i8*, i8* }* @_Type_Info_4_defs7_point2d to i8*), i8* bitcast (void (i8*, i8*, i1)* @_copy_defs_point2d to i8*), i8* bitcast (void (i8**)* @_allocate_struct_4_defs7_point2d to i8*), i8* bitcast (void (i8*)* @finalize_StructType__point2d_5_of_defs_for_UPoly to i8*), i8* bitcast (void (i8*)* @release_StructType__point2d_5_of_defs_for_UPoly to i8*), i8* bitcast (void (%defs.point2d.5_class*)* @__libasr_intent_out_reset_point2d to i8*), i8* bitcast (float (%defs.point2d.5_class*)* @__module_defs_r2d to i8*)] }, align 8
 @"ERROR STOP" = private unnamed_addr constant [11 x i8] c"ERROR STOP\00", align 1
 @0 = private unnamed_addr constant [2 x i8] c"\0A\00", align 1
 @1 = private unnamed_addr constant [5 x i8] c"%s%s\00", align 1
@@ -177,14 +177,14 @@ declare i8* @_lfortran_get_default_allocator()
 ; Function Attrs: argmemonly nounwind willreturn writeonly
 declare void @llvm.memset.p0i8.i32(i8* nocapture writeonly, i8, i32, i1 immarg) #1
 
-define internal void @_copy_4_defs5_point(i8* %0, i8* %1, i1 %2) {
+define internal void @_copy_defs_point(i8* %0, i8* %1, i1 %2) {
 entry:
   %3 = bitcast i8* %0 to %defs.point.3*
   %4 = bitcast i8* %1 to %defs.point.3*
   ret void
 }
 
-define internal void @_value_copy_4_defs5_point(i8* %0, i8* %1, i1 %2, i1 %3, i1 %4) {
+define internal void @_value_copy_defs_point(i8* %0, i8* %1, i1 %2, i1 %3, i1 %4) {
 entry:
   %5 = bitcast i8* %0 to %defs.point.3*
   %6 = bitcast i8* %1 to %defs.point.3*
@@ -197,15 +197,6 @@ else:                                             ; preds = %entry
   br label %ifcont
 
 ifcont:                                           ; preds = %else, %then
-  br i1 %3, label %then1, label %else2
-
-then1:                                            ; preds = %ifcont
-  br label %ifcont3
-
-else2:                                            ; preds = %ifcont
-  br label %ifcont3
-
-ifcont3:                                          ; preds = %else2, %then1
   ret void
 }
 
@@ -240,7 +231,7 @@ entry:
   ret void
 }
 
-define internal void @_copy_4_defs7_point2d(i8* %0, i8* %1, i1 %2) {
+define internal void @_copy_defs_point2d(i8* %0, i8* %1, i1 %2) {
 entry:
   %3 = bitcast i8* %0 to %defs.point2d.5*
   %4 = bitcast i8* %1 to %defs.point2d.5*
@@ -275,7 +266,7 @@ ifcont3:                                          ; preds = %else2, %then1
   ret void
 }
 
-define internal void @_value_copy_4_defs7_point2d(i8* %0, i8* %1, i1 %2, i1 %3, i1 %4) {
+define internal void @_value_copy_defs_point2d(i8* %0, i8* %1, i1 %2, i1 %3, i1 %4) {
 entry:
   %5 = bitcast i8* %0 to %defs.point2d.5*
   %6 = bitcast i8* %1 to %defs.point2d.5*

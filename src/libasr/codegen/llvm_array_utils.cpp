@@ -10,11 +10,6 @@ namespace LCompilers {
 
     namespace LLVMArrUtils {
 
-        static llvm::Value* get_allocator(llvm::LLVMContext &context,
-                llvm::Module &module, llvm::IRBuilder<> &builder) {
-            return LLVM::get_allocator(context, module, builder);
-        }
-
         llvm::ConstantInt* cfi_version(llvm::LLVMContext &context) {
             constexpr int32_t version = CFI_VERSION;
             return llvm::ConstantInt::get(llvm::Type::getInt32Ty(context), version);
@@ -30,7 +25,7 @@ namespace LCompilers {
                         llvm::Type::getInt64Ty(context)
                     });
             arg_size = builder.CreateSExt(arg_size, llvm::Type::getInt64Ty(context));
-            llvm::Value* allocator = get_allocator(context, module, builder);
+            llvm::Value* allocator = LLVM::get_allocator(context, module, builder);
             return builder.CreateCall(fn, {allocator, arg_size});
         }
 
@@ -58,7 +53,7 @@ namespace LCompilers {
                         i8_ptr_type,
                         llvm::Type::getInt64Ty(context)
                     });
-            llvm::Value* allocator = get_allocator(context, module, builder);
+            llvm::Value* allocator = LLVM::get_allocator(context, module, builder);
             return builder.CreateCall(fn, {
                 allocator,
                 builder.CreateBitCast(ptr, i8_ptr_type),
@@ -1615,7 +1610,6 @@ namespace LCompilers {
                         elem_struct_type->getPointerTo()),
                     llvm_utils->create_gep2(llvm_data_type, dest_wrapper, 1));
 
-                llvm::FunctionType* copy_fn_ty = llvm_utils->struct_copy_functype;
                 llvm::Value* ui = llvm_utils->CreateAlloca(i64_ty);
                 builder->CreateStore(llvm::ConstantInt::get(i64_ty, 0), ui);
                 llvm_utils->create_loop("reshape_class_deepcopy", [&]() {
@@ -1624,10 +1618,11 @@ namespace LCompilers {
                 }, [&]() {
                     llvm::Value* ui_val = llvm_utils->CreateLoad2(i64_ty, ui);
                     llvm::Value* off = builder->CreateMul(ui_val, src_w.elem_size);
-                    builder->CreateCall(copy_fn_ty, src_w.copy_fn, {
+                    llvm_utils->struct_api->call_struct_copy(
+                        src_w.vptr,
                         builder->CreateGEP(llvm::Type::getInt8Ty(context), src_w.data, off),
                         builder->CreateGEP(llvm::Type::getInt8Ty(context), dest_raw, off),
-                        llvm::ConstantInt::getTrue(context)});
+                        llvm::ConstantInt::getFalse(context), true, false);
                     builder->CreateStore(
                         builder->CreateAdd(ui_val,
                             llvm::ConstantInt::get(i64_ty, 1)), ui);

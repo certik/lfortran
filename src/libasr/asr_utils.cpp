@@ -4073,6 +4073,70 @@ bool struct_has_character_member(ASR::Struct_t* struct_type) {
     return false;
 }
 
+// `seen` guards against a malformed cyclic type or parent chain, and skips
+// a type already found not to own storage.
+static bool struct_has_owning_component_util(ASR::Struct_t* struct_type,
+        std::set<ASR::Struct_t*>& seen) {
+    while (struct_type != nullptr) {
+        if (!seen.insert(struct_type).second) {
+            return false;
+        }
+        for (size_t i = 0; i < struct_type->n_members; i++) {
+            ASR::symbol_t* sym = ASRUtils::symbol_get_past_external(
+                struct_type->m_symtab->get_symbol(struct_type->m_members[i]));
+            if (!ASR::is_a<ASR::Variable_t>(*sym)) {
+                continue;
+            }
+            ASR::Variable_t* var = ASR::down_cast<ASR::Variable_t>(sym);
+            ASR::ttype_t* member_type = var->m_type;
+            // An array pointer component points to an array descriptor that
+            // the entity owns.
+            if (ASRUtils::is_allocatable(member_type) ||
+                    (ASRUtils::is_pointer(member_type) &&
+                        ASRUtils::is_array(member_type)) ||
+                    ASRUtils::is_class_type(
+                        ASRUtils::extract_type(member_type))) {
+                return true;
+            }
+            if (ASRUtils::is_character(*member_type)) {
+                if (!is_inline_character_struct_member(
+                        struct_type, member_type)) {
+                    return true;
+                }
+                continue;
+            }
+            if (ASRUtils::is_pointer(member_type) ||
+                    var->m_type_declaration == nullptr ||
+                    !ASR::is_a<ASR::StructType_t>(
+                        *ASRUtils::type_get_past_array(member_type))) {
+                continue;
+            }
+            ASR::symbol_t* nested = ASRUtils::symbol_get_past_external(
+                var->m_type_declaration);
+            if (!ASR::is_a<ASR::Struct_t>(*nested) ||
+                    struct_has_owning_component_util(
+                        ASR::down_cast<ASR::Struct_t>(nested), seen)) {
+                return true;
+            }
+        }
+        if (struct_type->m_parent == nullptr) {
+            break;
+        }
+        ASR::symbol_t* parent = ASRUtils::symbol_get_past_external(
+            struct_type->m_parent);
+        if (!ASR::is_a<ASR::Struct_t>(*parent)) {
+            return true;
+        }
+        struct_type = ASR::down_cast<ASR::Struct_t>(parent);
+    }
+    return false;
+}
+
+bool struct_has_owning_component(ASR::Struct_t* struct_type) {
+    std::set<ASR::Struct_t*> seen;
+    return struct_has_owning_component_util(struct_type, seen);
+}
+
 bool is_finalizable_function_result(ASR::ttype_t* type,
         ASR::symbol_t* struct_sym) {
     if (ASRUtils::is_trait_owner(type)) {
@@ -15049,6 +15113,10 @@ bool is_modifiable_actual_argument_expr(ASR::expr_t* a_value) {
             ASR::ArrayPhysicalCast_t* cast = ASR::down_cast<ASR::ArrayPhysicalCast_t>(a_value);
             return is_modifiable_actual_argument_expr(cast->m_arg);
         }
+        case ASR::exprType::CoarrayRef: {
+            return is_modifiable_actual_argument_expr(
+                ASR::down_cast<ASR::CoarrayRef_t>(a_value)->m_var);
+        }
         case ASR::exprType::GetPointer: {
             ASR::GetPointer_t* get_ptr = ASR::down_cast<ASR::GetPointer_t>(a_value);
             return is_modifiable_actual_argument_expr(get_ptr->m_arg);
@@ -16673,6 +16741,44 @@ std::pair<int64_t, int64_t> compute_type_size_align(ASR::ttype_t* type) {
     }
 }
 
+// Size and alignment of a character component of `struct_type`, matching the
+// member types LLVMUtils::getStructType gives it. A bind(C) or SEQUENCE type
+// stores it inline; otherwise it is a string descriptor {char*, int64}, which
+// for a fixed-size array of characters describes all the elements at once.
+// A pointer or allocatable array is a pointer to its array descriptor.
+static std::pair<int64_t, int64_t> compute_character_member_size_align(
+        ASR::Struct_t* struct_type, ASR::ttype_t* member_type) {
+    if (is_inline_character_struct_member(struct_type, member_type)) {
+        return {inline_character_storage_size(member_type), 1};
+    }
+    ASR::ttype_t* type = type_get_past_allocatable_pointer(member_type);
+    if (ASR::is_a<ASR::Array_t>(*type) && type != member_type) {
+        return compute_struct_member_size_align(member_type);
+    }
+    if (get_string_type(type)->m_physical_type !=
+            ASR::string_physical_typeType::DescriptorString) {
+        return {-1, -1};
+    }
+    // The data pointer and the length of the descriptor are 8 bytes each on
+    // the LP64 targets this layout assumes.
+    std::pair<int64_t, int64_t> descriptor = {16, 8};
+    if (!ASR::is_a<ASR::Array_t>(*type)) {
+        return descriptor;
+    }
+    switch (ASR::down_cast<ASR::Array_t>(type)->m_physical_type) {
+        case ASR::array_physical_typeType::PointerArray:
+        case ASR::array_physical_typeType::UnboundedPointerArray:
+            return descriptor;
+        case ASR::array_physical_typeType::FixedSizeArray: {
+            int64_t n_elem = get_fixed_size_of_array(type);
+            if (n_elem <= 0) return {-1, -1};
+            return {n_elem * descriptor.first, descriptor.second};
+        }
+        default:
+            return {-1, -1};
+    }
+}
+
 std::pair<int64_t, int64_t>
     compute_struct_type_size_align(ASR::Struct_t* struct_type) {
         int64_t offset = 0;
@@ -16704,7 +16810,10 @@ std::pair<int64_t, int64_t>
                 ? nullptr
                 : ASRUtils::symbol_get_past_external(member_var->m_type_declaration);
             std::pair<int64_t, int64_t> member_layout;
-            if (member_struct != nullptr && ASR::is_a<ASR::Struct_t>(*member_struct) &&
+            if (ASRUtils::is_character(*member_type)) {
+                member_layout = compute_character_member_size_align(
+                    struct_type, member_type);
+            } else if (member_struct != nullptr && ASR::is_a<ASR::Struct_t>(*member_struct) &&
                     !ASR::is_a<ASR::Pointer_t>(*member_type) &&
                     !ASR::is_a<ASR::Allocatable_t>(*member_type) &&
                     ASR::is_a<ASR::StructType_t>(*type_get_past_array(member_type))) {
@@ -16752,6 +16861,17 @@ int64_t get_struct_expr_byte_size(ASR::expr_t* expr) {
         (void)_align;
         return size;
     }
+
+int64_t get_expr_element_byte_size(ASR::expr_t* expr) {
+    ASR::ttype_t* elem_type = extract_type(expr_type(expr));
+    if (ASR::is_a<ASR::StructType_t>(*elem_type)) {
+        int64_t struct_bytes = get_struct_expr_byte_size(expr);
+        if (struct_bytes > 0) {
+            return struct_bytes;
+        }
+    }
+    return get_type_byte_size(elem_type);
+}
 
 int64_t get_type_byte_size(ASR::ttype_t* type) {
     if (type == nullptr) {
@@ -19202,6 +19322,11 @@ bool is_pass_array_by_data_possible(ASR::Function_t* x, std::vector<size_t>& v) 
         if( ASR::is_a<ASR::Pointer_t>(*argi->m_type) ) {
             return false;
         }
+        // A coarray dummy is reached on other images through the storage of
+        // its actual argument, which must not be replaced by a copy.
+        if( argi->n_codims > 0 ) {
+            continue;
+        }
 
         // The following if check determines whether the i-th argument
         // can be called by just passing the data pointer and
@@ -20039,6 +20164,11 @@ ASR::expr_t* fold_ArrayItem_value(Allocator &al, ASR::expr_t* array,
             return nullptr;
         }
         int64_t index = idx_val - lower_bound;
+        // An element outside the bounds has no value, even when its flat
+        // position lies inside the array, as for `m(3, 1)` of an `m(2, 2)`.
+        if (index < 0 || index >= length) {
+            return nullptr;
+        }
         flat_index += index * stride;
         stride *= length;
     }
@@ -21564,15 +21694,14 @@ ASR::expr_t* struct_base_lending_shape(ASR::ArrayItem_t* x) {
     }
     // The chain has to bottom out in an array variable or an array component
     // of a scalar, or in a section of one, as in `w(2:4)%u(1)`: a section is
-    // an array in its own right, whose shape the reference takes. An element
-    // underneath is a scalar. A section with a vector subscript is not
-    // supported here and is left alone.
+    // an array in its own right, whose shape the reference takes. So is a
+    // selection with a vector subscript, as in `w(idx)%u(1)` or
+    // `w(idx, 2:3)%u(1)`. An element underneath is a scalar.
+    if( is_vector_subscripted_selection(root) ) {
+        return base;
+    }
     if( ASR::is_a<ASR::ArraySection_t>(*root) ) {
-        ASR::ArraySection_t* section = ASR::down_cast<ASR::ArraySection_t>(root);
-        if( is_array_indexed_with_array_indices(section) ) {
-            return nullptr;
-        }
-        root = section->m_v;
+        root = ASR::down_cast<ASR::ArraySection_t>(root)->m_v;
     }
     if( ASR::is_a<ASR::ArrayItem_t>(*root) ) {
         // The chain bottoms out in an element selection of its own, as in
@@ -21597,6 +21726,28 @@ ASR::expr_t* struct_base_lending_shape(ASR::ArrayItem_t* x) {
         return nullptr;
     }
     return base;
+}
+
+ASR::expr_t** vector_subscripted_struct_base(ASR::expr_t** expr_address) {
+    ASR::expr_t** address = expr_address;
+    while( true ) {
+        ASR::expr_t* expr = *address;
+        if( ASR::is_a<ASR::StructInstanceMember_t>(*expr) ) {
+            address = &ASR::down_cast<ASR::StructInstanceMember_t>(expr)->m_v;
+            continue;
+        }
+        if( address != expr_address && is_vector_subscripted_selection(expr) ) {
+            return address;
+        }
+        // Past the element selection of `w(idx)%u(2)`, which is shaped
+        // like the array below it.
+        if( !ASR::is_a<ASR::ArrayItem_t>(*expr) ||
+            struct_base_lending_shape(
+                ASR::down_cast<ASR::ArrayItem_t>(expr)) == nullptr ) {
+            return nullptr;
+        }
+        address = &ASR::down_cast<ASR::ArrayItem_t>(expr)->m_v;
+    }
 }
 
 ASR::ttype_t* create_array_type_with_empty_dims(Allocator& al,
