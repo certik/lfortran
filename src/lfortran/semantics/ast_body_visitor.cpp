@@ -14379,7 +14379,6 @@ public:
                             // is cast to the dummy's type.
                             passed_arg = cast_procedure_actual(passed_arg, explicit_interface.m_args[i]);
                             args.p[i].m_value = passed_arg;
-                            passed_type = ASRUtils::expr_type(passed_arg);
                         } else if (ASR::is_a<ASR::FunctionType_t>(
                                 *ASRUtils::type_get_past_pointer(param_type))) {
                             check_procedure_component_of_constant(passed_arg,

@@ -13130,21 +13130,6 @@ llvm::Value* LLVMUtils::handle_global_nonallocatable_stringArray(
                             dest_member = llvm_utils->CreateLoad2(mem_type, dest_member);
                             if (reallocate_allocatable_scalar) {
                                 finalize_member = llvm::ConstantInt::getFalse(context);
-                            } else if (use_defined_assignment) {
-                                auto *member_struct = ASR::down_cast<ASR::Struct_t>(
-                                    ASRUtils::symbol_get_past_external(
-                                        ASR::down_cast<ASR::Variable_t>(mem_sym)->m_type_declaration));
-                                llvm::Value *old = dest_member;
-                                llvm_utils->create_if_else(builder->CreateIsNotNull(old), [&]() {
-                                    finalizer_instnace.finalize_before_deallocate(
-                                        old, member_type, member_struct, true);
-                                }, [](){});
-                                builder->CreateStore(llvm::Constant::getNullValue(mem_type),
-                                    dest_member_ptr);
-                                dest_member = llvm_utils->CreateLoad2(mem_type, dest_member_ptr);
-                                // The old member is finalized above; the
-                                // copy defines the new one.
-                                finalize_member = llvm::ConstantInt::getFalse(context);
                             } else {
                                 llvm::ConstantInt* finalize_dest_constant =
                                     llvm::dyn_cast<llvm::ConstantInt>(finalize_dest);
