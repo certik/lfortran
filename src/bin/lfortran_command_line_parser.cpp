@@ -171,6 +171,60 @@ namespace LCompilers::CommandLineInterface {
             }
             return help_option_name(opt);
         }
+
+        // Layout for an 80-column terminal: the name column is
+        // column_width() wide and the description is word-wrapped into the
+        // remaining columns. If the name does not fit in the name column,
+        // the description starts on the next line, aligned with the
+        // description column. CLI11 2.0 does not wrap descriptions at all,
+        // so they used to run past the terminal width.
+        std::string make_option(const CLI::Option *opt,
+                bool is_positional) const override {
+            static const std::size_t total_width = 80;
+            const std::size_t wid = get_column_width();
+            const std::string name = "  " + make_option_name(opt, is_positional)
+                + make_option_opts(opt);
+            const std::string desc = make_option_desc(opt);
+            std::ostringstream out;
+            if (desc.empty()) {
+                out << name << "\n";
+                return out.str();
+            }
+            const std::size_t desc_width = total_width - wid;
+            // Word-wrap the description into desc_width columns; words
+            // longer than the column are kept intact rather than split.
+            std::vector<std::string> lines;
+            std::string line;
+            std::istringstream words(desc);
+            std::string word;
+            while (words >> word) {
+                if (line.empty()) {
+                    line = word;
+                } else if (line.size() + 1 + word.size() <= desc_width) {
+                    line += " " + word;
+                } else {
+                    lines.push_back(line);
+                    line = word;
+                }
+            }
+            if (!line.empty()) {
+                lines.push_back(line);
+            }
+            if (name.size() < wid) {
+                out << name;
+                out << std::string(wid - name.size(), ' ');
+                out << lines[0] << "\n";
+                for (std::size_t i = 1; i < lines.size(); i++) {
+                    out << std::string(wid, ' ') << lines[i] << "\n";
+                }
+            } else {
+                out << name << "\n";
+                for (const std::string &l : lines) {
+                    out << std::string(wid, ' ') << l << "\n";
+                }
+            }
+            return out.str();
+        }
     };
 
     static void print_group(const CLI::App &app, const std::string &group_name) {
@@ -733,7 +787,7 @@ namespace LCompilers::CommandLineInterface {
         */
 
         initialize_subcommands(*this);
-        app.get_formatter()->column_width(25);
+        app.get_formatter()->column_width(30);
 
         try {
             if (argv != nullptr) {
