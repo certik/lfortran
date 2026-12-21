@@ -5,6 +5,7 @@
 #include <vector>
 #include <filesystem>
 #include <libasr/containers.h>
+#include <libasr/warning_controls.h>
 
 namespace LCompilers {
 
@@ -16,6 +17,15 @@ enum Platform {
     Windows,
     FreeBSD,
     OpenBSD,
+};
+
+// The relocation model of the generated code: the target's default,
+// position independent code (`--pic`) or code for a position independent
+// executable (`--pie`). `--pie` does not select a PIE link.
+enum class RelocationModel {
+    Default,
+    PIC,
+    PIE,
 };
 
 enum class CodeModel {
@@ -269,6 +279,7 @@ struct CompilerOptions {
     // stream finishes (programmatic dependent launch, `--gpu-overlap`).
     bool gpu_overlap = false;
     std::string openmp_lib_dir = "";
+    std::string coarray_lib_dir = "";
     bool lookup_name = false;
     bool rename_symbol = false;
     std::string line = "";
@@ -290,7 +301,8 @@ struct CompilerOptions {
         It is overridden by `generate_object_code` option.
     */
     bool generate_code_for_global_procedures = false;
-    bool show_warnings = true;
+    // The warning options in command line order
+    std::vector<WarningControl> warning_controls;
     bool show_style_suggestions = true;
     bool logical_casting = false;
     bool show_error_banner = true;
@@ -308,6 +320,7 @@ struct CompilerOptions {
     std::string mcpu = "";
     std::string mtune = "";
     CodeModel code_model = CodeModel::Default;
+    RelocationModel relocation_model = RelocationModel::Default;
     std::string arg_o = "";
     bool emit_debug_info = false;
     bool enable_cpython = false;

@@ -1327,6 +1327,13 @@ int64_t _lfortran_utf8_to_unicode(const char* data, int64_t data_len,
 static bool dtio_capture_formatted(int32_t unit_num, int32_t* iostat,
     const char* str, int64_t str_len);
 static int32_t dtio_take_error(int32_t* iostat);
+static void dtio_report_formatted(int64_t len, int64_t cursor);
+static void clear_formatted_output_report(void);
+static int64_t take_formatted_trailing_spaces(const char* ptr, int64_t len);
+static void flush_pending_spaces_before_write(int32_t unit_num, FILE* filep,
+    bool has_data, bool starts_with_newline);
+static void update_pending_spaces_after_write(int32_t unit_num, FILE* filep,
+    bool record_terminated, int64_t trailing_spaces);
 
 LFORTRAN_API void _lfortran_printf(const char* format, const fchar* str, uint32_t str_len, int32_t str_kind, const fchar* end, uint32_t end_len)
 {
@@ -1336,6 +1343,8 @@ LFORTRAN_API void _lfortran_printf(const char* format, const fchar* str, uint32_
         str_len = 1; // length of dummy output
         str_kind = 1;
     }
+    const char* orig_str = (const char*)str;
+    int64_t orig_len = (int64_t)str_len;
     // `str_len` counts characters. A kind > 1 value is code units in memory and
     // is written out as UTF-8.
     char* encoded = NULL;
@@ -1347,6 +1356,7 @@ LFORTRAN_API void _lfortran_printf(const char* format, const fchar* str, uint32_
     }
     // Detect "\b" to raise error (only if still null-terminated)
     if (str_len > 0 && ((char*)str)[0] == '\b') {
+        clear_formatted_output_report();
         str++;
         str_len--;
         fwrite((char*)str, 1, str_len, stderr);
@@ -1358,10 +1368,18 @@ LFORTRAN_API void _lfortran_printf(const char* format, const fchar* str, uint32_
         internal_free(encoded);
         return;
     }
+    int64_t trailing_spaces = take_formatted_trailing_spaces(orig_str, orig_len);
+    dtio_report_formatted(-1, 0);
+
+    bool has_data = (str_len > 0);
+    bool starts_with_nl = (str_len > 0 && ((const char*)str)[0] == '\n');
+    bool record_terminated = (end_len > 0);
+    flush_pending_spaces_before_write(6, stdout, has_data, starts_with_nl);
 
     // Printing without depending on null termination:
     fwrite((char*)str, sizeof(char), str_len, stdout);
     fwrite((char*)end, sizeof(char), end_len, stdout);
+    update_pending_spaces_after_write(6, stdout, record_terminated, trailing_spaces);
     fflush(stdout);
     internal_free(encoded);
 }
@@ -1915,7 +1933,6 @@ static void handle_float(FloatFormatType format_type, char* format, fmt_real val
     char* dec_str = point + 1;
     int integer_length = (int)strlen(int_str);
     bool integer_part_zero = strcmp(int_str, "0") == 0;
-    bool decimal_part_zero = strspn(dec_str, "0") == strlen(dec_str);
 
     // Determine total length needed
     int total_length =  sign_width      + 
@@ -1925,10 +1942,10 @@ static void handle_float(FloatFormatType format_type, char* format, fmt_real val
                         sign_plus_exist ;
 
     bool drop_leading_zero = false;
-    if (integer_part_zero &&
-            ((leading_zero == LEADING_ZERO_SUPPRESS && decimal_digits > 0) ||
+    if (integer_part_zero && decimal_digits > 0 &&
+            (leading_zero == LEADING_ZERO_SUPPRESS ||
              (leading_zero == LEADING_ZERO_PROCESSOR_DEFINED &&
-              width > 0 && total_length > width))) {
+              (width == 0 || total_length > width)))) {
         drop_leading_zero = true;
         total_length -= 1;
     }
@@ -1951,11 +1968,7 @@ static void handle_float(FloatFormatType format_type, char* format, fmt_real val
     if (is_negative) {
         strcat(formatted_value, "-");
     }
-    if (integer_part_zero && (drop_leading_zero ||
-            (leading_zero == LEADING_ZERO_PROCESSOR_DEFINED &&
-             !decimal_part_zero && format[1] == '0'))) {
-        // Omit the leading zero
-    } else {
+    if (!drop_leading_zero) {
         strcat(formatted_value, int_str);
     }
     strcat(formatted_value, ".");
@@ -2465,18 +2478,8 @@ static void emit_real_field(char **result, int width, char *core, LeadingZeroMod
         return;
     }
     if (leading_zero == LEADING_ZERO_PROCESSOR_DEFINED && len == width + 1) {
-        if (core[0] == '0' && core[1] == '.') {
-            *result = append_to_string(*result, core + 1);
-            return;
-        }
-        if ((core[0] == '-' || core[0] == '+') && core[1] == '0' && core[2] == '.') {
-            char *tmp = (char*)internal_malloc((size_t)len);
-            tmp[0] = core[0];
-            memcpy(tmp + 1, core + 2, (size_t)len - 1);
-            *result = append_to_string(*result, tmp);
-            internal_free(tmp);
-            return;
-        }
+        suppress_leading_zero(core);
+        len = (int)strlen(core);
     }
     if (len > width) {
         append_n_chars(result, '*', width);
@@ -5513,6 +5516,15 @@ static DTIO_Capture_Frame* dtio_find_capture_frame(int32_t unit_num) {
     return NULL;
 }
 
+// Trailing blank positions left by positional edit descriptors (nX, TR, T)
+// at the end of the most recent `_lcompilers_string_format_fortran` call.
+// Consumed by the immediately following output call so non-advancing WRITEs
+// preserve the cursor position without emitting trailing blanks on advancing
+// records (F2018 13.8.1.1).
+static const char* last_formatted_ptr = NULL;
+static int64_t last_formatted_len = -1;
+static int64_t last_formatted_trailing_spaces = 0;
+
 // Reports that the formatter of a statement running inside a defined output
 // procedure produced an output `len` characters long that ended at
 // position `cursor`. With `len` -1, clears the report.
@@ -5521,6 +5533,31 @@ static void dtio_report_formatted(int64_t len, int64_t cursor) {
     DTIO_Capture_Frame* frame = &dtio_capture_stack[dtio_capture_depth - 1];
     frame->formatted_len = len;
     frame->formatted_cursor = cursor;
+}
+
+static void report_formatted_output(const char* ptr, int64_t len, int64_t end_cursor) {
+    last_formatted_ptr = ptr;
+    last_formatted_len = len;
+    last_formatted_trailing_spaces = (end_cursor > len) ? (end_cursor - len) : 0;
+    dtio_report_formatted(len, end_cursor);
+}
+
+static void clear_formatted_output_report(void) {
+    last_formatted_ptr = NULL;
+    last_formatted_len = -1;
+    last_formatted_trailing_spaces = 0;
+    dtio_report_formatted(-1, 0);
+}
+
+static int64_t take_formatted_trailing_spaces(const char* ptr, int64_t len) {
+    int64_t spaces = 0;
+    if (last_formatted_ptr == ptr && last_formatted_len == len) {
+        spaces = last_formatted_trailing_spaces;
+    }
+    last_formatted_ptr = NULL;
+    last_formatted_len = -1;
+    last_formatted_trailing_spaces = 0;
+    return spaces;
 }
 
 // Takes the report of `dtio_report_formatted` for an output `str_len`
@@ -5539,6 +5576,9 @@ static bool dtio_capture_formatted(int32_t unit_num, int32_t* iostat,
         const char* str, int64_t str_len) {
     if (dtio_capture_depth == 0) return false;
     int64_t end_cursor = dtio_take_formatted_cursor(str_len);
+    last_formatted_ptr = NULL;
+    last_formatted_len = -1;
+    last_formatted_trailing_spaces = 0;
     DTIO_Capture_Frame* frame = dtio_find_capture_frame(unit_num);
     if (frame == NULL) return false;
     if (str_len > 0 && str[0] == '\b') {
@@ -5833,6 +5873,7 @@ static char* try_fast_format_fortran(
     int64_t cur = 0;
     int64_t extent = 0;
     int64_t content_end = 0;
+    int64_t last_field_end = 0;
 
     #define FAST_WRITE_BYTES(src_ptr, nbytes) do { \
         int64_t nb__ = (nbytes); \
@@ -5842,6 +5883,7 @@ static char* try_fast_format_fortran(
         cur += nb__; \
         if (cur > extent) extent = cur; \
         if (cur > content_end) content_end = cur; \
+        last_field_end = cur; \
     } while (0)
 
     #define FAST_WRITE_CH(ch, count) do { \
@@ -5852,6 +5894,7 @@ static char* try_fast_format_fortran(
         cur += nc__; \
         if (cur > extent) extent = cur; \
         if (cur > content_end) content_end = cur; \
+        last_field_end = cur; \
     } while (0)
 
     bool has_pending = false;
@@ -6000,9 +6043,9 @@ static char* try_fast_format_fortran(
                 if (n < 0 || n >= (int)sizeof(num_buf)) { va_end(args); return NULL; }
                 if (n > w) {
                     // Check if dropping leading '0' in "0.xxx" / "-0.xxx" fits in w
-                    if (n == w + 1 && num_buf[0] == '0' && num_buf[1] == '.') {
+                    if (d > 0 && n == w + 1 && num_buf[0] == '0' && num_buf[1] == '.') {
                         FAST_WRITE_BYTES(num_buf + 1, w);
-                    } else if (n == w + 1 && num_buf[0] == '-' && num_buf[1] == '0' && num_buf[2] == '.') {
+                    } else if (d > 0 && n == w + 1 && num_buf[0] == '-' && num_buf[1] == '0' && num_buf[2] == '.') {
                         FAST_WRITE_CH('-', 1);
                         FAST_WRITE_BYTES(num_buf + 2, w - 1);
                     } else {
@@ -6223,11 +6266,13 @@ fast_done:
     #undef FAST_WRITE_BYTES
     #undef FAST_WRITE_CH
     #undef FAST_BUF_CAP
+    int64_t end_cursor = cur > last_field_end ? cur : last_field_end;
     int64_t final_len = content_end;
     char* res = (char*)ALLOCATOR_ALLOC(al, (size_t)final_len + 1);
     if (final_len > 0) memcpy(res, out, (size_t)final_len);
     res[final_len] = '\0';
     *result_size = final_len;
+    report_formatted_output(res, final_len, end_cursor);
     return res;
 }
 
@@ -6240,7 +6285,7 @@ LFORTRAN_API char* _lcompilers_string_format_fortran(lfortran_allocator_t* al, c
         dtio_statement_alloc_serial = internal_alloc_next_serial();
     }
 #endif
-    dtio_report_formatted(-1, 0);
+    clear_formatted_output_report();
     va_list args;
     va_start(args, dtio_procs);
     if (format != NULL && n_dtio == 0) {
@@ -7442,7 +7487,7 @@ LFORTRAN_API char* _lcompilers_string_format_fortran(lfortran_allocator_t* al, c
     int64_t end_cursor = result_len > last_field_end ? result_len : last_field_end;
     // Trim trailing blanks from X/T positioning in the final record.
     // Skip trimming when result is an error message (starts with '\b').
-    if (result_len > 0 && result[0] != '\b') {
+    if (result[0] != '\b' && (result_len > 0 || content_end > 0)) {
         if (result_len > content_end) {
             result_len = content_end;
         } else if (result_len < content_end) {
@@ -7456,7 +7501,7 @@ LFORTRAN_API char* _lcompilers_string_format_fortran(lfortran_allocator_t* al, c
 
     (*result_size) = result_extent;
     if (result[0] != '\b') {
-        dtio_report_formatted(result_extent, end_cursor);
+        report_formatted_output(result, result_extent, end_cursor);
     }
     return result;
 }
@@ -10904,6 +10949,11 @@ struct UNIT_FILE {
     // record is completed by an advancing WRITE, or terminated when the unit
     // is repositioned (REWIND, BACKSPACE), reaches ENDFILE or is closed.
     bool pending_record;
+    // Pending blank positions left by trailing positional edit descriptors
+    // (nX, TR, T) in a non-advancing formatted WRITE. Written as spaces before
+    // the next character transmitted to the same record; cleared when the
+    // record ends without further content (F2018 13.8.1.1).
+    int64_t pending_spaces;
     // The repeat r*c or r* (F2023 13.10.3.1) that the items of the current
     // list-directed READ are taking: the number of its values still to be
     // transferred, and its constant c, or NULL for the null values of r*.
@@ -10991,6 +11041,7 @@ static inline void pos_nl_reset(struct UNIT_FILE *uf) {
 // input buffer and clears the end-of-file indicator, so the terminator cannot
 // be followed by a read of the deleted record.
 static void terminate_pending_record(struct UNIT_FILE *uf, FILE *filep) {
+    if (uf) uf->pending_spaces = 0;
     if (!uf || !uf->pending_record || !filep) return;
     uf->pending_record = false;
     fseek(filep, 0, SEEK_CUR);
@@ -11184,6 +11235,43 @@ static void _lfortran_init_standard_units(void) {
     last_index_used = 2;
 }
 
+static void write_spaces_to_file(FILE* filep, int64_t count) {
+    if (!filep || count <= 0) return;
+    static const char spaces[] =
+        "                                                                ";
+    const size_t chunk_cap = sizeof(spaces) - 1;
+    while (count > 0) {
+        size_t chunk = (count > (int64_t)chunk_cap) ? chunk_cap : (size_t)count;
+        fwrite(spaces, 1, chunk, filep);
+        count -= (int64_t)chunk;
+    }
+}
+
+static void flush_pending_spaces_before_write(int32_t unit_num, FILE* filep,
+        bool has_data, bool starts_with_newline) {
+    if (!has_data) return;
+    _lfortran_init_standard_units();
+    struct UNIT_FILE *uf = find_unit(unit_num);
+    if (!uf || uf->filep != filep || uf->pending_spaces <= 0) return;
+    int64_t spaces = uf->pending_spaces;
+    uf->pending_spaces = 0;
+    if (!starts_with_newline) {
+        write_spaces_to_file(filep, spaces);
+    }
+}
+
+static void update_pending_spaces_after_write(int32_t unit_num, FILE* filep,
+        bool record_terminated, int64_t trailing_spaces) {
+    _lfortran_init_standard_units();
+    struct UNIT_FILE *uf = find_unit(unit_num);
+    if (!uf || uf->filep != filep) return;
+    if (record_terminated) {
+        uf->pending_spaces = 0;
+    } else if (trailing_spaces > 0) {
+        uf->pending_spaces += trailing_spaces;
+    }
+}
+
 LFORTRAN_API void _lfortran_set_child_io(int32_t unit_num, int32_t is_child) {
     _lfortran_init_standard_units();
     struct UNIT_FILE *uf = find_unit(unit_num);
@@ -11237,7 +11325,10 @@ LFORTRAN_API void _lfortran_file_write_newline(int32_t unit_num) {
     if (!filep) {
         filep = stdout;
     }
-    if (uf) uf->pending_record = false;
+    if (uf) {
+        uf->pending_record = false;
+        uf->pending_spaces = 0;
+    }
     fprintf(filep, "\n");
 }
 
@@ -11311,6 +11402,7 @@ static void store_unit_file(int32_t unit_num, char* filename, FILE* filep, bool 
             unit_to_file[i].rereadable = file_is_rereadable(filep);
             unit_to_file[i].swap_bytes = false;
             unit_to_file[i].pending_record = false;
+            unit_to_file[i].pending_spaces = 0;
             unit_to_file[i].may_have_trailing_data = true;
             unit_to_file[i].lf_child_io_mode = 0;
             unf_write_pending_free(&unit_to_file[i]);
@@ -11345,6 +11437,7 @@ static void store_unit_file(int32_t unit_num, char* filename, FILE* filep, bool 
     unit_to_file[last_index_used].may_have_trailing_data = true;
     unit_to_file[last_index_used].swap_bytes = false;
     unit_to_file[last_index_used].pending_record = false;
+    unit_to_file[last_index_used].pending_spaces = 0;
     unit_to_file[last_index_used].unf_write_pending = NULL;
     unit_to_file[last_index_used].unf_write_pending_len = 0;
     unit_to_file[last_index_used].unf_write_pending_cap = 0;
@@ -20179,6 +20272,7 @@ LFORTRAN_API void _lfortran_file_write(int32_t unit_num, int32_t* iostat, const 
     if (filep && !write_access) {
         if (iostat) {
             *iostat = 5003;  // Write not allowed
+            clear_formatted_output_report();
             unf_write_pending_discard(unit_num);
             return;
         } else {
@@ -20198,6 +20292,7 @@ LFORTRAN_API void _lfortran_file_write(int32_t unit_num, int32_t* iostat, const 
         if (!filep) {
             if (iostat) {
                 *iostat = 5004;
+                clear_formatted_output_report();
                 return;
             } else {
                 fprintf(stderr, "Runtime Error: Cannot open file '%s' for implicit unit %d.\n",
@@ -20226,6 +20321,7 @@ LFORTRAN_API void _lfortran_file_write(int32_t unit_num, int32_t* iostat, const 
             if (!filep) {
                 if (iostat) {
                     *iostat = 5004;
+                    clear_formatted_output_report();
                     unf_write_pending_discard(unit_num);
                     return;
                 } else {
@@ -20240,6 +20336,7 @@ LFORTRAN_API void _lfortran_file_write(int32_t unit_num, int32_t* iostat, const 
         } else {
             if(iostat) {
                 *iostat = 5001;
+                clear_formatted_output_report();
                 unf_write_pending_discard(unit_num);
                 return;
             } else {
@@ -20250,6 +20347,7 @@ LFORTRAN_API void _lfortran_file_write(int32_t unit_num, int32_t* iostat, const 
         }
     }
     if (unit_file_bin) { // Unformatted
+        clear_formatted_output_report();
         if (access_id == 0) {  // C needs a seek between a read and a write
             fseek(filep, 0, SEEK_CUR);
         }
@@ -20363,6 +20461,7 @@ LFORTRAN_API void _lfortran_file_write(int32_t unit_num, int32_t* iostat, const 
         va_start(args, format_len);
         char* str = va_arg(args, char*);
         int64_t str_len = va_arg(args, int64_t);
+        int64_t trailing_spaces = take_formatted_trailing_spaces(str, str_len);
         // `%S` marks a value of character kind > 1: it carries a kind after the
         // length, and its code units are written out as UTF-8.
         char* wide_encoded = NULL;
@@ -20459,6 +20558,9 @@ LFORTRAN_API void _lfortran_file_write(int32_t unit_num, int32_t* iostat, const 
                 // appended, so a non-empty one ends the record.
                 record_terminated = (str_len > 0 && str[str_len - 1] == '\n');
             }
+            bool has_data = (open_delim != '\0' || str_len > 0);
+            bool starts_with_nl = (open_delim == '\0' && str_len > 0 && str[0] == '\n');
+            flush_pending_spaces_before_write(unit_num, filep, has_data, starts_with_nl);
             if (end != NULL && !is_child) {
                 if(open_delim != '\0') {
                     fprintf(filep, "%c%.*s%c%.*s",
@@ -20478,6 +20580,7 @@ LFORTRAN_API void _lfortran_file_write(int32_t unit_num, int32_t* iostat, const 
                     if (str_len > 0) fwrite(str, 1, (size_t)str_len, filep);
                 }
             }
+            update_pending_spaces_after_write(unit_num, filep, record_terminated, trailing_spaces);
         }
 
 
@@ -20519,7 +20622,7 @@ LFORTRAN_API void _lfortran_string_write(lfortran_allocator_t* al, char **str_ho
     bool is_array_unit, int32_t char_kind, int64_t array_size, int64_t* len, int32_t* iostat, const char* format,
     int64_t format_len, ...) {
     int32_t dtio_iostat = dtio_take_error(iostat);
-    dtio_report_formatted(-1, 0);
+    clear_formatted_output_report();
     va_list args;
     va_start(args, format_len);
     char* str = "";
@@ -23847,14 +23950,32 @@ static void skip_whitespace_nml(nml_reader_t *reader, char **line_buf, char **li
         break;
     }
 }
+// Helper to append one character to a dynamically growing namelist token buffer
+static bool nml_token_push(char **buf, size_t *cap, size_t *pos, char ch) {
+    if (*pos + 1 >= *cap) {
+        size_t new_cap = (*cap) * 2;
+        char *new_buf = (char*)internal_realloc(*buf, new_cap);
+        if (!new_buf) {
+            return false;
+        }
+        *buf = new_buf;
+        *cap = new_cap;
+    }
+    (*buf)[(*pos)++] = ch;
+    return true;
+}
+
 // Helper to read a token (word or operator)
 static char* read_token_nml(nml_reader_t *reader, char **line_buf, char **line_ptr,
-                            size_t *line_len, int64_t *read_len) {
+                            size_t *line_len, int64_t *read_len, bool *is_quoted) {
+    if (is_quoted) *is_quoted = false;
     skip_whitespace_nml(reader, line_buf, line_ptr, line_len, read_len);
     if (!*line_ptr || !**line_ptr) return NULL;
 
-    char *token = (char*)internal_malloc(256);
-    int pos = 0;
+    size_t cap = 256;
+    char *token = (char*)internal_malloc(cap);
+    if (!token) return NULL;
+    size_t pos = 0;
 
     // Check for special single-char tokens
     if (**line_ptr == '&' || **line_ptr == '$' || **line_ptr == '/' ||
@@ -23867,6 +23988,7 @@ static char* read_token_nml(nml_reader_t *reader, char **line_buf, char **line_p
 
     // Check for quoted string
     if (**line_ptr == '\'' || **line_ptr == '"') {
+        if (is_quoted) *is_quoted = true;
         char quote = **line_ptr;
         (*line_ptr)++;
         while (**line_ptr) {
@@ -23875,17 +23997,22 @@ static char* read_token_nml(nml_reader_t *reader, char **line_buf, char **line_p
                 // Check for doubled quote (escape sequence)
                 if (**line_ptr == quote) {
                     // Doubled quote: add one quote and continue
-                    token[pos++] = quote;
+                    if (!nml_token_push(&token, &cap, &pos, quote)) {
+                        internal_free(token);
+                        return NULL;
+                    }
                     (*line_ptr)++;
                 } else {
                     // End of string
                     break;
                 }
             } else {
-                token[pos++] = **line_ptr;
+                if (!nml_token_push(&token, &cap, &pos, **line_ptr)) {
+                    internal_free(token);
+                    return NULL;
+                }
                 (*line_ptr)++;
             }
-            if (pos >= 255) break;
         }
         token[pos] = '\0';
         return token;
@@ -23899,19 +24026,23 @@ static char* read_token_nml(nml_reader_t *reader, char **line_buf, char **line_p
         do {
             if (**line_ptr == '(') paren_depth++;
             if (**line_ptr == ')') paren_depth--;
-            token[pos++] = **line_ptr;
+            if (!nml_token_push(&token, &cap, &pos, **line_ptr)) {
+                internal_free(token);
+                return NULL;
+            }
             (*line_ptr)++;
-            if (pos >= 255) break;
         } while (**line_ptr && paren_depth > 0);
     }
 
     // Regular token - read alphanumeric, underscore, dot, plus, minus, star
-    while (**line_ptr && (isalnum(**line_ptr) || **line_ptr == '_' ||
+    while (**line_ptr && (isalnum((unsigned char)**line_ptr) || **line_ptr == '_' ||
            **line_ptr == '.' || **line_ptr == '+' || **line_ptr == '-' ||
            **line_ptr == '*' || **line_ptr == '%')) {
-        token[pos++] = **line_ptr;
+        if (!nml_token_push(&token, &cap, &pos, **line_ptr)) {
+            internal_free(token);
+            return NULL;
+        }
         (*line_ptr)++;
-        if (pos >= 255) break;
     }
 
     // If we hit '(' after reading alphanumeric, continue reading the parenthesized part
@@ -23921,9 +24052,11 @@ static char* read_token_nml(nml_reader_t *reader, char **line_buf, char **line_p
         do {
             if (**line_ptr == '(') paren_depth++;
             if (**line_ptr == ')') paren_depth--;
-            token[pos++] = **line_ptr;
+            if (!nml_token_push(&token, &cap, &pos, **line_ptr)) {
+                internal_free(token);
+                return NULL;
+            }
             (*line_ptr)++;
-            if (pos >= 255) break;
         } while (**line_ptr && paren_depth > 0);
     }
 
@@ -24133,19 +24266,22 @@ static void parse_nml_value(const char *value_str, lfortran_nml_item_t *item, in
         }
         case LFORTRAN_NML_CHAR: {
             char *str = (char*)ptr;
-            strncpy(str, value_str, item->elem_len);
-            // Pad with spaces
-            for (int64_t i = strlen(value_str); i < item->elem_len; i++) {
-                str[i] = ' ';
+            int64_t val_len = (int64_t)strlen(value_str);
+            int64_t copy_len = val_len < item->elem_len ? val_len : item->elem_len;
+            if (copy_len > 0) {
+                memcpy(str, value_str, (size_t)copy_len);
+            }
+            if (item->elem_len > copy_len) {
+                memset(str + copy_len, ' ', (size_t)(item->elem_len - copy_len));
             }
             break;
         }
     }
 }
 
-// Helper to parse repeat count (e.g., "5*0.0" -> count=5, value="0.0")
+// Helper to parse repeat count (e.g., "5*0.0" -> count=5, *value_part="0.0")
 // Returns 1 if repeat count found, 0 otherwise
-static int parse_repeat_count(const char *token, int *count, char *value_part, size_t value_len) {
+static int parse_repeat_count(const char *token, int *count, const char **value_part) {
     const char *star = strchr(token, '*');
     if (!star) {
         return 0; // No repeat count
@@ -24157,26 +24293,21 @@ static int parse_repeat_count(const char *token, int *count, char *value_part, s
         return 0; // Invalid count
     }
 
-    // Extract value after '*'
-    const char *value_start = star + 1;
-    strncpy(value_part, value_start, value_len - 1);
-    value_part[value_len - 1] = '\0';
+    // Point to value after '*'
+    *value_part = star + 1;
 
     return 1;
 }
 
-// Helper to split a designator (e.g., "arr(2,3)" -> base_name="arr")
+// Helper to split a designator in-place (e.g., "arr(2,3)" -> "arr" + "2,3)")
 // Returns a pointer just past the '(' of the subscript list, or NULL if none
-static const char* parse_array_subscript(const char *name_with_idx, char *base_name) {
-    const char *lparen = strchr(name_with_idx, '(');
+static const char* parse_array_subscript(char *name_with_idx) {
+    char *lparen = strchr(name_with_idx, '(');
     if (!lparen) {
-        strcpy(base_name, name_with_idx);
         return NULL; // No subscript
     }
 
-    size_t base_len = lparen - name_with_idx;
-    strncpy(base_name, name_with_idx, base_len);
-    base_name[base_len] = '\0';
+    *lparen = '\0';
     return lparen + 1;
 }
 
@@ -24263,13 +24394,12 @@ static bool parse_nml_section(const char *subscripts, const lfortran_nml_item_t 
 // Helper to collect derived type items (name starts with "base%")
 static int collect_derived_items(const lfortran_nml_group_t *group, const char *base_name,
                                  lfortran_nml_item_t **items, int max_items) {
-    char prefix[256];
-    snprintf(prefix, sizeof(prefix), "%s%%", base_name);
-    size_t prefix_len = strlen(prefix);
+    size_t base_len = strlen(base_name);
     int count = 0;
     for (int32_t i = 0; i < group->n_items; i++) {
         if (group->items[i].n_levels == 0 &&
-                strncmp(group->items[i].name, prefix, prefix_len) == 0) {
+                strncmp(group->items[i].name, base_name, base_len) == 0 &&
+                group->items[i].name[base_len] == '%') {
             if (count < max_items) {
                 items[count++] = &group->items[i];
             }
@@ -24386,34 +24516,37 @@ static int nml_read_values(nml_reader_t *reader, char **line_buf, char **line_pt
     }
     while (it->item_idx < it->n_items) {
         bool done = false;
-        char *token = read_token_nml(reader, line_buf, line_ptr, line_len, read_len);
+        bool is_quoted = false;
+        char *token = read_token_nml(reader, line_buf, line_ptr, line_len, read_len, &is_quoted);
 
         // Check for terminator or end of data
-        if (!token || strcmp(token, "/") == 0 || strcmp(token, "&") == 0) {
+        if (!token || (!is_quoted && (strcmp(token, "/") == 0 || strcmp(token, "&") == 0))) {
             if (token) internal_free(token);
             return 2;  // Signal that terminator was found (or end of data)
         }
-        if (strcmp(token, ",") == 0) {
+        if (!is_quoted && strcmp(token, ",") == 0) {
             internal_free(token);
             continue;
         }
 
-        // Check for repeat count (e.g., "5*0.0")
-        char value_str[256];
+        // Check for repeat count (e.g., "5*0.0" or "2*'long string'")
+        const char *value_str = NULL;
+        char *owned_constant = NULL;
         int repeat_count = 1;
-        if (parse_repeat_count(token, &repeat_count, value_str, sizeof(value_str))) {
+        if (!is_quoted && parse_repeat_count(token, &repeat_count, &value_str)) {
             // In r*c the constant c follows the '*' without blanks; a
             // character constant c is read as a delimited string
             if (value_str[0] == '\0' && *line_ptr &&
                     (**line_ptr == '\'' || **line_ptr == '"')) {
-                char *constant = read_token_nml(reader, line_buf, line_ptr,
-                                                line_len, read_len);
-                strncpy(value_str, constant, sizeof(value_str) - 1);
-                value_str[sizeof(value_str) - 1] = '\0';
-                internal_free(constant);
+                owned_constant = read_token_nml(reader, line_buf, line_ptr,
+                                                line_len, read_len, NULL);
+                if (owned_constant) {
+                    value_str = owned_constant;
+                }
             }
             // Validate repeat count
             if (repeat_count <= 0) {
+                internal_free(owned_constant);
                 internal_free(token);
                 internal_free(*line_buf);
                 nml_read_error(iostat, iomsg, iomsg_len, 5014,  // LFORTRAN_IOSTAT_NML_INVALID_REPEAT
@@ -24422,6 +24555,7 @@ static int nml_read_values(nml_reader_t *reader, char **line_buf, char **line_pt
             }
             // Check that repeat count doesn't overflow array bounds
             if (enforce_bounds && it->elem_idx + repeat_count > it->total_size) {
+                internal_free(owned_constant);
                 internal_free(token);
                 internal_free(*line_buf);
                 nml_read_error(iostat, iomsg, iomsg_len, 5015,  // LFORTRAN_IOSTAT_NML_INDEX_OUT_OF_BOUNDS
@@ -24436,6 +24570,7 @@ static int nml_read_values(nml_reader_t *reader, char **line_buf, char **line_pt
                     break;
                 }
             }
+            internal_free(owned_constant);
         } else {
             // No repeat count - single value
             parse_nml_value(token, it->items[it->item_idx], it->value_idx);
@@ -24486,12 +24621,12 @@ static void namelist_read_impl(nml_reader_t *reader, int32_t *iostat, char *ioms
     bool found_group = false;
     while ((read_len = nml_getline(reader, &line_buf, &line_len)) != -1) {
         line_ptr = line_buf;
-        token = read_token_nml(reader, &line_buf, &line_ptr, &line_len, &read_len);
+        token = read_token_nml(reader, &line_buf, &line_ptr, &line_len, &read_len, NULL);
         if (!token) continue;
 
         if (strcmp(token, "&") == 0 || strcmp(token, "$") == 0) {
             internal_free(token);
-            token = read_token_nml(reader, &line_buf, &line_ptr, &line_len, &read_len);
+            token = read_token_nml(reader, &line_buf, &line_ptr, &line_len, &read_len, NULL);
             if (token) {
                 to_lowercase(token);
                 if (strcmp(token, group->group_name) == 0) {
@@ -24515,7 +24650,7 @@ static void namelist_read_impl(nml_reader_t *reader, int32_t *iostat, char *ioms
 
     // Parse name=value pairs
     while (1) {
-        token = read_token_nml(reader, &line_buf, &line_ptr, &line_len, &read_len);
+        token = read_token_nml(reader, &line_buf, &line_ptr, &line_len, &read_len, NULL);
         if (!token) {
             internal_free(line_buf);
             nml_read_error(iostat, iomsg, iomsg_len, 5011, "Unexpected end of namelist");
@@ -24523,11 +24658,24 @@ static void namelist_read_impl(nml_reader_t *reader, int32_t *iostat, char *ioms
         }
 
         // Check for terminator
-        if (strcmp(token, "/") == 0 ||
-            (strcmp(token, "&") == 0 && (token = read_token_nml(reader, &line_buf, &line_ptr, &line_len, &read_len)) &&
-             strcmp(token, "end") == 0)) {
+        if (strcmp(token, "/") == 0) {
             internal_free(token);
             break;
+        }
+        if (strcmp(token, "&") == 0) {
+            internal_free(token);
+            token = read_token_nml(reader, &line_buf, &line_ptr, &line_len, &read_len, NULL);
+            if (token) {
+                to_lowercase(token);
+                bool is_end = (strcmp(token, "end") == 0);
+                internal_free(token);
+                if (is_end) {
+                    break;
+                }
+            }
+            internal_free(line_buf);
+            nml_read_error(iostat, iomsg, iomsg_len, 5011, "Unexpected end of namelist");
+            return;
         }
 
         // Skip comma separators (they're optional between assignments)
@@ -24540,11 +24688,11 @@ static void namelist_read_impl(nml_reader_t *reader, int32_t *iostat, char *ioms
         to_lowercase(token);
         char *name = token;
 
-        // Parse array subscript if present
-        char base_name[256];
+        // Parse array subscript if present (splits name in-place)
         nml_section_t section;
         bool has_section = false;
-        const char *subscripts = parse_array_subscript(name, base_name);
+        const char *subscripts = parse_array_subscript(name);
+        const char *base_name = name;
 
         // Find matching item using base name
         lfortran_nml_item_t *item = NULL;
@@ -24563,27 +24711,31 @@ static void namelist_read_impl(nml_reader_t *reader, int32_t *iostat, char *ioms
         }
 
         if (!item && derived_count == 0) {
+            char err_name[256];
+            snprintf(err_name, sizeof(err_name), "%s", base_name);
             internal_free(name);
             internal_free(line_buf);
             nml_read_error(iostat, iomsg, iomsg_len, 5012,
-                "Unknown variable '%s' in namelist", base_name);
+                "Unknown variable '%s' in namelist", err_name);
             return;
         }
         if (item && subscripts) {
             has_section = true;
             if (!parse_nml_section(subscripts, item, &section)) {
                 // Invalid subscript or array index out of bounds
+                char err_name[256];
+                snprintf(err_name, sizeof(err_name), "%s", base_name);
                 internal_free(name);
                 internal_free(line_buf);
                 nml_read_error(iostat, iomsg, iomsg_len, 5015,  // LFORTRAN_IOSTAT_NML_INDEX_OUT_OF_BOUNDS
-                    "Array index out of bounds in namelist '%s'", base_name);
+                    "Array index out of bounds in namelist '%s'", err_name);
                 return;
             }
         }
         internal_free(name);
 
         // Expect '='
-        token = read_token_nml(reader, &line_buf, &line_ptr, &line_len, &read_len);
+        token = read_token_nml(reader, &line_buf, &line_ptr, &line_len, &read_len, NULL);
         if (!token || strcmp(token, "=") != 0) {
             internal_free(token);
             internal_free(line_buf);

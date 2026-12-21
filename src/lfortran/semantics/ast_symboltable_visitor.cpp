@@ -10564,7 +10564,14 @@ public:
                 }
                 ASR::Function_t *func = ASRUtils::trait_method_function(proc_sym);
                 if (!func) {
-                    trait_error("a type-bound binding must name a procedure", loc);
+                    diag.add(diag::Diagnostic(
+                        "a type-bound binding must name a procedure",
+                        diag::Level::Error, diag::Stage::Semantic, {
+                            diag::Label("", {loc})}));
+                    if (compiler_options.continue_compilation) {
+                        continue;
+                    }
+                    throw SemanticAbort();
                 }
                 // A generic binding's specific procedure is owned by its
                 // Template; the type's scope names it through an import, which
