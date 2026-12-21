@@ -164,6 +164,12 @@ public:
           return;
       }
 
+      if (ASR::is_a<ASR::TypeParameter_t>(*ASRUtils::extract_type(source_type))
+           || ASR::is_a<ASR::TypeParameter_t>(*ASRUtils::extract_type(dest_type))) {
+          // A deferred type parameter has no implicit cast to or from another type.
+          return;
+      }
+
       if (ASR::is_a<ASR::FunctionType_t>(*ASRUtils::extract_type(source_type))
           && ASR::is_a<ASR::FunctionType_t>(*ASRUtils::extract_type(dest_type))) {
           // FunctionType-to-FunctionType reconciliation is handled in

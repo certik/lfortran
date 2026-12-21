@@ -1,0 +1,13 @@
+{
+    "basename": "asr-continue_compilation_traits_generic_constructor-c4fe8d2",
+    "cmd": "lfortran --semantics-only --continue-compilation --no-color {infile}",
+    "infile": "tests/errors/continue_compilation_traits_generic_constructor.f90",
+    "infile_hash": "ed3e8d1800e5454d0ed7b40b8fafb4e45a4bbaf0e40588b639100ca8",
+    "outfile": null,
+    "outfile_hash": null,
+    "stdout": null,
+    "stdout_hash": null,
+    "stderr": "asr-continue_compilation_traits_generic_constructor-c4fe8d2.stderr",
+    "stderr_hash": "9735f5d323acb6a308225c6af5e9a5a180603ae3e473dc0740b79564",
+    "returncode": 1
+}

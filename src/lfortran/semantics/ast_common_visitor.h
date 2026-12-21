@@ -19733,6 +19733,9 @@ public:
             scalar, type_declaration, true);
         if (ASR::is_a<ASR::StructType_t>(*scalar)) {
             type_str = "type(" + type_str + ")";
+        } else if (ASR::is_a<ASR::TypeParameter_t>(*scalar)) {
+            ASR::TypeParameter_t* tp = ASR::down_cast<ASR::TypeParameter_t>(scalar);
+            type_str = (tp->m_is_class ? "class(" : "type(") + type_str + ")";
         }
         ASR::dimension_t* dims = nullptr;
         size_t rank = ASRUtils::extract_dimensions_from_ttype(type, dims);
@@ -50359,6 +50362,37 @@ public:
                         Level::Error, Stage::Semantic, {
                             Label("", {args[i].m_value->base.loc})}));
                     throw SemanticAbort();
+                }
+                if (ASR::is_a<ASR::TypeParameter_t>(*member_scalar)
+                        || ASR::is_a<ASR::TypeParameter_t>(*arg_scalar)
+                        || ASR::is_a<ASR::TraitObjectType_t>(*member_scalar)
+                        || ASR::is_a<ASR::TraitObjectType_t>(*arg_scalar)) {
+                    if (!ASRUtils::check_equal_type(member_scalar, arg_scalar,
+                            nullptr, args[i].m_value)) {
+                        std::string member_name = ASRUtils::symbol_name(member_sym);
+                        ASR::Variable_t* member_var = ASR::is_a<ASR::Variable_t>(
+                            *member_sym) ? ASR::down_cast<ASR::Variable_t>(
+                                member_sym) : nullptr;
+                        std::string member_type_name = member_var
+                            ? struct_component_type_to_str(member_var)
+                            : fortran_type_to_str(member_type, nullptr);
+                        ASR::symbol_t* arg_decl = ASR::is_a<ASR::StructType_t>(*arg_scalar)
+                            ? ASRUtils::get_struct_sym_from_struct_expr(args[i].m_value)
+                            : nullptr;
+                        std::string arg_type_name = fortran_type_to_str(
+                            ASRUtils::expr_type(args[i].m_value), arg_decl);
+                        diag.add(Diagnostic("type mismatch in structure constructor: value of type "
+                            + arg_type_name
+                            + " cannot be the value of component '" + member_name
+                            + "' of type " + member_type_name,
+                            Level::Error, Stage::Semantic, {
+                                Label("", {args[i].m_value->base.loc})}));
+                        if (!compiler_options.continue_compilation) {
+                            throw SemanticAbort();
+                        }
+                        args.p[i].m_value = nullptr;
+                    }
+                    continue;
                 }
                 ImplicitCastRules::set_converted_value(al, loc,
                     &args.p[i].m_value, arg_type, member_type, diag);
