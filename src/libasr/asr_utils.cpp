@@ -9562,7 +9562,6 @@ bool runtime_trait_method_supported(const ASR::Function_t &method)
     auto *generic = trait_method_template(method);
     if (!generic) return runtime_trait_concrete_signature(method, {});
     if (generic->n_args && !generic->m_args) return false;
-    if (!method.m_return_var) return runtime_trait_open_subroutine(method, *generic);
     // Closed binders expand to one concrete member signature per tuple.
     auto tuples = trait_member_tuples(*generic);
     if (!tuples.empty()) {
@@ -9572,6 +9571,7 @@ bool runtime_trait_method_supported(const ASR::Function_t &method)
         }
         return true;
     }
+    if (!method.m_return_var) return runtime_trait_open_subroutine(method, *generic);
     // Trait parameters (E10) are erased to descriptors the caller passes; a
     // message with one has only trait parameters.
     size_t n_trait_parameters = 0;

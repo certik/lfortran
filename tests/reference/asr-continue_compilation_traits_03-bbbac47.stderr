@@ -25,22 +25,6 @@ semantic error: Dummy argument 'method' not defined
     | ...^^^^^^^^^^^^^^^^^^ 
 
 semantic error: runtime dispatch for this trait method signature is not implemented yet
-   --> tests/errors/continue_compilation_traits_03.f90:123:9
-    |
-123 |         class(ISubroutineMember), intent(in) :: method
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
-
-semantic error: Dummy argument 'method' not defined
-   --> tests/errors/continue_compilation_traits_03.f90:122:5 - 124:18
-    |
-122 |        subroutine use_subroutine(method)
-    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
-...
-    |
-124 |        end subroutine
-    | ...^^^^^^^^^^^^^^^^^^ 
-
-semantic error: runtime dispatch for this trait method signature is not implemented yet
    --> tests/errors/continue_compilation_traits_03.f90:126:9
     |
 126 |         class(IMutableMember), intent(in) :: method
@@ -166,6 +150,22 @@ semantic error: 'bare' must be a module procedure or an external procedure with 
 529 |         procedure :: bare
     |         ^^^^^^^^^^^^^^^^^^ 
 
+semantic error: runtime dispatch for this trait method signature is not implemented yet
+   --> tests/errors/continue_compilation_traits_03.f90:561:9
+    |
+561 |         class(IOpenSub), intent(in) :: obj
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
+
+semantic error: Dummy argument 'obj' not defined
+   --> tests/errors/continue_compilation_traits_03.f90:560:5 - 562:18
+    |
+560 |        subroutine use_open_sub(obj)
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+    |
+562 |        end subroutine
+    | ...^^^^^^^^^^^^^^^^^^ 
+
 semantic error: move_alloc of a scalar with runtime trait components is not implemented yet
   --> tests/errors/continue_compilation_traits_03.f90:31:9
    |
@@ -231,3 +231,9 @@ semantic error: runtime generic trait implementations outside module scope are n
     |
 322 |     call consume(p)
     |                  ^ 
+
+semantic error: dispatching a generic trait subroutine with deferred type arguments is not implemented yet
+   --> tests/errors/continue_compilation_traits_03.f90:565:9
+    |
+565 |         call obj%integrate{R}()
+    |         ^^^^^^^^^^^^^^^^^^^^^^^ 

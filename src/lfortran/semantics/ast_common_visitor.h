@@ -42909,6 +42909,10 @@ public:
                     closed ? nullptr : &open_result);
             }
             if (!member_types.empty() && ASR::is_a<ASR::TypeParameter_t>(*member_types[0])) {
+                if (!is_function) {
+                    trait_call_error("dispatching a generic trait subroutine with "
+                        "deferred type arguments is not implemented yet", loc);
+                }
                 tmp = make_trait_deferred_call(*contract, runtime_slot, member_types,
                     receiver, args, *signature, loc);
                 return true;
@@ -42920,8 +42924,9 @@ public:
                 runtime_slot = ASRUtils::trait_member_slot(*contract, runtime_slot,
                     member_types.data(), member_types.size());
                 LCOMPILERS_ASSERT((size_t)runtime_slot < contract->n_slots);
-                result = ASRUtils::expr_type(ASRUtils::trait_method_function(
-                    contract->m_slots[runtime_slot].m_procedure)->m_return_var);
+                auto *slot_return = ASRUtils::trait_method_function(
+                    contract->m_slots[runtime_slot].m_procedure)->m_return_var;
+                result = slot_return ? ASRUtils::expr_type(slot_return) : nullptr;
             }
             callee = ASRUtils::import_trait_slot(al, *contract, runtime_slot,
                 current_scope, name, loc);

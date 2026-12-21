@@ -538,3 +538,30 @@ contains
         local_total = 2
     end function
 end module
+
+! Open/unbounded generic subroutines on runtime trait objects and deferred
+! calls to closed-binder generic trait subroutines remain rejected cleanly.
+module traits_runtime_generic_subroutine_boundary
+    implicit none
+    abstract interface :: IOpenSub
+        subroutine run{T}(self, x)
+            type(itself), intent(in), pass :: self
+            type(T), intent(in) :: x
+        end subroutine run
+    end interface
+    abstract interface :: IRealOnly
+        real(8)
+    end interface
+    abstract interface :: IOrbitSub
+        subroutine integrate{IRealOnly :: R}()
+        end subroutine integrate
+    end interface
+contains
+    subroutine use_open_sub(obj)
+        class(IOpenSub), intent(in) :: obj
+    end subroutine
+    subroutine forward_closed_sub{IRealOnly :: R}(obj)
+        class(IOrbitSub), intent(in) :: obj
+        call obj%integrate{R}()
+    end subroutine
+end module
