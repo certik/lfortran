@@ -330,10 +330,19 @@ builtin macro values, not parser diagnostic remapping.
 
 ### Compiler feature selections
 
-* `-O<level>`, Optimization level: `0` (default), `1`, `2`, `3`, `s` (optimize for size), or `fast` (alias for `--fast`). Without `-O` or with `-O0`, the LLVM backend runs no IR optimizations (WebAssembly targets keep LLVM's default code generation level so the number of locals per function stays within engine limits). Levels `-O1`, `-O2`, `-O3`, and `-Os` wire directly to LLVM optimization levels while keeping runtime array bounds checking on (`--no-array-bounds-checking` to disable), preserving IEEE floating-point semantics (no fast-math), and targeting a portable CPU (no `--cpu=native`). When repeated, the last `-O` flag wins.
+LFortran is meant to be used with no options at all: the default build is a
+debug configuration with runtime checks (including array bounds checking) on.
+For a release build, pass `--fast`; add `--no-fast-math` if the code does not
+work with fast math (it then keeps IEEE `NaN`/`Inf` semantics); use
+`--fast-safe` for `--fast`-style optimizations with every runtime check kept
+on. The `-O<level>` option exists mainly because many build tools (CMake and
+others) pass it; it is accepted and wired to the corresponding LLVM settings,
+but the options above are the recommended ones.
+
 * `--fast`, Optimize for best performance on the host CPU (disable strict standard compliance; alias: `-Ofast`). Runs LLVM `-O3` plus ASR fast passes and implies native CPU selection (`--cpu=native`) unless `--arch`, `--cpu`, `--tune`, or `--target` is specified. Runtime checks are off (`--array-bounds-checking` to enable), and LLVM is told that the corresponding errors cannot happen (`nsw`, `noalias`, TBAA, and fast-math `nnan`/`ninf`; pass `--no-fast-math` to preserve IEEE `NaN`/`Inf` semantics).
 * `--fast-safe`, The optimizations of `--fast`, with every runtime check still on. LLVM is not told that a runtime error cannot happen, so a failing check is reported instead of becoming undefined behavior. It selects the native CPU the same way `--fast` does. It cannot be combined with `--fast` or `-Ofast`. `--array-bounds-checking` and `--no-array-bounds-checking` override the check either mode would select.
 * `--no-fast-math`, Disable fast-math optimizations (preserve IEEE `NaN`/`Inf` semantics) when using `--fast` or `-Ofast`.
+* `-O<level>`, Optimization level: `0` (default), `1`, `2`, `3`, `s` (optimize for size), or `fast` (alias for `--fast`). Accepted mainly for compatibility with build tools that pass it (CMake, for example, often passes `-O2`); prefer `--fast` for release builds. Without `-O` or with `-O0`, the LLVM backend runs no IR optimizations (WebAssembly targets keep LLVM's default code generation level so the number of locals per function stays within engine limits). Levels `-O1`, `-O2`, `-O3`, and `-Os` wire directly to LLVM optimization levels while keeping runtime array bounds checking on (`--no-array-bounds-checking` to disable), preserving IEEE floating-point semantics (no fast-math), and targeting a portable CPU (no `--cpu=native`). When repeated, the last `-O` flag wins.
 * `--implicit-argument-casting`, Allow implicit argument casting; `--no-implicit-argument-casting` disables it
 * `--default-integer-kind=<kind>`, Kind of the default integer type (`4` or `8`). Kind 8 also selects `--descriptor-index-64`
 * `--default-real-kind=<kind>`, Kind of the default real type (`4` or `8`). Double precision stays kind 8

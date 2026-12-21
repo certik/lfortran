@@ -517,10 +517,6 @@ namespace LCompilers::CommandLineInterface {
             "Temporary spellings of linker options")->allow_extra_args(false)->group(group_hidden);
         CLI::Option *f_option = app.add_option("-f", f_flags,
             "Temporary spellings of code generation and kind options")->allow_extra_args(false)->group(group_hidden);
-        app.add_option("-O", opts.O_flags,
-            "Optimization level: 0 (default), 1, 2, 3, s (size), or fast (alias for --fast). "
-            "Levels 1-3 and s keep bounds checking on, preserve IEEE math, and target a portable CPU")
-            ->allow_extra_args(false)->check(CLI::IsMember({"0", "1", "2", "3", "s", "fast"}));
         app.add_option("--fpe-trap", fpe_traps_str, "Enable floating point exception trapping. Comma-separated list of: invalid, zero, overflow, underflow, inexact, denormal");
 
         // LFortran specific options
@@ -708,9 +704,15 @@ namespace LCompilers::CommandLineInterface {
         CLI::Option *print_leading_space_opt = app.add_flag("--print-leading-space", compiler_options.print_leading_space, "Print leading white space if format is unspecified")->group(group_miscellaneous_options);
         app.add_flag("--interactive-parse", compiler_options.interactive, "Use interactive parse")->group(group_miscellaneous_options);
         app.add_flag("--verbose", compiler_options.po.verbose, "Print debugging statements")->group(group_miscellaneous_options);
-        app.add_flag("--fast", compiler_options.po.fast, "Best performance (disable strict standard compliance; alias: -Ofast)")->group(group_miscellaneous_options);
+        app.add_flag("--fast", compiler_options.po.fast, "Best performance; the recommended release mode (disable strict standard compliance; alias: -Ofast)")->group(group_miscellaneous_options);
         app.add_flag("--fast-safe", compiler_options.po.fast_safe, "Optimizations of --fast, with runtime checks on")->group(group_miscellaneous_options);
         app.add_flag("--no-fast-math", compiler_options.po.no_fast_math, "Disable fast-math optimizations (preserve NaN/Inf semantics)")->group(group_miscellaneous_options);
+        app.add_option("-O", opts.O_flags,
+            "Optimization level accepted for compatibility with build tools that pass it "
+            "(0, 1, 2, 3, s, or fast, an alias for --fast); prefer --fast for release builds. "
+            "Levels 1-3 and s keep bounds checking on, preserve IEEE math, and target a portable CPU")
+            ->allow_extra_args(false)->group(group_miscellaneous_options)
+            ->check(CLI::IsMember({"0", "1", "2", "3", "s", "fast"}));
         CLI::Option *realloc_lhs_opt = app.add_flag("--realloc-lhs-arrays", arg_realloc_lhs, "Reallocate left hand side automatically for arrays")->group(group_miscellaneous_options);
         CLI::Option *no_realloc_lhs_opt = app.add_flag("--no-realloc-lhs-arrays", arg_no_realloc_lhs, "Do not reallocate left hand side automatically for arrays")->group(group_miscellaneous_options);
         CLI::Option *disable_realloc_lhs_opt = app.add_flag("--disable-realloc-lhs-arrays", arg_disable_realloc_lhs, "Deprecated spelling of --no-realloc-lhs-arrays")->group(group_hidden);
