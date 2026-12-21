@@ -6701,6 +6701,7 @@ ASR::GenericTypeInstance_t *generic_type_instance(const ASR::Struct_t &x);
 // only its components; each instance of the enclosing generic replaces it
 // with the instance of its unit for the bound type arguments.
 bool is_symbolic_generic_instance(const ASR::Struct_t &x);
+bool is_symbolic_generic_type_argument(ASR::ttype_t *type, ASR::symbol_t *declaration);
 // The definition Struct of the package `x`, or nullptr when `x` is not one.
 ASR::Struct_t *generic_type_definition(const ASR::Template_t &x);
 // The package `symbol` resolves to past imports, or nullptr.

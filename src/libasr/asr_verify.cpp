@@ -6180,7 +6180,10 @@ public:
     // the enclosing instance `metadata`. Evidence is not compared: a symbolic
     // argument carries none, and a concrete argument records its own.
     static bool symbolic_component_instance(const Template_t &package,
-            const GenericTypeInstance_t &metadata, const Struct_t &symbolic,
+            const Struct_t &enclosing_definition,
+            const GenericTypeInstance_t &metadata,
+            const Struct_t &enclosing_instance,
+            const Struct_t &symbolic,
             const Struct_t &concrete) {
         if (ASRUtils::is_symbolic_generic_instance(concrete)) return false;
         auto *symbolic_meta = ASRUtils::generic_type_instance(symbolic);
@@ -6211,11 +6214,30 @@ public:
                     }
                 }
                 if (!found) return false;
-            } else if (!ASRUtils::trait_type_argument_equal(
-                    {symbolic_argument.m_type, symbolic_argument.m_type_declaration},
-                    {concrete_argument.m_type,
-                        concrete_argument.m_type_declaration})) {
-                return false;
+            } else {
+                ASR::symbol_t *sym_decl = symbolic_argument.m_type_declaration
+                    ? ASRUtils::symbol_get_past_external(symbolic_argument.m_type_declaration)
+                    : nullptr;
+                ASR::symbol_t *conc_decl = concrete_argument.m_type_declaration
+                    ? ASRUtils::symbol_get_past_external(concrete_argument.m_type_declaration)
+                    : nullptr;
+                if (sym_decl && ASR::is_a<Struct_t>(*sym_decl) &&
+                        ASRUtils::is_symbolic_generic_instance(*ASR::down_cast<Struct_t>(sym_decl))) {
+                    if (!conc_decl || !ASR::is_a<Struct_t>(*conc_decl) ||
+                            !symbolic_component_instance(package, enclosing_definition,
+                                metadata, enclosing_instance,
+                                *ASR::down_cast<Struct_t>(sym_decl),
+                                *ASR::down_cast<Struct_t>(conc_decl))) {
+                        return false;
+                    }
+                } else if (sym_decl && sym_decl == &enclosing_definition.base) {
+                    if (conc_decl != &enclosing_instance.base) return false;
+                } else if (!ASRUtils::trait_type_argument_equal(
+                        {symbolic_argument.m_type, symbolic_argument.m_type_declaration},
+                        {concrete_argument.m_type,
+                            concrete_argument.m_type_declaration})) {
+                    return false;
+                }
             }
         }
         return true;
@@ -6332,7 +6354,8 @@ public:
                     ASRUtils::is_symbolic_generic_instance(
                         *ASR::down_cast<Struct_t>(original))) {
                 return ASR::is_a<Struct_t>(*copy) && symbolic_component_instance(
-                    package, metadata, *ASR::down_cast<Struct_t>(original),
+                    package, definition_struct, metadata, x,
+                    *ASR::down_cast<Struct_t>(original),
                     *ASR::down_cast<Struct_t>(copy));
             }
             return original == &definition_struct.base ? copy == &x.base : copy == original;

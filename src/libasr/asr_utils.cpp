@@ -8283,6 +8283,28 @@ ASR::symbol_t *trait_type_parameter(ASR::expr_t *value)
         // interface mentions the binders of the generic declaring it.
         scope = ASR::is_a<ASR::Variable_t>(*callee) ? symbol_parent_symtab(callee)
             : symbol_symtab(callee);
+    } else if (ASR::is_a<ASR::StructInstanceMember_t>(*value)) {
+        auto *member = ASR::down_cast<ASR::StructInstanceMember_t>(value);
+        ASR::expr_t *base = member->m_v;
+        while (base) {
+            if (ASR::is_a<ASR::StructInstanceMember_t>(*base)) {
+                base = ASR::down_cast<ASR::StructInstanceMember_t>(base)->m_v;
+            } else if (ASR::is_a<ASR::ArrayItem_t>(*base)) {
+                base = ASR::down_cast<ASR::ArrayItem_t>(base)->m_v;
+            } else {
+                break;
+            }
+        }
+        if (base && ASR::is_a<ASR::Var_t>(*base)) {
+            scope = symbol_parent_symtab(symbol_get_past_external(
+                ASR::down_cast<ASR::Var_t>(base)->m_v));
+        }
+        if (!scope) {
+            ASR::symbol_t *mem_sym = symbol_get_past_external(member->m_m);
+            if (mem_sym) {
+                scope = symbol_parent_symtab(mem_sym);
+            }
+        }
     } else if (ASR::is_a<ASR::DeferredMethodCall_t>(*value)) {
         // Its binder-typed result is a type argument of the call, declared
         // where its object is.
@@ -11639,6 +11661,27 @@ ASR::GenericTypeInstance_t *generic_type_instance(const ASR::Struct_t &x)
     return ASR::down_cast<ASR::GenericTypeInstance_t>(x.m_generic);
 }
 
+bool is_symbolic_generic_type_argument(ASR::ttype_t *type, ASR::symbol_t *declaration)
+{
+    if (type && ASR::is_a<ASR::TypeParameter_t>(*type)) return true;
+    ASR::symbol_t *decl = declaration ? symbol_get_past_external(declaration) : nullptr;
+    if (decl && ASR::is_a<ASR::Struct_t>(*decl)) {
+        auto *st = ASR::down_cast<ASR::Struct_t>(decl);
+        if (generic_type_definition_metadata(*st)) return true;
+        if (st->m_symtab && st->m_symtab->parent && st->m_symtab->parent->asr_owner &&
+                ASR::is_a<ASR::symbol_t>(*st->m_symtab->parent->asr_owner)) {
+            auto *owner = ASR::down_cast<ASR::symbol_t>(st->m_symtab->parent->asr_owner);
+            if (ASR::is_a<ASR::Template_t>(*owner) &&
+                    std::string(ASR::down_cast<ASR::Template_t>(owner)->m_name) ==
+                        std::string(st->m_name)) {
+                return true;
+            }
+        }
+        if (is_symbolic_generic_instance(*st)) return true;
+    }
+    return false;
+}
+
 bool is_symbolic_generic_instance(const ASR::Struct_t &x)
 {
     auto *instance = generic_type_instance(x);
@@ -11649,8 +11692,8 @@ bool is_symbolic_generic_instance(const ASR::Struct_t &x)
         return false;
     }
     for (size_t i = 0; i < instance->n_arguments; i++) {
-        if (instance->m_arguments[i].m_type &&
-                ASR::is_a<ASR::TypeParameter_t>(*instance->m_arguments[i].m_type)) return true;
+        if (is_symbolic_generic_type_argument(instance->m_arguments[i].m_type,
+                instance->m_arguments[i].m_type_declaration)) return true;
     }
     return false;
 }

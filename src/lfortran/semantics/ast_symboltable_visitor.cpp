@@ -11723,6 +11723,11 @@ public:
             definition->m_generic = ASR::down_cast<ASR::struct_generic_t>(
                 ASR::make_GenericTypeDefinition_t(al, generic.base.base.loc,
                     binders.p, binders.size(), nullptr, 0));
+            // Populate members of any self-referential symbolic instances
+            // created while the type's own components were being declared
+            // (e.g. `type(Node{U, T}), allocatable :: next`).
+            populate_deferred_symbolic_instances(scope, *definition,
+                generic.base.base.loc);
             // The nominal definition is now available to an equality such as
             // ISubject(ObsType=Display{U}); no symbolic instance is created.
             ASR::Template_t *parent_package = definition->m_parent

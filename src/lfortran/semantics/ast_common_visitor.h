@@ -16817,7 +16817,11 @@ public:
                 auto *declaration = member->m_type_declaration
                     ? ASRUtils::symbol_get_past_external(member->m_type_declaration) : nullptr;
                 if (declaration && ASR::is_a<ASR::Struct_t>(*declaration)) {
-                    check_layout(ASR::down_cast<ASR::Struct_t>(declaration));
+                    auto *decl_struct = ASR::down_cast<ASR::Struct_t>(declaration);
+                    check_layout(decl_struct);
+                    if (auto *meta = ASRUtils::generic_type_instance(*decl_struct)) {
+                        check_layout(ASRUtils::generic_instance_definition(*meta));
+                    }
                 }
             }
             active.erase(type);
@@ -25090,6 +25094,13 @@ public:
             der_type = ASR::down_cast<ASR::Struct_t>(v);
         }
         ASR::symbol_t* member = der_type->m_symtab->get_symbol(var_name);
+        if (member == nullptr && is_body_visitor &&
+                ASRUtils::generic_type_instance(*der_type) &&
+                !ASRUtils::is_symbolic_generic_instance(*der_type) &&
+                !generic_instance_completions.completed.count(der_type)) {
+            complete_generic_instance(*der_type);
+            member = der_type->m_symtab->get_symbol(var_name);
+        }
         if( member != nullptr ) {
             scope = der_type->m_symtab;
         } else if( der_type->m_parent != nullptr ) {
@@ -45051,12 +45062,13 @@ public:
         if (!symbol) {
             trait_call_error("Derived type '" + name + "' is not defined", loc);
         }
+        ASR::Template_t *package = ASRUtils::generic_type_package(symbol);
         ASR::symbol_t *definition = ASRUtils::symbol_get_past_external(symbol);
-        if (definition && ASR::is_a<ASR::Struct_t>(*definition)) {
+        if (!package && definition && ASR::is_a<ASR::Struct_t>(*definition)) {
             auto *structure = ASR::down_cast<ASR::Struct_t>(definition);
             auto *metadata = ASRUtils::generic_type_definition_metadata(*structure);
             ASR::Template_t *enclosing_package = nullptr;
-            if (!metadata && structure->m_symtab && structure->m_symtab->parent &&
+            if (structure->m_symtab && structure->m_symtab->parent &&
                     structure->m_symtab->parent->asr_owner &&
                     ASR::is_a<ASR::symbol_t>(*structure->m_symtab->parent->asr_owner) &&
                     ASR::is_a<ASR::Template_t>(*ASR::down_cast<ASR::symbol_t>(
@@ -45091,13 +45103,11 @@ public:
                      ASRUtils::symbol_parent_symtab(arg_decl)->parent ==
                          ASRUtils::symbol_parent_symtab(param_decl)));
             }
-            if (!identity) {
-                trait_call_error("inside its definition, generic type '" + name +
-                    "' can only be applied to its own parameters in this prototype", loc);
+            if (identity) {
+                return symbol;
             }
-            return symbol;
+            package = enclosing_package;
         }
-        ASR::Template_t *package = ASRUtils::generic_type_package(symbol);
         if (!package) {
             trait_call_error("'" + name + "' is not a generic derived type", loc);
         }
@@ -45230,6 +45240,12 @@ public:
     // Generic type definitions whose symbolic component instances are being
     // substituted. A component that names one of them is not bound again.
     std::set<ASR::symbol_t*> generic_types_binding_components;
+    // Concrete generic instances currently having their components created,
+    // so cyclic component references do not complete them prematurely.
+    std::set<ASR::Struct_t*> generic_instances_creating;
+    // Maximum nesting depth of each generic definition currently undergoing
+    // completion, preventing infinite recursion for divergent self-applications.
+    std::map<ASR::Struct_t*, size_t> active_generic_completion_depth;
 
     // Instances live in the enclosing unit, not in the nominal declaration
     // that requested them. Remove its transitive dependents before abandoning
@@ -45641,6 +45657,15 @@ public:
             const std::vector<std::pair<ASR::ttype_t*, ASR::symbol_t*>> &arguments,
             const Location &loc) {
         ASR::Struct_t *definition = ASRUtils::generic_type_definition(package);
+        bool definition_incomplete = false;
+        if (!definition) {
+            ASR::symbol_t *def_sym = package.m_symtab->get_symbol(package.m_name);
+            if (def_sym && ASR::is_a<ASR::Struct_t>(*def_sym)) {
+                definition = ASR::down_cast<ASR::Struct_t>(def_sym);
+                definition_incomplete = true;
+            }
+        }
+        LCOMPILERS_ASSERT(definition);
         SymbolTable *target = current_scope;
         while (target && (!target->asr_owner ||
                 !ASR::is_a<ASR::symbol_t>(*target->asr_owner) ||
@@ -45716,7 +45741,8 @@ public:
                             definition->m_name + "'", loc);
                     }
                 }
-            } else {
+            } else if (!ASRUtils::is_symbolic_generic_type_argument(
+                    argument.first, argument.second)) {
                 // A concrete argument is checked as in any instance.
                 generic_type_argument_evidence(package, i, argument, loc);
             }
@@ -45750,7 +45776,11 @@ public:
             }
         }
         Vec<char*> members;
-        members.from_pointer_n_copy(al, definition->m_members, definition->n_members);
+        if (!definition_incomplete) {
+            members.from_pointer_n_copy(al, definition->m_members, definition->n_members);
+        } else {
+            members.reserve(al, 0);
+        }
         ASR::symbol_t *definition_reference = ASRUtils::import_nested_symbol(al,
             &definition->base, scope);
         if (auto *module = ASRUtils::get_sym_module0(&definition->base)) {
@@ -45766,20 +45796,114 @@ public:
             nullptr, nullptr, 0, nullptr, definition->m_is_sealed, nullptr, 0, metadata,
             s2c(al, name)));
         target->add_symbol(name, &instance->base);
-        std::map<std::string, ASR::symbol_t*> symbol_subs;
-        symbol_subs[definition->m_name] = &instance->base;
-        size_t n_diagnostics = diag.diagnostics.size();
-        for (size_t i = 0; i < definition->n_members; i++) {
-            instantiate_symbol(al, scope, type_subs, symbol_subs, definition->m_members[i],
-                definition->m_symtab->get_symbol(definition->m_members[i]), diag);
-        }
-        if (diag.diagnostics.size() > n_diagnostics) {
-            target->erase_symbol(name);
-            throw SemanticAbort();
+        if (!definition_incomplete) {
+            if (!populate_symbolic_instance_members(*instance, *definition,
+                    type_subs, target)) {
+                target->erase_symbol(name);
+                throw SemanticAbort();
+            }
         }
         instance->m_struct_signature = ASRUtils::make_StructType_t_util(al, loc,
             &instance->base, true);
         return &instance->base;
+    }
+
+    // Populates `instance`'s members by instantiating `definition`'s members
+    // with `type_subs`, mapping any symbolic instances already in `target` so
+    // `instantiate_symbol` does not duplicate them into `instance->m_symtab`.
+    bool populate_symbolic_instance_members(ASR::Struct_t &instance,
+            ASR::Struct_t &definition,
+            const std::map<std::string, std::pair<ASR::ttype_t*, ASR::symbol_t*>> &type_subs,
+            SymbolTable *target) {
+        auto *package = ASRUtils::generic_type_package(
+            ASRUtils::get_asr_owner(&definition.base));
+        std::map<std::string, ASR::symbol_t*> symbol_subs;
+        symbol_subs[definition.m_name] = &instance.base;
+        for (const auto &entry : target->get_scope()) {
+            if (!ASR::is_a<ASR::Struct_t>(*entry.second)) continue;
+            auto *other = ASR::down_cast<ASR::Struct_t>(entry.second);
+            if (!ASRUtils::is_symbolic_generic_instance(*other)) continue;
+            ASR::symbol_t *mapped = &other->base;
+            if (package) {
+                auto *other_meta = ASRUtils::generic_type_instance(*other);
+                if (ASRUtils::generic_instance_definition(*other_meta) == &definition) {
+                    std::vector<std::pair<ASR::ttype_t*, ASR::symbol_t*>> sub_args;
+                    for (size_t i = 0; i < other_meta->n_arguments; i++) {
+                        const auto &arg = other_meta->m_arguments[i];
+                        if (arg.m_type && ASR::is_a<ASR::TypeParameter_t>(*arg.m_type)) {
+                            auto bound = type_subs.find(
+                                ASR::down_cast<ASR::TypeParameter_t>(arg.m_type)->m_param);
+                            if (bound != type_subs.end()) {
+                                sub_args.push_back(bound->second);
+                                continue;
+                            }
+                        }
+                        sub_args.push_back({arg.m_type, arg.m_type_declaration});
+                    }
+                    bool is_def = sub_args.size() == package->n_args;
+                    for (size_t i = 0; is_def && i < package->n_args; i++) {
+                        ASR::symbol_t *param = ASRUtils::symbol_get_past_external(
+                            package->m_symtab->get_symbol(package->m_args[i]));
+                        ASR::symbol_t *arg_decl = sub_args[i].second
+                            ? ASRUtils::symbol_get_past_external(sub_args[i].second)
+                            : nullptr;
+                        is_def = sub_args[i].first &&
+                            ASR::is_a<ASR::TypeParameter_t>(*sub_args[i].first) &&
+                            arg_decl == param;
+                    }
+                    if (is_def) mapped = &definition.base;
+                }
+            }
+            symbol_subs[other->m_name] = mapped;
+        }
+        size_t n_diagnostics = diag.diagnostics.size();
+        for (size_t i = 0; i < definition.n_members; i++) {
+            instantiate_symbol(al, instance.m_symtab, type_subs, symbol_subs,
+                definition.m_members[i],
+                definition.m_symtab->get_symbol(definition.m_members[i]), diag);
+        }
+        return diag.diagnostics.size() == n_diagnostics;
+    }
+
+    // Populates the members of self-referential symbolic instances that were
+    // created in `scope` while `definition` was still having its components
+    // declared.
+    void populate_deferred_symbolic_instances(SymbolTable *scope,
+            ASR::Struct_t &definition, const Location &loc) {
+        if (definition.n_members == 0) return;
+        auto *package = ASRUtils::generic_type_package(
+            ASRUtils::get_asr_owner(&definition.base));
+        if (!package) return;
+        std::vector<ASR::Struct_t*> pending;
+        for (const auto &entry : scope->get_scope()) {
+            if (!ASR::is_a<ASR::Struct_t>(*entry.second)) continue;
+            auto *st = ASR::down_cast<ASR::Struct_t>(entry.second);
+            if (!ASRUtils::is_symbolic_generic_instance(*st)) continue;
+            auto *meta = ASRUtils::generic_type_instance(*st);
+            if (ASRUtils::generic_instance_definition(*meta) == &definition &&
+                    st->n_members == 0) {
+                pending.push_back(st);
+            }
+        }
+        for (auto *instance : pending) {
+            auto *meta = ASRUtils::generic_type_instance(*instance);
+            std::map<std::string, std::pair<ASR::ttype_t*, ASR::symbol_t*>> type_subs;
+            for (size_t i = 0; i < package->n_args && i < meta->n_arguments; i++) {
+                type_subs[package->m_args[i]] = {
+                    meta->m_arguments[i].m_type,
+                    meta->m_arguments[i].m_type_declaration
+                };
+            }
+            Vec<char*> members;
+            members.from_pointer_n_copy(al, definition.m_members, definition.n_members);
+            instance->m_members = members.p;
+            instance->n_members = members.size();
+            if (!populate_symbolic_instance_members(*instance, definition,
+                    type_subs, scope)) {
+                throw SemanticAbort();
+            }
+            (void)loc;
+        }
     }
 
     // The conformance of the definition of the symbolic instance `instance`
@@ -45819,7 +45943,10 @@ public:
         SymbolTable *saved_scope = current_scope;
         current_scope = target;
         try {
-            for (auto *structure : symbolic) {
+            std::function<ASR::symbol_t*(ASR::Struct_t*)> resolve_symbolic =
+                [&](ASR::Struct_t *structure) -> ASR::symbol_t* {
+                auto existing = symbols.find(structure->m_name);
+                if (existing != symbols.end()) return existing->second;
                 auto *metadata = ASRUtils::generic_type_instance(*structure);
                 auto *definition = ASRUtils::generic_instance_definition(*metadata);
                 auto *package = ASR::down_cast<ASR::Template_t>(
@@ -45833,6 +45960,29 @@ public:
                         LCOMPILERS_ASSERT(bound != types.end());
                         arguments.push_back(bound->second);
                     } else {
+                        ASR::symbol_t *decl = argument.m_type_declaration
+                            ? ASRUtils::symbol_get_past_external(argument.m_type_declaration)
+                            : nullptr;
+                        if (decl && ASR::is_a<ASR::Struct_t>(*decl)) {
+                            auto *arg_st = ASR::down_cast<ASR::Struct_t>(decl);
+                            if (ASRUtils::is_symbolic_generic_instance(*arg_st) &&
+                                    arg_st->m_symtab->parent == generic.m_symtab) {
+                                ASR::symbol_t *resolved = resolve_symbolic(arg_st);
+                                arguments.push_back({
+                                    ASRUtils::make_StructType_t_util(al, loc, resolved, true),
+                                    resolved});
+                                continue;
+                            }
+                            if (ASRUtils::generic_type_definition_metadata(*arg_st)) {
+                                auto sub = symbols.find(arg_st->m_name);
+                                if (sub != symbols.end()) {
+                                    arguments.push_back({
+                                        ASRUtils::make_StructType_t_util(al, loc, sub->second, true),
+                                        sub->second});
+                                    continue;
+                                }
+                            }
+                        }
                         arguments.push_back({argument.m_type, argument.m_type_declaration});
                     }
                 }
@@ -45855,6 +46005,10 @@ public:
                 }
                 ASR::symbol_t *instance = instantiate_generic_type(*package, arguments, loc);
                 symbols[structure->m_name] = instance;
+                return instance;
+            };
+            for (auto *structure : symbolic) {
+                resolve_symbolic(structure);
             }
         } catch (const SemanticAbort &) {
             current_scope = saved_scope;
@@ -45864,14 +46018,70 @@ public:
     }
 
     // A component of `definition` whose type is a symbolic generic instance
-    // (Entry{U} inside Vector{U}) is bound to the concrete instance of the
-    // enclosing type arguments. The member copy then uses that symbol instead
-    // of duplicating the symbolic struct. A parameter that is still a type
-    // parameter is left unbound.
+    // (Entry{U} inside Vector{U}, or Node{U, T} inside Node{T, U}) is bound
+    // to the concrete instance of the enclosing type arguments. The member
+    // copy then uses that symbol instead of duplicating the symbolic struct.
+    // A parameter that is still a type parameter is left unbound.
     void bind_symbolic_component_instances(ASR::Struct_t &definition,
             const std::map<std::string, std::pair<ASR::ttype_t*, ASR::symbol_t*>> &type_subs,
             std::map<std::string, ASR::symbol_t*> &symbol_subs,
             const Location &loc) {
+        std::function<ASR::symbol_t*(ASR::Struct_t*)> bind_symbolic =
+            [&](ASR::Struct_t *symbolic) -> ASR::symbol_t* {
+            auto found = symbol_subs.find(symbolic->m_name);
+            if (found != symbol_subs.end()) return found->second;
+            auto *metadata = ASRUtils::generic_type_instance(*symbolic);
+            auto *nested_definition = ASRUtils::generic_instance_definition(*metadata);
+            ASR::symbol_t *owner = ASRUtils::get_asr_owner(&nested_definition->base);
+            if (!owner || !ASR::is_a<ASR::Template_t>(*owner)) return nullptr;
+            auto *nested_package = ASR::down_cast<ASR::Template_t>(owner);
+            std::vector<std::pair<ASR::ttype_t*, ASR::symbol_t*>> arguments;
+            for (size_t j = 0; j < metadata->n_arguments; j++) {
+                const auto &argument = metadata->m_arguments[j];
+                if (argument.m_type && ASR::is_a<ASR::TypeParameter_t>(*argument.m_type)) {
+                    auto bound = type_subs.find(ASR::down_cast<ASR::TypeParameter_t>(
+                        argument.m_type)->m_param);
+                    if (bound == type_subs.end() || !bound->second.first ||
+                            ASR::is_a<ASR::TypeParameter_t>(*bound->second.first)) {
+                        return nullptr;
+                    }
+                    arguments.push_back(bound->second);
+                } else {
+                    ASR::symbol_t *decl = argument.m_type_declaration
+                        ? ASRUtils::symbol_get_past_external(argument.m_type_declaration)
+                        : nullptr;
+                    if (decl && ASR::is_a<ASR::Struct_t>(*decl)) {
+                        auto *arg_st = ASR::down_cast<ASR::Struct_t>(decl);
+                        if (ASRUtils::is_symbolic_generic_instance(*arg_st)) {
+                            ASR::symbol_t *resolved = bind_symbolic(arg_st);
+                            if (!resolved) return nullptr;
+                            arguments.push_back({
+                                ASRUtils::make_StructType_t_util(al, loc, resolved, true),
+                                resolved});
+                            continue;
+                        }
+                        if (ASRUtils::generic_type_definition_metadata(*arg_st)) {
+                            auto sub = symbol_subs.find(arg_st->m_name);
+                            if (sub != symbol_subs.end()) {
+                                arguments.push_back({
+                                    ASRUtils::make_StructType_t_util(al, loc, sub->second, true),
+                                    sub->second});
+                                continue;
+                            }
+                        }
+                    }
+                    arguments.push_back({argument.m_type, argument.m_type_declaration});
+                }
+            }
+            if (generic_types_binding_components.count(&nested_definition->base) &&
+                    generic_definition_arguments_nesting_depth(*nested_definition, arguments) > 8) {
+                trait_call_error("infinite recursive generic type instantiation for '" +
+                    std::string(nested_definition->m_name) + "'", loc);
+            }
+            ASR::symbol_t *inst = instantiate_generic_type(*nested_package, arguments, loc);
+            symbol_subs[symbolic->m_name] = inst;
+            return inst;
+        };
         for (size_t i = 0; i < definition.n_members; i++) {
             ASR::symbol_t *component = definition.m_symtab->get_symbol(
                 definition.m_members[i]);
@@ -45883,34 +46093,76 @@ public:
             if (!declared || !ASR::is_a<ASR::Struct_t>(*declared)) continue;
             auto *symbolic = ASR::down_cast<ASR::Struct_t>(declared);
             if (!ASRUtils::is_symbolic_generic_instance(*symbolic)) continue;
-            if (symbol_subs.find(symbolic->m_name) != symbol_subs.end()) continue;
-            auto *metadata = ASRUtils::generic_type_instance(*symbolic);
-            auto *nested_definition = ASRUtils::generic_instance_definition(*metadata);
-            if (generic_types_binding_components.count(&nested_definition->base)) continue;
-            ASR::symbol_t *owner = ASRUtils::get_asr_owner(&nested_definition->base);
-            if (!owner || !ASR::is_a<ASR::Template_t>(*owner)) continue;
-            auto *nested_package = ASR::down_cast<ASR::Template_t>(owner);
-            std::vector<std::pair<ASR::ttype_t*, ASR::symbol_t*>> arguments;
-            bool still_symbolic = false;
-            for (size_t j = 0; j < metadata->n_arguments; j++) {
-                const auto &argument = metadata->m_arguments[j];
-                if (argument.m_type && ASR::is_a<ASR::TypeParameter_t>(*argument.m_type)) {
-                    auto bound = type_subs.find(ASR::down_cast<ASR::TypeParameter_t>(
-                        argument.m_type)->m_param);
-                    if (bound == type_subs.end() || !bound->second.first ||
-                            ASR::is_a<ASR::TypeParameter_t>(*bound->second.first)) {
-                        still_symbolic = true;
-                        break;
-                    }
-                    arguments.push_back(bound->second);
-                } else {
-                    arguments.push_back({argument.m_type, argument.m_type_declaration});
-                }
-            }
-            if (still_symbolic) continue;
-            symbol_subs[symbolic->m_name] = instantiate_generic_type(
-                *nested_package, arguments, loc);
+            bind_symbolic(symbolic);
         }
+    }
+
+    static size_t generic_definition_nesting_depth(const ASR::Struct_t &definition,
+            const ASR::Struct_t &instance) {
+        auto *meta = ASRUtils::generic_type_instance(instance);
+        if (!meta) return 0;
+        size_t max_child = 0;
+        for (size_t i = 0; i < meta->n_arguments; i++) {
+            ASR::symbol_t *decl = meta->m_arguments[i].m_type_declaration
+                ? ASRUtils::symbol_get_past_external(meta->m_arguments[i].m_type_declaration)
+                : nullptr;
+            if (decl && ASR::is_a<ASR::Struct_t>(*decl)) {
+                max_child = std::max(max_child,
+                    generic_definition_nesting_depth(definition,
+                        *ASR::down_cast<ASR::Struct_t>(decl)));
+            }
+        }
+        return max_child + (ASRUtils::generic_instance_definition(*meta) == &definition ? 1 : 0);
+    }
+
+    static size_t generic_definition_arguments_nesting_depth(const ASR::Struct_t &definition,
+            const std::vector<std::pair<ASR::ttype_t*, ASR::symbol_t*>> &arguments) {
+        size_t max_child = 0;
+        for (const auto &argument : arguments) {
+            ASR::symbol_t *decl = argument.second
+                ? ASRUtils::symbol_get_past_external(argument.second) : nullptr;
+            if (decl && ASR::is_a<ASR::Struct_t>(*decl)) {
+                max_child = std::max(max_child,
+                    generic_definition_nesting_depth(definition,
+                        *ASR::down_cast<ASR::Struct_t>(decl)));
+            }
+        }
+        return max_child + 1;
+    }
+
+    bool is_identity_generic_type_application(ASR::Template_t &package,
+            const std::vector<std::pair<ASR::ttype_t*, ASR::symbol_t*>> &arguments) {
+        bool inside = false;
+        for (SymbolTable *s = current_scope; s; s = s->parent) {
+            if (s == package.m_symtab) {
+                inside = true;
+                break;
+            }
+        }
+        if (!inside || arguments.size() != package.n_args) return false;
+        for (size_t i = 0; i < package.n_args; i++) {
+            if (!arguments[i].first ||
+                    !ASR::is_a<ASR::TypeParameter_t>(*arguments[i].first)) {
+                return false;
+            }
+            ASR::symbol_t *param = ASRUtils::symbol_get_past_external(
+                package.m_symtab->get_symbol(package.m_args[i]));
+            ASR::symbol_t *arg_decl = arguments[i].second
+                ? ASRUtils::symbol_get_past_external(arguments[i].second) : nullptr;
+            if (!arg_decl) return false;
+            if (arg_decl == param) continue;
+            if (ASR::is_a<ASR::Variable_t>(*arg_decl) &&
+                    ASR::is_a<ASR::TypeParameter_t>(*ASRUtils::symbol_type(arg_decl)) &&
+                    std::string(ASRUtils::symbol_name(arg_decl)) ==
+                        std::string(ASRUtils::symbol_name(param)) &&
+                    ASRUtils::symbol_parent_symtab(arg_decl) &&
+                    ASRUtils::symbol_parent_symtab(arg_decl)->parent ==
+                        ASRUtils::symbol_parent_symtab(param)) {
+                continue;
+            }
+            return false;
+        }
+        return true;
     }
 
     ASR::symbol_t *instantiate_generic_type(ASR::Template_t &package,
@@ -45922,11 +46174,19 @@ public:
                 argument.first = generic_character_argument(argument.first, loc);
             }
         }
-        ASR::Struct_t *definition = ASRUtils::generic_type_definition(package);
+        if (is_identity_generic_type_application(package, arguments)) {
+            return package.m_symtab->get_symbol(package.m_name);
+        }
         for (const auto &argument : arguments) {
-            if (ASR::is_a<ASR::TypeParameter_t>(*argument.first)) {
+            if (ASRUtils::is_symbolic_generic_type_argument(argument.first, argument.second)) {
                 return symbolic_generic_instance(package, arguments, loc);
             }
+        }
+        ASR::Struct_t *definition = ASRUtils::generic_type_definition(package);
+        if (!definition) {
+            trait_call_error("concrete self-application of generic type '" +
+                std::string(package.m_name) + "' inside its own definition is not "
+                "supported yet", loc);
         }
         SymbolTable *owner = generic_instance_unit_scope(current_scope);
         // The symbol table visitor creates the symbol of a unit after its
@@ -45995,7 +46255,9 @@ public:
             if (!same) continue;
             if (candidate->m_symtab->parent == owner) {
                 defer(*candidate);
-                if (is_body_visitor) complete_generic_instance(*candidate);
+                if (is_body_visitor && !generic_instances_creating.count(candidate)) {
+                    complete_generic_instance(*candidate);
+                }
                 return &candidate->base;
             }
             return ASRUtils::import_nested_symbol(al, &candidate->base, owner);
@@ -46114,6 +46376,7 @@ public:
             parent, nullptr, 0, nullptr, definition->m_is_sealed, nullptr, 0, metadata,
             s2c(al, qualified_name)));
         owner->add_symbol(name, &instance->base);
+        generic_instances_creating.insert(instance);
         std::map<std::string, ASR::symbol_t*> symbol_subs;
         symbol_subs[definition->m_name] = &instance->base;
         bool inserted = generic_types_binding_components.insert(&definition->base).second;
@@ -46121,6 +46384,7 @@ public:
             bind_symbolic_component_instances(*definition, type_subs, symbol_subs, loc);
         } catch (const SemanticAbort &) {
             if (inserted) generic_types_binding_components.erase(&definition->base);
+            generic_instances_creating.erase(instance);
             throw;
         }
         if (inserted) generic_types_binding_components.erase(&definition->base);
@@ -46151,7 +46415,10 @@ public:
                 }
             }
         }
-        if (diag.diagnostics.size() > n_diagnostics) throw SemanticAbort();
+        if (diag.diagnostics.size() > n_diagnostics) {
+            generic_instances_creating.erase(instance);
+            throw SemanticAbort();
+        }
         instance->m_dependencies = dependencies.p;
         instance->n_dependencies = dependencies.size();
         instance->m_struct_signature = ASRUtils::make_StructType_t_util(al, loc,
@@ -46159,9 +46426,11 @@ public:
         try {
             validate_generic_instance_equalities(*instance, loc);
         } catch (const SemanticAbort &) {
+            generic_instances_creating.erase(instance);
             owner->erase_symbol(name);
             throw;
         }
+        generic_instances_creating.erase(instance);
         defer(*instance);
         if (is_body_visitor) complete_generic_instance(*instance);
         return &instance->base;
@@ -46182,9 +46451,43 @@ public:
         if (definition && ASR::is_a<ASR::Struct_t>(*definition) &&
                 ASRUtils::generic_type_definition_metadata(
                     *ASR::down_cast<ASR::Struct_t>(definition))) {
+            auto *package = ASRUtils::generic_type_package(
+                ASRUtils::get_asr_owner(definition));
             if (x.n_temp_args) {
-                resolve_generic_type_application(x.m_func, x.m_temp_args, x.n_temp_args,
-                    x.base.base.loc);
+                ASR::symbol_t *instance = resolve_generic_type_application(x.m_func,
+                    x.m_temp_args, x.n_temp_args, x.base.base.loc);
+                if (package && ASRUtils::symbol_get_past_external(instance) != definition) {
+                    check_explicit_generic_constructor(*package, instance, x);
+                }
+                return instance;
+            }
+            if (package) {
+                std::vector<GenericTypeBindings> viable, partial;
+                procedure_inference_mismatch.clear();
+                generic_constructor_candidates(*package, x, viable, partial);
+                if (!viable.empty()) {
+                    for (size_t i = 1; i < viable.size(); i++) {
+                        for (size_t j = 0; j < package->n_args; j++) {
+                            if (!ASRUtils::trait_type_argument_equal(
+                                    viable[0].at(package->m_args[j]),
+                                    viable[i].at(package->m_args[j]))) {
+                                trait_call_error("ambiguous generic type parameters of '" +
+                                    std::string(ASRUtils::symbol_name(definition)) +
+                                    "' for these initializer arguments", x.base.base.loc);
+                            }
+                        }
+                    }
+                    std::vector<std::pair<ASR::ttype_t*, ASR::symbol_t*>> arguments;
+                    for (size_t i = 0; i < package->n_args; i++) {
+                        auto argument = viable[0].at(package->m_args[i]);
+                        if (ASRUtils::is_class_type(argument.first)) {
+                            argument.first = ASRUtils::make_StructType_t_util(
+                                al, x.base.base.loc, argument.second, true);
+                        }
+                        arguments.push_back(argument);
+                    }
+                    return instantiate_generic_type(*package, arguments, x.base.base.loc);
+                }
             }
             return symbol;
         }
@@ -46837,6 +47140,24 @@ public:
         auto *metadata = ASRUtils::generic_type_instance(instance);
         LCOMPILERS_ASSERT(metadata);
         ASR::Struct_t *definition = ASRUtils::generic_instance_definition(*metadata);
+        size_t depth = generic_definition_nesting_depth(*definition, instance);
+        auto active_depth = active_generic_completion_depth.find(definition);
+        if (active_depth != active_generic_completion_depth.end() &&
+                depth > active_depth->second) {
+            return;
+        }
+        bool pushed_depth = (active_depth == active_generic_completion_depth.end());
+        if (pushed_depth) {
+            active_generic_completion_depth[definition] = depth;
+        }
+        struct DepthGuard {
+            std::map<ASR::Struct_t*, size_t> &map;
+            ASR::Struct_t *key;
+            bool active;
+            ~DepthGuard() {
+                if (active) map.erase(key);
+            }
+        } depth_guard{active_generic_completion_depth, definition, pushed_depth};
         auto *package = ASR::down_cast<ASR::Template_t>(
             ASRUtils::get_asr_owner(&definition->base));
         SymbolTable *owner = instance.m_symtab->parent;
