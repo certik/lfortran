@@ -526,17 +526,6 @@ macro(RUN)
         RUN_UTIL(RUN_FAIL RUN_NAME RUN_FILE_NAME RUN_LABELS RUN_EXTRAFILES RUN_EXTRA_ARGS RUN_COPY_TO_BIN RUN_GFORTRAN_ARGS RUN_SHARED_LIBRARY_FILES RUN_STATIC_LIBRARY_FILES RUN_HOST_STATIC_LIBRARY RUN_SEPARATE_STATIC_LIBRARY)
     endif()
 
-    if (RUN_ISOLATE_MODULES AND TARGET ${RUN_NAME})
-        # The forced-compiler runner can leave compiler identification unset.
-        if (NOT CMAKE_Fortran_MODDIR_FLAG)
-            set(CMAKE_Fortran_MODDIR_FLAG "-J")
-        endif()
-        set(module_dir "${CMAKE_CURRENT_BINARY_DIR}/modules/${RUN_NAME}")
-        file(MAKE_DIRECTORY "${module_dir}")
-        set_target_properties(${RUN_NAME} PROPERTIES Fortran_MODULE_DIRECTORY "${module_dir}")
-        target_include_directories(${RUN_NAME} PRIVATE "${module_dir}")
-    endif()
-
 endmacro(RUN)
 
 # only compiles till object file

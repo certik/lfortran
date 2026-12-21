@@ -3082,9 +3082,6 @@ public:
                     "'implicit none (external)'", {loc})}));
         throw SemanticAbort();
     }
-    // The module that the USE statements of a scope access by each module
-    // name (see check_used_module).
-    std::map<std::pair<SymbolTable*, std::string>, std::string> used_module_names;
     // Per (scope, module name), remote symbol names that appeared as a
     // use-name in a rename (`local => remote` with `local != remote`) in any
     // USE statement for that module in `scope`. Per F2018 14.2.2, these
@@ -20378,10 +20375,6 @@ public:
             error_too_many_constructor_args(diag,
                 extra_argument_loc(x.m_args, x.n_args, info.members.size(), loc));
         }
-        // The ancestor type whose parent component the first positional
-        // argument gives, and how many leading components that argument gives.
-        ASR::symbol_t* positional_ancestor = nullptr;
-        size_t n_given = 1;
         if (has_component_list) {
             std::vector<ASR::symbol_t*> kind_members;
             for (size_t index : info.kind_indices) {
