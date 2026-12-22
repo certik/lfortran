@@ -5,9 +5,9 @@
 ! read-only receiver cannot call a message with an intent(inout) receiver; a
 ! view of an unrelated trait or a type without a conformance cannot be
 ! borrowed for the argument. Mismatched implements update with a view of
-! another trait. Traits whose messages take pointer, TARGET or generic view
-! arguments have no runtime views yet, so each variable whose name ends with
-! _argument is invalid; those taking allocatable views (IOwning) have.
+! another trait. Traits whose messages take pointer or TARGET view arguments
+! have no runtime views yet, so each variable whose name ends with _argument
+! (except generic_argument) is invalid; IOwning and IFeeding have runtime views.
 module traits_view_argument_negative_m
     implicit none
     abstract interface :: IEstimates

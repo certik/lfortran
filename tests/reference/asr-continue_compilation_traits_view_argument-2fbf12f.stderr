@@ -20,12 +20,6 @@ semantic error: runtime dispatch for this trait method signature is not implemen
 85 |     class(ITargeting), allocatable :: target_argument
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
 
-semantic error: runtime dispatch for this trait method signature is not implemented yet
-  --> tests/errors/continue_compilation_traits_view_argument.f90:86:5
-   |
-86 |     class(IFeeding), allocatable :: generic_argument
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
-
 semantic error: argument 'estimates' does not match trait method 'update': expected class(iestimates), got class(iother)
   --> tests/errors/continue_compilation_traits_view_argument.f90:73:5 - 75:19
    |

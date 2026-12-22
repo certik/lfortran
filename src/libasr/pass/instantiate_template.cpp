@@ -3357,14 +3357,17 @@ public:
                     substitute_type(expr, p->m_type));
             }
             case (ASR::ttypeType::TraitObjectType) : {
-                return substitute_trait_parameter_object(al, ttype, type_subs, target_scope);
+                return ASRUtils::import_trait_type(al,
+                    substitute_trait_parameter_object(al, ttype, type_subs, target_scope),
+                    target_scope);
             }
             default : return ttype;
         }
     }
 
     ASR::asr_t *duplicate_TraitObjectType(ASR::TraitObjectType_t *x) {
-        return &substitute_trait_parameter_object(al, &x->base, type_subs,
+        return &ASRUtils::import_trait_type(al,
+            substitute_trait_parameter_object(al, &x->base, type_subs, target_scope),
             target_scope)->base;
     }
 

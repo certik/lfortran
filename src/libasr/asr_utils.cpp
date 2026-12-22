@@ -9379,7 +9379,8 @@ static bool runtime_trait_concrete_signature(const ASR::Function_t &method,
                 (ASR::is_a<ASR::StructType_t>(*arg->m_type) &&
                  is_class_type(arg->m_type) &&
                  !is_unlimited_polymorphic_type(arg->m_type))) {
-            if (trait_method_template(method) ||
+            if ((trait_method_template(method) &&
+                     !ASR::is_a<ASR::TraitObjectType_t>(*arg->m_type)) ||
                     (arg->m_intent != ASR::intentType::In &&
                      arg->m_intent != ASR::intentType::InOut) ||
                     (arg->m_presence != ASR::presenceType::Required &&
@@ -9394,7 +9395,9 @@ static bool runtime_trait_concrete_signature(const ASR::Function_t &method,
             auto *target = type_get_past_allocatable(arg->m_type);
             if (ASR::is_a<ASR::TraitObjectType_t>(*target) ||
                     (ASR::is_a<ASR::StructType_t>(*target) && is_class_type(target))) {
-                if (trait_method_template(method) || arg->m_value_attr ||
+                if ((trait_method_template(method) &&
+                         !ASR::is_a<ASR::TraitObjectType_t>(*target)) ||
+                        arg->m_value_attr ||
                         arg->m_target_attr || arg->m_is_volatile || arg->n_codims) {
                     return false;
                 }
@@ -9404,8 +9407,7 @@ static bool runtime_trait_concrete_signature(const ASR::Function_t &method,
         // An allocatable runtime trait array is passed on as its owner's
         // descriptor, with any INTENT.
         if (is_trait_array_owner(arg->m_type)) {
-            if (trait_method_template(method) ||
-                    arg->m_presence != ASR::presenceType::Required ||
+            if (arg->m_presence != ASR::presenceType::Required ||
                     arg->m_value_attr || arg->m_target_attr || arg->m_is_volatile ||
                     arg->n_codims) return false;
             continue;
@@ -9417,7 +9419,7 @@ static bool runtime_trait_concrete_signature(const ASR::Function_t &method,
             for (size_t j = 0; j < array->n_dims; j++) {
                 if (array->m_dims[j].m_length) assumed_shape = false;
             }
-            if (trait_method_template(method) || !assumed_shape ||
+            if (!assumed_shape ||
                     (arg->m_intent != ASR::intentType::In &&
                      arg->m_intent != ASR::intentType::InOut) ||
                     arg->m_presence != ASR::presenceType::Required ||
