@@ -12598,3 +12598,113 @@ end module
         module->m_symtab->get_symbol("host_n"));
     CHECK(destination->get_symbol("host_n") != module->m_symtab->get_symbol("host_n"));
 }
+
+TEST_CASE("Deferred pack of cross-module generic conformance imports ExternalSymbol") {
+    namespace ASR = LCompilers::ASR;
+    namespace ASRUtils = LCompilers::ASRUtils;
+    Allocator al(64 * 1024 * 1024);
+    LCompilers::CompilerOptions options;
+    LCompilers::diag::Diagnostics diagnostics;
+    std::string source = R"(
+module tdp_ifaces_m
+    abstract interface
+        function ctor0{U}() result(res)
+            type(U) :: res
+        end function ctor0
+    end interface
+
+    abstract interface :: IFactory
+        function create(self) result(res)
+            pass, intent(in) :: self
+            integer :: res
+        end function create
+    end interface
+end module tdp_ifaces_m
+
+module tdp_factory0_m
+    use tdp_ifaces_m
+    type, sealed :: Factory0{U}
+        procedure(ctor0{U}), pointer, nopass :: ctor => null()
+    end type Factory0
+
+    implements IFactory :: Factory0{U}
+        procedure :: create => create0
+    end implements
+contains
+    function create0(self) result(res)
+        type(Factory0{U}), intent(in) :: self
+        integer :: res
+        res = 1
+    end function create0
+end module tdp_factory0_m
+
+module tdp_factory_m
+    use tdp_ifaces_m
+    use tdp_factory0_m
+    type, sealed :: Factory
+        private
+        class(IFactory), allocatable :: box
+    contains
+        initial :: init0
+    end type Factory
+contains
+    function init0{U}(ctor) result(self)
+        procedure(ctor0{U}) :: ctor
+        type(Factory) :: self
+        self%box = Factory0(ctor)
+    end function init0
+end module tdp_factory_m
+)";
+    auto parsed = LCompilers::LFortran::parse(al, source, diagnostics, options);
+    REQUIRE(parsed.ok);
+    LCompilers::LocationManager lm;
+    auto result = LCompilers::LFortran::ast_to_asr(
+        al, *parsed.result, diagnostics, nullptr, false, options, lm);
+    REQUIRE(result.ok);
+    CHECK(LCompilers::asr_verify(*result.result, true, diagnostics));
+
+    auto *factory_mod = ASR::down_cast<ASR::Module_t>(
+        result.result->m_symtab->get_symbol("tdp_factory_m"));
+    REQUIRE(factory_mod != nullptr);
+    auto *init0_tmpl = ASR::down_cast<ASR::Template_t>(
+        factory_mod->m_symtab->get_symbol("init0"));
+    REQUIRE(init0_tmpl != nullptr);
+    auto *init0_fn = ASR::down_cast<ASR::Function_t>(
+        init0_tmpl->m_symtab->get_symbol("init0"));
+    REQUIRE(init0_fn != nullptr);
+
+    ASR::TraitDeferredPack_t *pack = nullptr;
+    for (size_t i = 0; i < init0_fn->n_body; i++) {
+        if (ASR::is_a<ASR::TraitAssignment_t>(*init0_fn->m_body[i])) {
+            auto *assign = ASR::down_cast<ASR::TraitAssignment_t>(init0_fn->m_body[i]);
+            if (ASR::is_a<ASR::TraitDeferredPack_t>(*assign->m_value)) {
+                pack = ASR::down_cast<ASR::TraitDeferredPack_t>(assign->m_value);
+            }
+        }
+    }
+    REQUIRE(pack != nullptr);
+    CHECK(ASR::is_a<ASR::ExternalSymbol_t>(*pack->m_constraint));
+    ASR::symbol_t *orig_constraint = pack->m_constraint;
+    ASR::symbol_t *raw_conformance = ASRUtils::symbol_get_past_external(orig_constraint);
+    REQUIRE(ASR::is_a<ASR::TraitImplementation_t>(*raw_conformance));
+
+    // Direct cross-module reference must be rejected by asr_verify.
+    pack->m_constraint = raw_conformance;
+    LCompilers::diag::Diagnostics invalid;
+    CHECK_FALSE(LCompilers::asr_verify(*result.result, true, invalid));
+    bool found = false;
+    for (const auto &d : invalid.diagnostics) {
+        found |= d.code == "asr.verify.trait_deferred_pack.fields";
+    }
+    CHECK(found);
+
+    // Restoring ExternalSymbol passes verification and binary serialization roundtrip.
+    pack->m_constraint = orig_constraint;
+    CHECK(LCompilers::asr_verify(*result.result, true, diagnostics));
+    LCompilers::SymbolTable symtab(nullptr);
+    auto *roundtrip = ASR::down_cast2<ASR::TranslationUnit_t>(
+        LCompilers::deserialize_asr(
+            al, LCompilers::serialize(*result.result), true, symtab, 0));
+    fix_external_symbols(*roundtrip, symtab);
+    CHECK(LCompilers::asr_verify(*roundtrip, true, diagnostics));
+}

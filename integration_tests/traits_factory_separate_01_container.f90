@@ -1,0 +1,3 @@
+module traits_factory_separate_01_container
+   use traits_factory_separate_01_factory, only: Factory
+end module traits_factory_separate_01_container

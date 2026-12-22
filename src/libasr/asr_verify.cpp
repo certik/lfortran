@@ -4404,10 +4404,11 @@ public:
             auto *instance = declaration && ASR::is_a<Struct_t>(*declaration) &&
                     ASRUtils::is_symbolic_generic_instance(*ASR::down_cast<Struct_t>(declaration))
                 ? ASR::down_cast<Struct_t>(declaration) : nullptr;
-            require_id(instance && x.m_type && ASR::is_a<TraitObjectType_t>(*x.m_type),
+            require_id(instance && x.m_type && ASR::is_a<TraitObjectType_t>(*x.m_type) &&
+                    symtab_in_scope(current_symtab, x.m_constraint),
                 "asr.verify.trait_deferred_pack.fields",
                 "A deferred pack of a derived value requires a symbolic generic type "
-                "instance");
+                "instance and visible conformance");
             visit_expr(*x.m_payload);
             visit_ttype(*x.m_type);
             if (!check_external || !instance) return;

@@ -40326,10 +40326,16 @@ public:
                     contract->m_trait)) : "") + "' for type '" +
                 ASRUtils::generic_type_spelling(*instance) + "'", value->base.loc);
         }
+        auto *contract_reference = make_operator_proc_visible(&contract->base, "trait",
+            current_scope);
+        ASRUtils::insert_module_dependency(contract_reference, al, current_module_dependencies);
+        auto *conformance_reference = ASRUtils::import_nested_symbol(al, &conformance->base,
+            current_scope);
+        ASRUtils::insert_module_dependency(conformance_reference, al, current_module_dependencies);
         auto *view_type = ASRUtils::TYPE(ASR::make_TraitObjectType_t(al, value->base.loc,
-            make_operator_proc_visible(&contract->base, "trait", current_scope)));
+            contract_reference));
         value = ASRUtils::EXPR(ASR::make_TraitDeferredPack_t(al, value->base.loc, value,
-            &conformance->base, view_type));
+            conformance_reference, view_type));
         return true;
     }
 
