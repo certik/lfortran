@@ -3089,12 +3089,41 @@ namespace Cshift {
         return actual_dim;
     }
 
+    // Reduces `raw_shift` modulo `extent` (assumed > 0) into `shift_val` in
+    // `[0, extent - 1]`. Performs the division in `max(shift_kind, index_kind)`
+    // so large shifts of a wider integer kind are not truncated before modulo.
+    static inline std::vector<ASR::stmt_t*> normalize_shift_stmts(
+            ASRBuilder &b, ASR::expr_t* raw_shift, ASR::expr_t* extent,
+            ASR::expr_t* shift_val, ASR::expr_t* shift_rem,
+            int shift_kind, int index_kind) {
+        int cmp_kind = std::max(shift_kind, index_kind);
+        ASR::ttype_t* cmp_type = b.int_type(cmp_kind);
+        ASR::expr_t* raw_cmp = (shift_kind == cmp_kind)
+            ? raw_shift : b.i2i_t(raw_shift, cmp_type);
+        ASR::expr_t* ext_cmp = (index_kind == cmp_kind)
+            ? extent : b.i2i_t(extent, cmp_type);
+        ASR::expr_t* rem = (cmp_kind == index_kind) ? shift_val : shift_rem;
+        std::vector<ASR::stmt_t*> stmts = {
+            b.Assignment(rem, raw_cmp),
+            b.Assignment(rem, b.Sub(rem, b.Mul(ext_cmp, b.Div(rem, ext_cmp)))),
+            b.If(b.Lt(rem, b.i_idx(0, cmp_kind)), {
+                b.Assignment(rem, b.Add(rem, ext_cmp))
+            }, {})
+        };
+        if (cmp_kind != index_kind) {
+            stmts.push_back(b.Assignment(shift_val,
+                b.i2i_t(rem, b.int_type(index_kind))));
+        }
+        return stmts;
+    }
+
     static inline ASR::stmt_t* create_do_loop_helper_cshift_array_shift(
             Allocator &al, const Location &loc,
             std::vector<ASR::expr_t*> do_loop_variables, ASR::expr_t* j,
-            ASR::expr_t* i, ASR::expr_t* shift_val, ASR::expr_t* shift,
+            ASR::expr_t* i, ASR::expr_t* shift_val, ASR::expr_t* shift_rem,
+            ASR::expr_t* extent, ASR::expr_t* shift,
             ASR::expr_t* array, ASR::expr_t* res, int curr_idx,
-            int shifting_dim, int index_kind) {
+            int shifting_dim, int shift_kind, int index_kind) {
         ASRBuilder b(al, loc);
         int rank = (int)do_loop_variables.size() + 1;
         int actual_dim = get_cshift_actual_dim(rank, curr_idx, shifting_dim);
@@ -3122,33 +3151,32 @@ namespace Cshift {
                 b.ArrayItem_01(res, res_vars), b.ArrayItem_01(array, array_vars));
             ASR::expr_t* lbound = b.GetLBound(array, shifting_dim, index_kind);
             ASR::expr_t* shift_start = b.Add(lbound, shift_val);
+            std::vector<ASR::stmt_t*> loop_body = normalize_shift_stmts(
+                b, b.ArrayItem_01(shift, shift_vars), extent, shift_val,
+                shift_rem, shift_kind, index_kind);
+            loop_body.push_back(b.Assignment(i, lbound));
+            loop_body.push_back(b.DoLoop(j, shift_start,
+                b.GetUBound(array, shifting_dim, index_kind), {
+                    copy_current_element,
+                    b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))
+                }, nullptr));
+            loop_body.push_back(b.DoLoop(j, lbound,
+                b.Sub(shift_start, b.i_idx(1, index_kind)), {
+                    copy_current_element,
+                    b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))
+                }, nullptr));
             return b.DoLoop(do_loop_variables[curr_idx],
                 b.GetLBound(array, actual_dim, index_kind),
-                b.GetUBound(array, actual_dim, index_kind), {
-                    b.Assignment(shift_val, b.ArrayItem_01(shift, shift_vars)),
-                    b.If(b.Lt(shift_val, b.i_idx(0, index_kind)), {
-                        b.Assignment(shift_val, b.Add(shift_val,
-                            b.GetUBound(array, shifting_dim, index_kind)))
-                    }, {}),
-                    b.Assignment(i, lbound),
-                    b.DoLoop(j, shift_start,
-                        b.GetUBound(array, shifting_dim, index_kind), {
-                            copy_current_element,
-                            b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))
-                        }, nullptr),
-                    b.DoLoop(j, lbound,
-                        b.Sub(shift_start, b.i_idx(1, index_kind)), {
-                            copy_current_element,
-                            b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))
-                        }, nullptr)
-                }, nullptr);
+                b.GetUBound(array, actual_dim, index_kind),
+                loop_body, nullptr);
         }
         return b.DoLoop(do_loop_variables[curr_idx],
             b.GetLBound(array, actual_dim, index_kind),
             b.GetUBound(array, actual_dim, index_kind), {
                 create_do_loop_helper_cshift_array_shift(al, loc,
-                    do_loop_variables, j, i, shift_val, shift, array, res,
-                    curr_idx + 1, shifting_dim, index_kind)
+                    do_loop_variables, j, i, shift_val, shift_rem, extent,
+                    shift, array, res, curr_idx + 1, shifting_dim,
+                    shift_kind, index_kind)
             }, nullptr);
     }
 
@@ -3460,39 +3488,49 @@ namespace Cshift {
         ASR::expr_t *result = b.Variable(fn_symtab, "result", return_type_,
             ASR::intentType::Out, struct_decl);
         args.push_back(al, result);
-        ASR::expr_t *i = declare("i", b.int_type(index_kind), Local);
-        ASR::expr_t *j = declare("j", b.int_type(index_kind), Local);
+        ASR::ttype_t* idx_type = b.int_type(index_kind);
+        int shift_kind = ASRUtils::extract_kind_from_ttype_t(arg_types[1]);
+        int cmp_kind = std::max(shift_kind, index_kind);
+        ASR::expr_t *i = declare("i", idx_type, Local);
+        ASR::expr_t *j = declare("j", idx_type, Local);
+        ASR::expr_t *extent = declare("extent", idx_type, Local);
         int n_dims = extract_n_dims_from_ttype(return_type);
-        ASR::expr_t* shift_val = declare("shift_val", b.int_type(index_kind), Local);
+        ASR::expr_t* shift_val = declare("shift_val", idx_type, Local);
+        ASR::expr_t* shift_rem = (cmp_kind == index_kind)
+            ? nullptr : declare("shift_rem", b.int_type(cmp_kind), Local);
         std::vector<ASR::expr_t*> do_loop_variables;
         for(int i=0; i<n_dims-1; i++) {
-            ASR::expr_t* var = declare("i_" + std::to_string(i), b.int_type(index_kind), Local);
+            ASR::expr_t* var = declare("i_" + std::to_string(i), idx_type, Local);
             do_loop_variables.push_back(var);
         }
         // The statements that shift `array` along dimension `sdim`.
         auto shift_along = [&](int sdim) -> std::vector<ASR::stmt_t*> {
+            std::vector<ASR::stmt_t*> inner_stmts;
             if (is_shift_array) {
-                return {create_do_loop_helper_cshift_array_shift(al, loc,
-                    do_loop_variables, j, i, shift_val, args[1], args[0], result, 0,
-                    sdim, index_kind)};
+                inner_stmts.push_back(create_do_loop_helper_cshift_array_shift(al, loc,
+                    do_loop_variables, j, i, shift_val, shift_rem, extent,
+                    args[1], args[0], result, 0, sdim, shift_kind, index_kind));
+            } else {
+                inner_stmts = normalize_shift_stmts(b, args[1], extent,
+                    shift_val, shift_rem, shift_kind, index_kind);
+                ASR::expr_t* lbound = b.GetLBound(args[0], sdim, index_kind);
+                ASR::expr_t* shift_start = b.Add(lbound, shift_val);
+                inner_stmts.push_back(b.Assignment(i, lbound));
+                ASR::stmt_t *do_loop = PassUtils::create_do_loop_helper_cshift(
+                    al, loc, do_loop_variables, j, i, args[0], result, 0, sdim);
+                inner_stmts.push_back(b.DoLoop(j, shift_start,
+                    b.GetUBound(args[0], sdim, index_kind),
+                    {do_loop, b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))},
+                    nullptr));
+                inner_stmts.push_back(b.DoLoop(j, lbound,
+                    b.Sub(shift_start, b.i_idx(1, index_kind)),
+                    {do_loop, b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))},
+                    nullptr));
             }
-            std::vector<ASR::stmt_t*> stmts;
-            stmts.push_back(b.Assignment(shift_val, args[1]));
-            stmts.push_back(b.If(b.Lt(args[1], b.i_idx(0, index_kind)), {
-                b.Assignment(shift_val, b.Add(shift_val, b.GetUBound(args[0], sdim, index_kind)))
-            }, {
-                b.Assignment(shift_val, shift_val)
-            }
-            ));
-            stmts.push_back(b.Assignment(i, b.GetLBound(args[0], sdim, index_kind)));
-            ASR::stmt_t *do_loop = PassUtils::create_do_loop_helper_cshift(al, loc, do_loop_variables, j, i, args[0], result, 0, sdim);
-
-            ASR::expr_t* lbound = b.GetLBound(args[0], sdim, index_kind);
-            ASR::expr_t* shift_start = b.Add(lbound, shift_val);
-
-            stmts.push_back(b.DoLoop(j, shift_start, b.GetUBound(args[0], sdim, index_kind), {do_loop, b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))}, nullptr));
-            stmts.push_back(b.DoLoop(j, lbound, b.Sub(shift_start, b.i_idx(1, index_kind)), {do_loop, b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))}, nullptr));
-            return stmts;
+            return {
+                b.Assignment(extent, b.ArraySize(args[0], b.i_idx(sdim, index_kind), idx_type)),
+                b.If(b.Gt(extent, b.i_idx(0, index_kind)), inner_stmts, {})
+            };
         };
         for (ASR::stmt_t* stmt : shift_along_dim(b, shift_along,
                 is_dim_runtime ? args[2] : nullptr, n_dims, shifting_dim)) {
@@ -3962,6 +4000,20 @@ namespace Eoshift {
             "cannot be nullptr", x.base.base.loc, diagnostics);
         ASRUtils::require_impl(x.m_args[1], "`shift` argument of `eoshift` "
             "cannot be nullptr", x.base.base.loc, diagnostics);
+        int array_rank = ASRUtils::extract_n_dims_from_ttype(
+            ASRUtils::type_get_past_allocatable_pointer(ASRUtils::expr_type(x.m_args[0])));
+        int shift_rank = ASRUtils::extract_n_dims_from_ttype(
+            ASRUtils::type_get_past_allocatable_pointer(ASRUtils::expr_type(x.m_args[1])));
+        ASRUtils::require_impl(shift_rank == 0 || shift_rank == array_rank - 1,
+            "`shift` argument of `eoshift` must be scalar or have rank one less than `array`",
+            x.base.base.loc, diagnostics);
+        if (x.n_args >= 3 && x.m_args[2]) {
+            int boundary_rank = ASRUtils::extract_n_dims_from_ttype(
+                ASRUtils::type_get_past_allocatable_pointer(ASRUtils::expr_type(x.m_args[2])));
+            ASRUtils::require_impl(boundary_rank == 0 || boundary_rank == array_rank - 1,
+                "`boundary` argument of `eoshift` must be scalar or have rank one less than `array`",
+                x.base.base.loc, diagnostics);
+        }
     }
 
     static ASR::expr_t *eval_Eoshift(Allocator &al, const Location &loc,
@@ -4089,7 +4141,7 @@ namespace Eoshift {
         ASR::ttype_t *type_shift = ASRUtils::type_get_past_allocatable_pointer(expr_type(shift));
         ASR::ttype_t *type_boundary = nullptr;
         if(is_boundary_present){
-            type_boundary = expr_type(boundary);
+            type_boundary = ASRUtils::type_get_past_allocatable_pointer(expr_type(boundary));
         }
         ASR::ttype_t *ret_type = type_array;
         if ( !is_array(type_array) ) {
@@ -4101,7 +4153,7 @@ namespace Eoshift {
             return nullptr;
         }
         if( is_boundary_present && (!ASRUtils::check_equal_type(type_boundary, type_array, boundary, array))) {
-            append_error(diag, "'boundary' argument of 'eoshift' intrinsic must be a scalar of same type as array type", boundary->base.loc);
+            append_error(diag, "'boundary' argument of 'eoshift' intrinsic must have the same type as 'array'", boundary->base.loc);
             return nullptr;
         }
         if (!is_boundary_present && ASR::is_a<ASR::StructType_t>(*ASRUtils::extract_type(type_array))) {
@@ -4117,6 +4169,13 @@ namespace Eoshift {
         if (shift_rank > 0 && shift_rank != array_rank - 1) {
             append_error(diag, "The argument `shift` in `eoshift` must be scalar or have rank one less than `array`", shift->base.loc);
             return nullptr;
+        }
+        if (is_boundary_present) {
+            int boundary_rank = extract_n_dims_from_ttype(type_boundary);
+            if (boundary_rank > 0 && boundary_rank != array_rank - 1) {
+                append_error(diag, "The argument `boundary` in `eoshift` must be scalar or have rank one less than `array`", boundary->base.loc);
+                return nullptr;
+            }
         }
         ASRBuilder b(al, loc);
         Vec<ASR::dimension_t> result_dims; result_dims.reserve(al, array_rank);
@@ -4180,9 +4239,13 @@ namespace Eoshift {
             }
         }
         bool is_shift_array = ASRUtils::is_array(arg_types[1]);
+        bool is_boundary_array = ASRUtils::is_array(arg_types[2]);
         std::string eoshift_fn_name = "_lcompilers_eoshift";
         if (is_shift_array) {
             eoshift_fn_name += "_array_shift";
+        }
+        if (is_boundary_array) {
+            eoshift_fn_name += "_array_boundary";
         }
         if (shifting_dim != 1) {
             eoshift_fn_name += "_dim" + std::to_string(shifting_dim);
@@ -4196,8 +4259,15 @@ namespace Eoshift {
         args.push_back(al, b.Variable(fn_symtab, "array",
             duplicate_type_with_empty_dims(al, arg_types[0]),
             ASR::intentType::In, struct_decl));
-        fill_func_arg("shift", arg_types[1]);
-        args.push_back(al, b.Variable(fn_symtab, "boundary", arg_types[2],
+        ASR::ttype_t* shift_type = is_shift_array
+            ? duplicate_type_with_empty_dims(al, arg_types[1])
+            : ASRUtils::type_get_past_allocatable_pointer(arg_types[1]);
+        fill_func_arg("shift", shift_type);
+        ASR::ttype_t* boundary_type = is_boundary_array
+            ? duplicate_type_with_empty_dims(al, arg_types[2])
+            : ArrIntrinsic::assumed_length_if_not_constant(al,
+                ASRUtils::type_get_past_allocatable_pointer(arg_types[2]));
+        args.push_back(al, b.Variable(fn_symtab, "boundary", boundary_type,
             ASR::intentType::In, struct_decl));
         if (is_dim_runtime) {
             fill_func_arg("dim", ASRUtils::type_get_past_allocatable_pointer(arg_types[3]));
@@ -4223,115 +4293,133 @@ namespace Eoshift {
         ASR::expr_t *result = b.Variable(fn_symtab, "result", return_type_,
             ASR::intentType::Out, struct_decl);
         args.push_back(al, result);
-        ASR::expr_t *i = declare("i", b.int_type(index_kind), Local);
-        ASR::expr_t *j = declare("j", b.int_type(index_kind), Local);
-        ASR::expr_t* abs_shift = declare("z", b.int_type(index_kind), Local);
-        ASR::expr_t* abs_shift_val = declare("k", b.int_type(index_kind), Local);
-        ASR::expr_t* shift_val = declare("shift_val", b.int_type(index_kind), Local);
-        ASR::expr_t* boundary = args[2];
+        int shift_kind = ASRUtils::extract_kind_from_ttype_t(shift_type);
+        int cmp_kind = std::max(shift_kind, index_kind);
+        ASR::ttype_t* idx_type = b.int_type(index_kind);
+        ASR::ttype_t* cmp_type = b.int_type(cmp_kind);
+        ASR::expr_t *i = declare("i", idx_type, Local);
+        ASR::expr_t *j = declare("j", idx_type, Local);
+        ASR::expr_t *clamped = declare("clamped", idx_type, Local);
+        ASR::expr_t *extent = declare("extent", idx_type, Local);
+        ASR::expr_t *shift_val = declare("shift_val", cmp_type, Local);
+        ASR::expr_t *boundary = args[2];
 
         int n_dims = extract_n_dims_from_ttype(return_type);
         std::vector<ASR::expr_t*> do_loop_variables;
         for (int idx = 0; idx < n_dims - 1; idx++) {
-            ASR::expr_t* var = declare("i_" + std::to_string(idx), b.int_type(index_kind), Local);
+            ASR::expr_t* var = declare("i_" + std::to_string(idx), idx_type, Local);
             do_loop_variables.push_back(var);
         }
 
+        auto to_cmp_int = [&](ASR::expr_t* e, int src_kind) -> ASR::expr_t* {
+            return src_kind == cmp_kind ? e : b.i2i_t(e, cmp_type);
+        };
+        auto to_idx_int = [&](ASR::expr_t* e) -> ASR::expr_t* {
+            return cmp_kind == index_kind ? e : b.i2i_t(e, idx_type);
+        };
+
         // The statements that shift `array` along dimension `sdim`.
         auto shift_along = [&](int sdim) -> std::vector<ASR::stmt_t*> {
-            if (is_shift_array) {
-                int rank = n_dims;
-                std::vector<ASR::expr_t*> array_vars(rank);
+            int rank = n_dims;
+            auto make_res_vars = [&]() -> std::vector<ASR::expr_t*> {
                 std::vector<ASR::expr_t*> res_vars(rank);
-                array_vars[sdim - 1] = j;
                 res_vars[sdim - 1] = i;
                 int kk = 0;
-                for(int idim = 0; idim < rank; idim++) {
+                for (int idim = 0; idim < rank; idim++) {
                     if (idim == sdim - 1) continue;
-                    array_vars[idim] = do_loop_variables[kk];
-                    res_vars[idim] = do_loop_variables[kk];
+                    res_vars[idim] = b.Add(do_loop_variables[kk], b.Sub(
+                        b.GetLBound(result, idim + 1, index_kind),
+                        b.GetLBound(args[0], idim + 1, index_kind)));
                     kk++;
                 }
-                ASR::stmt_t* copy_element = b.Assignment(
-                    b.ArrayItem_01(result, res_vars), b.ArrayItem_01(args[0], array_vars));
-                ASR::stmt_t* fill_element = b.Assignment(
-                    b.ArrayItem_01(result, res_vars), boundary);
-                ASR::expr_t* lb = b.GetLBound(args[0], sdim, index_kind);
-                std::vector<ASR::stmt_t*> inner_body;
-                inner_body.push_back(b.Assignment(shift_val, b.ArrayItem_01(args[1], do_loop_variables)));
-                inner_body.push_back(b.Assignment(abs_shift, shift_val));
-                inner_body.push_back(b.Assignment(abs_shift_val, shift_val));
-                inner_body.push_back(b.If(b.Lt(shift_val, b.i_idx(0, index_kind)), {
-                    b.Assignment(shift_val, b.Add(shift_val, b.GetUBound(args[0], sdim, index_kind))),
-                    b.Assignment(abs_shift, b.Mul(abs_shift, b.i_idx(-1, index_kind)))
-                }, {}));
-                inner_body.push_back(b.Assignment(i, lb));
-                ASR::expr_t* sh_start = b.Add(lb, shift_val);
-                inner_body.push_back(b.DoLoop(j, sh_start,
-                    b.GetUBound(args[0], sdim, index_kind), {
-                        copy_element,
-                        b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))
-                    }, nullptr));
-                inner_body.push_back(b.DoLoop(j, lb,
-                    b.Sub(sh_start, b.i_idx(1, index_kind)), {
-                        copy_element,
-                        b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))
-                    }, nullptr));
-                inner_body.push_back(b.If(b.GtE(abs_shift_val, b.i_idx(0, index_kind)), {
-                    b.Assignment(i, b.GetUBound(args[0], sdim, index_kind)),
-                    b.Assignment(i, b.Sub(i, abs_shift)),
-                    b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))
+                return res_vars;
+            };
+            auto make_array_vars = [&]() -> std::vector<ASR::expr_t*> {
+                std::vector<ASR::expr_t*> array_vars(rank);
+                array_vars[sdim - 1] = j;
+                int kk = 0;
+                for (int idim = 0; idim < rank; idim++) {
+                    if (idim == sdim - 1) continue;
+                    array_vars[idim] = do_loop_variables[kk];
+                    kk++;
+                }
+                return array_vars;
+            };
+            auto make_reduced_vars = [&](ASR::expr_t* arr) -> std::vector<ASR::expr_t*> {
+                std::vector<ASR::expr_t*> vars(rank - 1);
+                int kk = 0;
+                for (int idim = 0; idim < rank; idim++) {
+                    if (idim == sdim - 1) continue;
+                    vars[kk] = b.Add(do_loop_variables[kk], b.Sub(
+                        b.GetLBound(arr, kk + 1, index_kind),
+                        b.GetLBound(args[0], idim + 1, index_kind)));
+                    kk++;
+                }
+                return vars;
+            };
+            auto make_copy_element = [&]() -> ASR::stmt_t* {
+                return b.Assignment(
+                    b.ArrayItem_01(result, make_res_vars()),
+                    b.ArrayItem_01(args[0], make_array_vars()));
+            };
+            auto make_fill_element = [&]() -> ASR::stmt_t* {
+                ASR::expr_t* boundary_elem = is_boundary_array
+                    ? b.ArrayItem_01(boundary, make_reduced_vars(boundary))
+                    : boundary;
+                return b.Assignment(
+                    b.ArrayItem_01(result, make_res_vars()), boundary_elem);
+            };
+            auto arr_lb = [&]() { return b.GetLBound(args[0], sdim, index_kind); };
+            auto arr_ub = [&]() { return b.GetUBound(args[0], sdim, index_kind); };
+            auto res_lb = [&]() { return b.GetLBound(result, sdim, index_kind); };
+            auto res_ub = [&]() { return b.GetUBound(result, sdim, index_kind); };
+
+            ASR::expr_t* shift_elem = is_shift_array
+                ? b.ArrayItem_01(args[1], make_reduced_vars(args[1]))
+                : args[1];
+
+            std::vector<ASR::stmt_t*> inner_body;
+            inner_body.push_back(b.Assignment(extent,
+                b.ArraySize(args[0], b.i_idx(sdim, index_kind), idx_type)));
+            inner_body.push_back(b.Assignment(shift_val,
+                to_cmp_int(shift_elem, shift_kind)));
+            inner_body.push_back(b.If(b.GtE(shift_val, b.i_idx(0, cmp_kind)), {
+                b.If(b.Gt(shift_val, to_cmp_int(extent, index_kind)), {
+                    b.Assignment(clamped, extent)
                 }, {
-                    b.Assignment(i, lb)
-                }));
-                inner_body.push_back(b.DoLoop(j, b.i_idx(1, index_kind), abs_shift, {
-                    fill_element,
+                    b.Assignment(clamped, to_idx_int(shift_val))
+                }),
+                b.Assignment(i, res_lb()),
+                b.DoLoop(j, b.Add(arr_lb(), clamped), arr_ub(), {
+                    make_copy_element(),
                     b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))
-                }, nullptr));
-                return {build_eoshift_array_shift_loop(al, loc,
-                    do_loop_variables, inner_body, args[0], sdim, index_kind, 0)};
-            }
-
-            std::vector<ASR::stmt_t*> stmts;
-            stmts.push_back(b.Assignment(shift_val, args[1]));
-            stmts.push_back(b.Assignment(abs_shift, shift_val));
-            stmts.push_back(b.Assignment(abs_shift_val, shift_val));
-
-            stmts.push_back(b.If(b.Lt(args[1], b.i_idx(0, index_kind)), {
-                b.Assignment(shift_val, b.Add(shift_val, b.GetUBound(args[0], sdim, index_kind))),
-                b.Assignment(abs_shift, b.Mul(abs_shift, b.i_idx(-1, index_kind)))
+                }, nullptr),
+                b.DoLoop(i, b.Add(b.Sub(res_ub(), clamped), b.i_idx(1, index_kind)),
+                    res_ub(), {
+                        make_fill_element()
+                    }, nullptr)
             }, {
-                b.Assignment(shift_val, shift_val)
+                b.If(b.Lt(shift_val, b.Sub(b.i_idx(0, cmp_kind),
+                        to_cmp_int(extent, index_kind))), {
+                    b.Assignment(clamped, extent)
+                }, {
+                    b.Assignment(clamped, to_idx_int(b.Sub(b.i_idx(0, cmp_kind), shift_val)))
+                }),
+                b.DoLoop(i, res_lb(),
+                    b.Sub(b.Add(res_lb(), clamped), b.i_idx(1, index_kind)), {
+                        make_fill_element()
+                    }, nullptr),
+                b.Assignment(i, b.Add(res_lb(), clamped)),
+                b.DoLoop(j, arr_lb(), b.Sub(arr_ub(), clamped), {
+                    make_copy_element(),
+                    b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))
+                }, nullptr)
+            }));
+            if (do_loop_variables.empty()) {
+                return inner_body;
             }
-            ));
-            stmts.push_back(b.Assignment(i, b.GetLBound(args[0], sdim, index_kind)));
-
-            ASR::stmt_t *do_loop_copy = PassUtils::create_do_loop_helper_cshift(al, loc,
-                do_loop_variables, j, i, args[0], result, 0, sdim);
-
-            ASR::expr_t* lbound_s = b.GetLBound(args[0], sdim, index_kind);
-            ASR::expr_t* shift_start = b.Add(lbound_s, shift_val);
-
-            stmts.push_back(b.DoLoop(j, shift_start, b.GetUBound(args[0], sdim, index_kind),
-                {do_loop_copy, b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))}, nullptr));
-            stmts.push_back(b.DoLoop(j, lbound_s, b.Sub(shift_start, b.i_idx(1, index_kind)),
-                {do_loop_copy, b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))}, nullptr));
-
-            stmts.push_back(b.If(b.GtE(abs_shift_val, b.i_idx(0, index_kind)), {
-                b.Assignment(i, b.GetUBound(args[0], sdim, index_kind)),
-                b.Assignment(i, b.Sub(i, abs_shift)),
-                b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))
-            }, {
-                b.Assignment(i, b.GetLBound(args[0], sdim, index_kind))
-            }
-            ));
-
-            ASR::stmt_t *do_loop_fill = PassUtils::create_do_loop_helper_eoshift_fill(al, loc,
-                do_loop_variables, i, boundary, args[0], result, 0, sdim);
-
-            stmts.push_back(b.DoLoop(j, b.i_idx(1, index_kind), abs_shift,
-                {do_loop_fill, b.Assignment(i, b.Add(i, b.i_idx(1, index_kind)))}, nullptr));
-            return stmts;
+            return {build_eoshift_array_shift_loop(al, loc,
+                do_loop_variables, inner_body, args[0], sdim, index_kind, 0)};
         };
         for (ASR::stmt_t* stmt : Cshift::shift_along_dim(b, shift_along,
                 is_dim_runtime ? args[3] : nullptr, n_dims, shifting_dim)) {

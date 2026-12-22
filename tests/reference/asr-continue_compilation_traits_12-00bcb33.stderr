@@ -64,17 +64,17 @@ semantic error: runtime trait array allocation with a mold is not implemented ye
 90 |         allocate(d(2), mold=Item(1))
    |                             ^^^^^^^ 
 
-semantic error: cannot allocate an intent(in) runtime trait array
-  --> tests/errors/continue_compilation_traits_12.f90:92:9
+semantic error: cannot allocate intent(in) variable `e`
+  --> tests/errors/continue_compilation_traits_12.f90:92:26
    |
 92 |         allocate(Item :: e(2))
-   |         ^^^^^^^^^^^^^^^^^^^^^^ 
+   |                          ^^^^ 
 
-semantic error: cannot allocate an intent(in) runtime trait array
-   --> tests/errors/continue_compilation_traits_12.f90:100:9
+semantic error: cannot allocate intent(in) variable `f`
+   --> tests/errors/continue_compilation_traits_12.f90:100:26
     |
 100 |         allocate(Item :: f%items(2))
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
+    |                          ^^^^^^^^^^ 
 
 semantic error: cannot deallocate a nondefinable runtime trait component
    --> tests/errors/continue_compilation_traits_12.f90:101:20

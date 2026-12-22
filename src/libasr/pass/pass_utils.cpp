@@ -1145,6 +1145,26 @@ namespace LCompilers {
                 shape_differs = shape_differs == nullptr ? dim_differs
                     : b.Or(shape_differs, dim_differs);
             }
+            if (ASRUtils::is_character(*ASRUtils::expr_type(alloc_arg.m_a))) {
+                if (alloc_arg.m_len_expr != nullptr) {
+                    ASR::ttype_t* int64_type = ASRUtils::TYPE(
+                        ASR::make_Integer_t(al, loc, 8));
+                    ASR::expr_t* current_len = ASRUtils::EXPR(ASR::make_StringLen_t(
+                        al, loc, d.duplicate_expr(alloc_arg.m_a), int64_type, nullptr));
+                    ASR::expr_t* desired_len = d.duplicate_expr(alloc_arg.m_len_expr);
+                    if (ASRUtils::extract_kind_from_ttype_t(ASRUtils::expr_type(desired_len))
+                            != 8) {
+                        desired_len = b.i2i_t(desired_len, int64_type);
+                    }
+                    ASR::expr_t* len_differs = b.NotEq(current_len, desired_len);
+                    shape_differs = shape_differs == nullptr ? len_differs
+                        : b.Or(shape_differs, len_differs);
+                } else {
+                    LCOMPILERS_ASSERT_MSG(
+                        ASRUtils::get_string_type(alloc_arg.m_a)->m_len_kind != ASR::DeferredLength,
+                        "Deferred length strings must have length provided when allocating");
+                }
+            }
             if (shape_differs == nullptr) {
                 shape_differs = b.bool_t(false, ASRUtils::TYPE(
                     ASR::make_Logical_t(al, loc, 4)));
@@ -1211,45 +1231,6 @@ namespace LCompilers {
             }
             return b.DoLoop(do_loop_variables[curr_idx], b.GetLBound(array, actual_dim), b.GetUBound(array, actual_dim), {
                 create_do_loop_helper_cshift(al, loc, do_loop_variables, array_var, res_var, array, res, curr_idx + 1, shifting_dim)
-            }, nullptr);
-        }
-
-        ASR::stmt_t* create_do_loop_helper_eoshift_fill(Allocator &al, const Location &loc,
-                    std::vector<ASR::expr_t*> do_loop_variables, ASR::expr_t* res_var,
-                    ASR::expr_t* boundary, ASR::expr_t* array, ASR::expr_t* res,
-                    int curr_idx, int shifting_dim) {
-            ASRUtils::ASRBuilder b(al, loc);
-            if ( do_loop_variables.size() == 0 ) {
-                return b.Assignment(b.ArrayItem_01(res, {res_var}), boundary);
-            }
-            if (shifting_dim == 0) shifting_dim = 1;
-            int rank = (int)do_loop_variables.size() + 1;
-            int actual_dim = -1;
-            int count = 0;
-            for(int i=1; i<=rank; i++) {
-                if(i == shifting_dim) continue;
-                if(count == curr_idx) {
-                    actual_dim = i;
-                    break;
-                }
-                count++;
-            }
-
-            if (curr_idx == (int)do_loop_variables.size() - 1) {
-                std::vector<ASR::expr_t*> res_vars(rank);
-                res_vars[shifting_dim - 1] = res_var;
-                int k = 0;
-                for(int i=0; i<rank; i++) {
-                    if (i == shifting_dim - 1) continue;
-                    res_vars[i] = do_loop_variables[k];
-                    k++;
-                }
-                return b.DoLoop(do_loop_variables[curr_idx], b.GetLBound(array, actual_dim), b.GetUBound(array, actual_dim), {
-                    b.Assignment(b.ArrayItem_01(res, res_vars), boundary),
-                }, nullptr);
-            }
-            return b.DoLoop(do_loop_variables[curr_idx], b.GetLBound(array, actual_dim), b.GetUBound(array, actual_dim), {
-                create_do_loop_helper_eoshift_fill(al, loc, do_loop_variables, res_var, boundary, array, res, curr_idx + 1, shifting_dim)
             }, nullptr);
         }
 

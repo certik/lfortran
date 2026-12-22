@@ -265,6 +265,7 @@ LFORTRAN_API void _lfortran_str_slice_assign_c_alloc(lfortran_allocator_t* al, c
 LFORTRAN_API char* _lfortran_str_convert_kind(lfortran_allocator_t* al, const char* src, int64_t src_len, int32_t src_kind, int32_t dest_kind);
 LFORTRAN_API int32_t _lfortran_getcwd(char* buffer, int64_t length);
 LFORTRAN_API int32_t _lfortran_chdir(char* name, int64_t length);
+LFORTRAN_API int32_t _lfortran_rename(char* path1, int64_t length1, char* path2, int64_t length2);
 LFORTRAN_API int32_t _lfortran_getpid(void);
 LFORTRAN_API void _lfortran_copy_str_and_pad(char* lhs, int64_t lhs_len, char* rhs, int64_t rhs_len, int32_t char_kind);
 LFORTRAN_API int64_t _lfortran_str_len(char* s);
@@ -312,6 +313,7 @@ LFORTRAN_API void _lfortran_date(char* result);
 LFORTRAN_API void _lfortran_time(char* result);
 LFORTRAN_API void _lfortran_zone(char* result);
 LFORTRAN_API int32_t _lfortran_values(int32_t n);
+LFORTRAN_API void _lfortran_itime(int32_t *hour, int32_t *minute, int32_t *second);
 LFORTRAN_API float _lfortran_sp_rand_num();
 LFORTRAN_API double _lfortran_dp_rand_num();
 LFORTRAN_API void _lfortran_random_seed_put_i32(int32_t value, int32_t index);
@@ -503,7 +505,8 @@ typedef enum {
     LFORTRAN_NML_COMPLEX4,
     LFORTRAN_NML_COMPLEX8,
     LFORTRAN_NML_CHAR,
-    LFORTRAN_NML_INT16
+    LFORTRAN_NML_INT16,
+    LFORTRAN_NML_CHAR_DESC
 } lfortran_nml_type_t;
 
 // An array of a derived type that encloses a namelist item
@@ -526,8 +529,8 @@ typedef struct {
     // If n_levels > 0, the item is a component of the elements of the
     // enclosing derived-type arrays `levels` (outermost first): `name` is
     // the last name segment (e.g. "%a"), `data` addresses it in their first
-    // elements, and it is written once per element as
-    // `x(i,...)%inner(j,...)%a=...`.
+    // elements, and the runtime walks `levels` in array-element order for
+    // both READ and WRITE.
     int32_t n_levels;
     const lfortran_nml_level_t *levels;
 } lfortran_nml_item_t;

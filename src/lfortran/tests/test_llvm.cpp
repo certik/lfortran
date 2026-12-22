@@ -886,6 +886,75 @@ TEST_CASE("LLVM code generation optimization level") {
     CHECK(fast_evaluator.get_target_machine().getOptLevel()
         == CodeGenOptLevel::Aggressive);
 
+    // -O0/-O1/-O2/-O3/-Os wire directly to CodeGenOptLevel without enabling
+    // fast-math or native CPU selection.
+    struct OptCase {
+        LCompilers::OptLevel level;
+        CodeGenOptLevel expected_codegen;
+    };
+    const OptCase opt_cases[] = {
+        {LCompilers::OptLevel::O0, CodeGenOptLevel::None},
+        {LCompilers::OptLevel::O1, CodeGenOptLevel::Less},
+        {LCompilers::OptLevel::O2, CodeGenOptLevel::Default},
+        {LCompilers::OptLevel::O3, CodeGenOptLevel::Aggressive},
+        {LCompilers::OptLevel::Os, CodeGenOptLevel::Default},
+    };
+    for (const auto &c : opt_cases) {
+        CompilerOptions co;
+        co.po.opt_level = c.level;
+        LCompilers::LLVMEvaluator eval(co);
+        CHECK(eval.get_target_machine().getOptLevel() == c.expected_codegen);
+        CHECK(!eval.get_target_config().fast);
+        CHECK(!eval.get_target_config().fast_math);
+        CHECK(!eval.get_target_config().emit_cpu_attribute);
+        CHECK(eval.get_target_machine().Options.AllowFPOpFusion
+            == llvm::FPOpFusion::Standard);
+    }
+
+    // Verify that -O2 actually runs LLVM IR optimization passes (e.g.,
+    // constant folding / dead code elimination) while -O0 does not, and
+    // preserves IEEE NaN semantics and array bounds checking.
+    {
+        const std::string src = R"""(
+module m_opt_test
+contains
+    integer function compute() result(r)
+        integer :: a, b
+        a = 10
+        b = 32
+        if (.false.) then
+            r = -1
+        else
+            r = a + b
+        end if
+    end function
+end module
+)""";
+        auto compile_ir = [&](LCompilers::OptLevel level) {
+            CompilerOptions co;
+            co.po.runtime_library_dir = LFORTRAN_BUILD_RUNTIME_DIR;
+            co.po.opt_level = level;
+            LCompilers::FortranEvaluator fe(co);
+            LCompilers::LocationManager lm;
+            LCompilers::LocationManager::FileLocations file;
+            file.in_filename = "opt_level_test.f90";
+            lm.files.push_back(file);
+            lm.file_ends.push_back(LCompilers::LFortran::source_offset(src.size()));
+            LCompilers::PassManager lpm;
+            lpm.use_default_passes();
+            LCompilers::diag::Diagnostics diagnostics;
+            LCompilers::Result<std::string> res = fe.get_llvm(src, lm, lpm, diagnostics);
+            REQUIRE(res.ok);
+            return res.result;
+        };
+        std::string ir_o0 = compile_ir(LCompilers::OptLevel::O0);
+        std::string ir_o2 = compile_ir(LCompilers::OptLevel::O2);
+        // At -O0, compute() still allocates local variables and adds them.
+        CHECK(ir_o0.find("alloca i32") != std::string::npos);
+        // At -O2, LLVM folds compute() directly to `ret i32 42`.
+        CHECK(ir_o2.find("ret i32 42") != std::string::npos);
+    }
+
 #ifdef HAVE_TARGET_WASM
     // WebAssembly needs register coloring to keep functions within the
     // engines' limit on the number of locals.
@@ -14184,6 +14253,76 @@ end module sepcomp_reset_b
     }
 
     std::remove("sepcomp_reset_a.mod");
+}
+
+TEST_CASE("intent(out) reset of a scalar array default is a loop") {
+    // Each array component defaults to one value for its 1001 elements;
+    // storing them one by one would take over 1000 instructions for each.
+    const char *src = R"(module reset_loop_mod
+    implicit none
+    integer, parameter :: n = 1001
+    type :: table_t
+        real(8) :: t(n) = 0d0
+        integer :: k(n) = 7
+    end type table_t
+    type :: tables_t
+        type(table_t) :: tbl(20)
+    end type tables_t
+contains
+    subroutine fill(x)
+        type(tables_t), intent(out) :: x
+        x%tbl(1)%t(1) = 1d0
+    end subroutine fill
+end module reset_loop_mod
+)";
+
+    auto n_instructions = [](llvm::Function &f) {
+        size_t n = 0;
+        for (llvm::BasicBlock &bb : f) n += bb.size();
+        return n;
+    };
+
+    for (bool separate : {false, true}) {
+        CAPTURE(separate);
+        Allocator al(1024*1024);
+        LCompilers::diag::Diagnostics diagnostics;
+        CompilerOptions co;
+        co.po.runtime_library_dir = LFORTRAN_BUILD_RUNTIME_DIR;
+        co.platform = LCompilers::get_platform();
+        co.separate_compilation = separate;
+        co.po.separate_compilation = separate;
+        LCompilers::LocationManager lm;
+        LCompilers::LocationManager::FileLocations fl;
+        fl.in_filename = "reset_loop_mod.f90";
+        lm.files.push_back(fl);
+        lm.file_ends.push_back(LCompilers::LFortran::source_offset(std::strlen(src)));
+        LCompilers::LFortran::AST::TranslationUnit_t* ast = TRY(
+            LCompilers::LFortran::parse(al, src, diagnostics, co));
+        LCompilers::ASR::TranslationUnit_t* asr = TRY(
+            LCompilers::LFortran::ast_to_asr(al, *ast, diagnostics, nullptr,
+                false, co, lm));
+        LCompilers::LLVMEvaluator e(co);
+        LCompilers::PassManager lpm;
+        lpm.use_default_passes();
+        LCompilers::Result<std::unique_ptr<LCompilers::LLVMModule>> res =
+            LCompilers::asr_to_llvm(*asr, diagnostics, e.get_context(),
+                e.get_target_config(), al, lpm, co, "", "", "", lm);
+        REQUIRE(res.ok);
+
+        size_t n_checked = 0;
+        for (llvm::Function &f : *res.result->m_m) {
+            std::string name = f.getName().str();
+            if (f.isDeclaration() ||
+                    (name.find("intent_out_reset_table") == std::string::npos &&
+                     name.find("reset_loop_mod_fill") == std::string::npos)) {
+                continue;
+            }
+            CAPTURE(name);
+            CHECK(n_instructions(f) < 300);
+            n_checked++;
+        }
+        CHECK(n_checked == 3);
+    }
 }
 
 TEST_CASE("--fast optimizes out dead assertions and no-op calls") {

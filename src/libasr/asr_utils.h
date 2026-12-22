@@ -101,6 +101,21 @@ inline bool is_header_only_runtime_module(const ASR::Module_t &m) {
     return m.m_intrinsic || startswith(m.m_name, "lfortran_intrinsic");
 }
 
+inline constexpr const char *runtime_module_alias_prefix = "__lcompilers_runtime_";
+
+// True for compiler-provided runtime `omp_lib` modules (including prefixed or
+// aliased instances created when a user defines a non-intrinsic `module omp_lib`).
+// Returns false for non-intrinsic user modules named `omp_lib`.
+inline bool is_runtime_omp_lib_module(const ASR::Module_t &m) {
+    if (!m.m_intrinsic || m.m_name == nullptr) {
+        return false;
+    }
+    std::string name = to_lower(m.m_name);
+    return name == "omp_lib"
+        || endswith(name, "_intrinsic_omp_lib")
+        || startswith(name, std::string(runtime_module_alias_prefix) + "omp_lib");
+}
+
 // True when a module loaded from its `.mod` file already has its procedures
 // and globals defined in its own object file (either because this translation
 // unit is compiled with `--separate-compilation`, or because the module itself
@@ -703,6 +718,19 @@ static inline ASR::ttype_t* extract_type(ASR::ttype_t *f) {
     return type_get_past_array(
             type_get_past_allocatable(
                 type_get_past_pointer(f)));
+}
+
+// True when `ArrayConstant_t::m_data` stores an array of `ASR::expr_t*`
+// element pointers (rather than raw bytes or `long double` elements).
+// Shared by serialization, deserialization, symbol-pointer remapping, and
+// reference collectors so they never diverge on which `ArrayConstant` nodes
+// hold nested ASR expressions.
+static inline bool array_constant_stores_expr_ptrs(ASR::ttype_t *type) {
+    if (!type) return false;
+    ASR::ttype_t *element_type = extract_type(type);
+    return element_type != nullptr &&
+        (ASR::is_a<ASR::StructType_t>(*element_type) ||
+         ASR::is_a<ASR::CPtr_t>(*element_type));
 }
 
 static inline ASR::ttype_t* type_get_past_allocatable_pointer(ASR::ttype_t* f) {
@@ -2383,6 +2411,24 @@ static inline bool is_opaque_procedure_type(ASR::ttype_t *t) {
         *ASR::down_cast<ASR::FunctionType_t>(t));
 }
 
+// True if a call whose target is `func` and whose original procedure symbol
+// is `orig_sym` invokes a procedure through an implicit interface.
+static inline bool is_implicit_interface_call(const ASR::Function_t *func,
+        ASR::symbol_t *orig_sym) {
+    if (func && is_bare_implicit_interface(*func)) {
+        return true;
+    }
+    if (!orig_sym) {
+        return false;
+    }
+    ASR::symbol_t *orig = symbol_get_past_external(orig_sym);
+    if (is_bare_implicit_interface(orig)) {
+        return true;
+    }
+    return ASR::is_a<ASR::Variable_t>(*orig) &&
+        is_opaque_procedure_type(symbol_type(orig));
+}
+
 // The opaque procedure type, returning `return_type` (null for a procedure
 // that is not explicitly typed).
 static inline ASR::ttype_t* make_opaque_procedure_type(Allocator &al,
@@ -2506,6 +2552,14 @@ Result<ASR::TranslationUnit_t*, ErrorMessage> find_and_load_module(Allocator &al
 
 // Whether find_and_load_module finds a modfile of the module `msym`.
 bool modfile_exists(const std::string &msym, const LCompilers::PassOptions &pass_options);
+
+// Convert an ASR module or submodule name (e.g. "m1@sub") into a linker-safe
+// identifier fragment for symbol mangling.
+inline std::string mangle_module_name(const std::string &name) {
+    size_t pos = name.find('@');
+    if (pos == std::string::npos) return name;
+    return name.substr(0, pos) + "__submod_" + name.substr(pos + 1);
+}
 
 Result<std::vector<ASR::TranslationUnit_t*>, ErrorMessage> find_and_load_submodules(Allocator &al, const std::string &msym,
                                                             SymbolTable &symtab,
@@ -2712,11 +2766,12 @@ static inline bool is_character(ASR::ttype_t &x) {
 }
 
 // The Fortran characters of a compile time string value: one entry per
-// character. A kind 1 value stores one byte per character, while a kind > 1
-// value stores UTF-8 in `StringConstant::m_s`, so one entry can span several
-// bytes.
+// character. A kind 1 value stores one byte per character (and may contain
+// embedded NUL bytes, so its length comes from its String_t type), while a
+// kind > 1 value stores UTF-8 in `StringConstant::m_s`, so one entry can span
+// several bytes.
 std::vector<std::string> string_value_characters(
-        const char* s, int64_t kind);
+        const ASR::StringConstant_t* s);
 
 // The Unicode code point of the first character of a compile time string
 // value, i.e. the result of ICHAR/IACHAR applied to it. A kind 1 value yields
@@ -3247,6 +3302,12 @@ class ReplaceFunctionParamWithArg: public ASR::BaseExprReplacer<ReplaceFunctionP
         }
     }
 
+    // A cast of a dummy argument converts from the dummy's physical type.
+    // The actual argument that replaces it may have a different physical type
+    // (for example a FixedSizeArray or DescriptorArray passed to an
+    // explicit-shape PointerArray dummy), so rebuild the cast accordingly.
+    void replace_ArrayPhysicalCast(ASR::ArrayPhysicalCast_t *x);
+
     ASR::expr_t* replace_FunctionParam_with_arg(ASR::expr_t* t);
 
     // The type `t` with each FunctionParam in its lengths and bounds
@@ -3486,8 +3547,69 @@ ASR::asr_t* make_Variable_t_util(Allocator &al, const Location &a_loc,
     bool a_is_protected = false,
     ASR::pass_attrType a_pass_attr = ASR::pass_attrType::NotMethod, char* a_self_argument = nullptr,
     ASR::codimension_t* a_codims = nullptr, size_t n_codims = 0,
-    ASR::symbol_t* a_common_block = nullptr
+    ASR::symbol_t* a_common_block = nullptr,
+    ASR::ignore_tkr_t* a_ignore_tkr = nullptr
 );
+
+static inline bool has_ignore_tkr(const ASR::Variable_t* v) {
+    return v != nullptr && v->m_ignore_tkr != nullptr;
+}
+
+static inline bool ignore_tkr_type(const ASR::Variable_t* v) {
+    return v != nullptr && v->m_ignore_tkr != nullptr && v->m_ignore_tkr->m_type;
+}
+
+static inline bool ignore_tkr_kind(const ASR::Variable_t* v) {
+    return v != nullptr && v->m_ignore_tkr != nullptr && v->m_ignore_tkr->m_kind;
+}
+
+static inline bool ignore_tkr_rank(const ASR::Variable_t* v) {
+    return v != nullptr && v->m_ignore_tkr != nullptr && v->m_ignore_tkr->m_rank;
+}
+
+static inline bool ignore_tkr_device(const ASR::Variable_t* v) {
+    return v != nullptr && v->m_ignore_tkr != nullptr && v->m_ignore_tkr->m_device;
+}
+
+static inline bool ignore_tkr_contiguous(const ASR::Variable_t* v) {
+    return v != nullptr && v->m_ignore_tkr != nullptr && v->m_ignore_tkr->m_contiguous;
+}
+
+static inline ASR::ignore_tkr_t* make_ignore_tkr(Allocator &al,
+        const Location &loc, bool type, bool kind, bool rank,
+        bool device, bool contiguous) {
+    ASR::ignore_tkr_t* r = al.make_new<ASR::ignore_tkr_t>();
+    r->loc = loc;
+    r->m_type = type;
+    r->m_kind = kind;
+    r->m_rank = rank;
+    r->m_device = device;
+    r->m_contiguous = contiguous;
+    return r;
+}
+
+static inline ASR::ignore_tkr_t* duplicate_ignore_tkr(Allocator &al,
+        const ASR::ignore_tkr_t* src) {
+    if (src == nullptr) return nullptr;
+    return make_ignore_tkr(al, src->loc, src->m_type, src->m_kind, src->m_rank,
+        src->m_device, src->m_contiguous);
+}
+
+static inline ASR::expr_t* get_past_buffer_cast(ASR::expr_t* expr) {
+    while (expr != nullptr && ASR::is_a<ASR::BufferCast_t>(*expr)) {
+        expr = ASR::down_cast<ASR::BufferCast_t>(expr)->m_arg;
+    }
+    return expr;
+}
+
+static inline bool is_descriptor_dummy_for_ignore_tkr(const ASR::Variable_t* v) {
+    if (v == nullptr) return false;
+    ASR::ttype_t* t = type_get_past_allocatable_pointer(v->m_type);
+    if (!ASR::is_a<ASR::Array_t>(*t)) return false;
+    ASR::array_physical_typeType pt = ASR::down_cast<ASR::Array_t>(t)->m_physical_type;
+    return pt == ASR::array_physical_typeType::DescriptorArray ||
+           pt == ASR::array_physical_typeType::AssumedRankArray;
+}
 
 ASR::ttype_t* make_Array_t_util(Allocator& al, const Location& loc,
     ASR::ttype_t* type, ASR::dimension_t* m_dims, size_t n_dims,
@@ -4252,6 +4374,66 @@ inline bool is_unlimited_polymorphic_to_specific_type(ASR::ttype_t* variable_typ
         !is_type_parameter(*type_get_past_allocatable_pointer(variable_type));
 }
 
+// Check whether `actual_type` is type- and kind-compatible with `formal_type`
+// under the dummy argument's `ignore_tkr` exclusions `tkr`. Rank matching is
+// validated separately by callers (and relaxed only when `tkr.m_rank` is true).
+static inline bool check_ignore_tkr_type_match(
+        ASR::ttype_t* actual_type, ASR::ttype_t* formal_type,
+        const ASR::ignore_tkr_t& tkr,
+        ASR::expr_t* actual_expr = nullptr,
+        ASR::expr_t* formal_expr = nullptr) {
+    ASR::ttype_t* actual_elem = extract_type(actual_type);
+    ASR::ttype_t* formal_elem = extract_type(formal_type);
+    if (actual_elem == nullptr || formal_elem == nullptr) {
+        return false;
+    }
+    if (ASR::is_a<ASR::FunctionType_t>(*actual_elem) ||
+            ASR::is_a<ASR::FunctionType_t>(*formal_elem)) {
+        return false;
+    }
+    auto is_kinded_intrinsic = [](ASR::ttype_t* t) {
+        return ASR::is_a<ASR::Integer_t>(*t) ||
+               ASR::is_a<ASR::UnsignedInteger_t>(*t) ||
+               ASR::is_a<ASR::Real_t>(*t) ||
+               ASR::is_a<ASR::Complex_t>(*t) ||
+               ASR::is_a<ASR::Logical_t>(*t) ||
+               ASR::is_a<ASR::String_t>(*t);
+    };
+    if (tkr.m_type) {
+        if (!tkr.m_kind && actual_elem->type == formal_elem->type &&
+                is_kinded_intrinsic(actual_elem)) {
+            return extract_kind_from_ttype_t(actual_elem) ==
+                   extract_kind_from_ttype_t(formal_elem);
+        }
+        return true;
+    }
+    if (is_unlimited_polymorphic_to_specific_type(formal_elem, actual_elem)) {
+        return false;
+    }
+    if (is_unlimited_polymorphic_type(formal_elem)) {
+        return true;
+    }
+    if (tkr.m_kind && actual_elem->type == formal_elem->type &&
+            is_kinded_intrinsic(actual_elem)) {
+        return true;
+    }
+    if (ASR::is_a<ASR::StructType_t>(*formal_elem) &&
+            ASR::is_a<ASR::StructType_t>(*actual_elem) &&
+            actual_expr != nullptr && formal_expr != nullptr) {
+        ASR::symbol_t* s1 = get_struct_sym_from_struct_expr(actual_expr);
+        ASR::symbol_t* s2 = get_struct_sym_from_struct_expr(formal_expr);
+        if (s1 != nullptr && s2 != nullptr) {
+            s1 = symbol_get_past_external(s1);
+            s2 = symbol_get_past_external(s2);
+            if (is_class_type(formal_elem)) {
+                return check_class_assignment_compatibility(s2, s1);
+            }
+            return s1 == s2;
+        }
+    }
+    return check_equal_type(actual_elem, formal_elem, actual_expr, formal_expr);
+}
+
 bool is_elemental(ASR::symbol_t* x);
 
 
@@ -4530,6 +4712,8 @@ class ReplaceArgVisitor: public ASR::BaseExprReplacer<ReplaceArgVisitor> {
         }
     }
 
+    void replace_ArrayPhysicalCast(ASR::ArrayPhysicalCast_t* x);
+
 };
 
 // Finds the argument index that is equal to `v`, otherwise -1.
@@ -4735,7 +4919,8 @@ class SymbolDuplicator {
                 variable->m_presence, variable->m_value_attr, variable->m_target_attr,
                 variable->m_contiguous_attr, variable->m_bindc_name, variable->m_is_volatile,
                 variable->m_is_asynchronous, variable->m_is_protected, variable->m_pass_attr, variable->m_self_argument,
-                codims.p, codims.size()
+                codims.p, codims.size(), nullptr,
+                ASRUtils::duplicate_ignore_tkr(al, variable->m_ignore_tkr)
             ));
     }
 
@@ -4785,9 +4970,64 @@ class SymbolDuplicator {
             const_cast<ASR::Var_t&>(x).m_v = remap(x.m_v);
         }
 
-        // The descriptor dummy of an erased entry (E10).
-        void visit_TraitObjectType(const ASR::TraitObjectType_t &x) {
-            const_cast<ASR::TraitObjectType_t&>(x).m_contract = remap(x.m_contract);
+        // Rebuild types containing a remapped TraitObjectType contract rather
+        // than mutating interned ttype nodes in place (E10).
+        ASR::ttype_t *remap_type(Allocator &al, ASR::ttype_t *t) {
+            if (!t) return nullptr;
+            switch (t->type) {
+                case ASR::ttypeType::TraitObjectType: {
+                    auto *tot = ASR::down_cast<ASR::TraitObjectType_t>(t);
+                    ASR::symbol_t *c = remap(tot->m_contract);
+                    if (c == tot->m_contract) return t;
+                    return ASRUtils::TYPE(ASR::make_TraitObjectType_t(
+                        al, t->base.loc, c));
+                }
+                case ASR::ttypeType::Pointer: {
+                    auto *ptr = ASR::down_cast<ASR::Pointer_t>(t);
+                    ASR::ttype_t *inner = remap_type(al, ptr->m_type);
+                    if (inner == ptr->m_type) return t;
+                    return ASRUtils::TYPE(ASR::make_Pointer_t(
+                        al, t->base.loc, inner));
+                }
+                case ASR::ttypeType::Allocatable: {
+                    auto *alloc = ASR::down_cast<ASR::Allocatable_t>(t);
+                    ASR::ttype_t *inner = remap_type(al, alloc->m_type);
+                    if (inner == alloc->m_type) return t;
+                    return ASRUtils::TYPE(ASR::make_Allocatable_t(
+                        al, t->base.loc, inner));
+                }
+                case ASR::ttypeType::Array: {
+                    auto *arr = ASR::down_cast<ASR::Array_t>(t);
+                    ASR::ttype_t *inner = remap_type(al, arr->m_type);
+                    if (inner == arr->m_type) return t;
+                    return ASRUtils::TYPE(ASR::make_Array_t(
+                        al, t->base.loc, inner, arr->m_dims, arr->n_dims,
+                        arr->m_physical_type, arr->m_memory_space));
+                }
+                case ASR::ttypeType::FunctionType: {
+                    auto *ft = ASR::down_cast<ASR::FunctionType_t>(t);
+                    bool changed = false;
+                    Vec<ASR::ttype_t*> arg_types;
+                    arg_types.reserve(al, ft->n_arg_types);
+                    for (size_t i = 0; i < ft->n_arg_types; i++) {
+                        ASR::ttype_t *at = remap_type(al, ft->m_arg_types[i]);
+                        if (at != ft->m_arg_types[i]) changed = true;
+                        arg_types.push_back(al, at);
+                    }
+                    ASR::ttype_t *ret = remap_type(al, ft->m_return_var_type);
+                    if (ret != ft->m_return_var_type) changed = true;
+                    if (!changed) return t;
+                    return ASRUtils::TYPE(ASR::make_FunctionType_t(
+                        al, t->base.loc, arg_types.p, arg_types.size(), ret,
+                        ft->m_abi, ft->m_deftype, ft->m_bindc_name,
+                        ft->m_elemental, ft->m_pure, ft->m_module,
+                        ft->m_inline, ft->m_static, ft->m_restrictions,
+                        ft->n_restrictions, ft->m_is_restriction,
+                        ft->m_exec_space));
+                }
+                default:
+                    return t;
+            }
         }
         void visit_FunctionCall(const ASR::FunctionCall_t &x) {
             ASR::BaseWalkVisitor<DeclarationSymbolRemapper>::visit_FunctionCall(x);
@@ -6500,7 +6740,7 @@ inline bool has_trait_out_cleanup(const ASR::Function_t &function) {
         if (!ASR::is_a<ASR::Var_t>(*function.m_args[i])) continue;
         auto *symbol = symbol_get_past_external(
             ASR::down_cast<ASR::Var_t>(function.m_args[i])->m_v);
-        if (!ASR::is_a<ASR::Variable_t>(*symbol)) continue;
+        if (!symbol || !ASR::is_a<ASR::Variable_t>(*symbol)) continue;
         auto *dummy = ASR::down_cast<ASR::Variable_t>(symbol);
         if (dummy->m_intent == ASR::intentType::Out && (contains_trait_owner(dummy->m_type) ||
                 is_trait_array_owner(dummy->m_type))) {

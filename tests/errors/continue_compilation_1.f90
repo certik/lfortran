@@ -4638,19 +4638,6 @@ contains
     end subroutine
 end module
 
-! In a module, a DATA implied do loop cannot yet initialize a plain array after
-! a structure component of an array element.
-module cc1_data_implied_do_component_mixed
-    implicit none
-    type :: cc1_data_mixed_t
-        integer :: x(2)
-    end type
-    integer, private :: i
-    type(cc1_data_mixed_t) :: cc1_data_mixed_a(2)
-    integer :: cc1_data_mixed_y(2)
-    data (cc1_data_mixed_a(i)%x(1), cc1_data_mixed_y(i), i=1,2) / 1, 10, 2, 20 /  ! {Error} a DATA implied do loop that initializes both a structure component of an array element and another array, with the structure component first, is not supported in a module yet
-end module
-
 ! A host's access statement on a use-associated name changes only the host's
 ! re-export, so importing that name from the host by `use host, only:` fails.
 module cc1_priv_reexport_m0
@@ -6776,5 +6763,170 @@ module cc1_dim_attr_m
 contains
     subroutine cc1_dim_attr_sub(x)
         integer, dimension(5, ..), intent(in) :: x
+    end subroutine
+end module
+
+module cc1_eoshift_boundary_rank_m
+contains
+    subroutine cc1_eoshift_boundary_rank()
+        integer :: a1(3), r1(3), b1(1)
+        integer :: a2(2, 2), r2(2, 2), b2(2, 2)
+        r1 = eoshift(a1, 1, boundary=b1)
+        r2 = eoshift(a2, 1, boundary=b2)
+    end subroutine
+end module
+
+module cc1_data_struct_ctor_nonconst_m
+    implicit none
+    type :: cc1_dsc_t
+        integer :: a
+    end type
+    type :: cc1_dsc_alloc_t
+        integer, allocatable :: a
+    end type
+contains
+    subroutine cc1_data_struct_ctor_nonconst()
+        integer :: n, i
+        type(cc1_dsc_t) :: x, arr1(2), arr2(2), arr3(2)
+        type(cc1_dsc_alloc_t) :: xa
+        data x / cc1_dsc_t(n) /
+        data arr1(1) / cc1_dsc_t(n) /
+        data arr2 / cc1_dsc_t(1), cc1_dsc_t(n) /
+        data (arr3(i), i=1,2) / cc1_dsc_t(1), cc1_dsc_t(n) /
+        data xa / cc1_dsc_alloc_t(1) /
+    end subroutine
+end module
+
+! A pointer, intent(in) dummy cannot appear in a pointer association context
+! (=>, allocate, deallocate, nullify, or as actual to a pointer intent(out/inout)
+! dummy), and neither can a pointer or allocatable component of a non-pointer
+! intent(in) dummy. Assigning to the pointer's target or modifying a component
+! reached through an earlier pointer is valid.
+module cc1_pointer_intent_in_assoc_ctx
+    implicit none
+    type :: cc1_pin_box
+        integer, pointer :: q => null()
+        integer, allocatable :: a
+    end type
+contains
+    subroutine cc1_pin_ptr_inout(x)
+        integer, pointer, intent(inout) :: x
+        nullify(x)
+    end subroutine
+
+    subroutine cc1_pin_ptr_out(x)
+        integer, pointer, intent(out) :: x
+        nullify(x)
+    end subroutine
+
+    subroutine cc1_pin_checks(p, pa, b, bp, a_in)
+        integer, pointer, intent(in) :: p
+        integer, pointer, intent(in) :: pa(:)
+        type(cc1_pin_box), intent(in) :: b
+        type(cc1_pin_box), pointer, intent(in) :: bp
+        integer, allocatable, intent(in) :: a_in
+        integer, target :: y, arr(3)
+
+        ! Valid: defining the target or modifying through an earlier pointer.
+        p = 1
+        pa = 2
+        b%q = 3
+        bp%q => y
+        allocate(bp%a)
+        deallocate(bp%a)
+        nullify(bp%q)
+        call cc1_pin_ptr_inout(bp%q)
+
+        ! Invalid: pointer association / allocation contexts on intent(in).
+        p => y  ! {Error} cannot pointer-assign to intent(in) variable `p`
+        p => null()  ! {Error} cannot pointer-assign to intent(in) variable `p`
+        pa(1:3) => arr  ! {Error} cannot pointer-assign to intent(in) variable `pa`
+        allocate(p)  ! {Error} cannot allocate intent(in) variable `p`
+        deallocate(p)  ! {Error} cannot deallocate intent(in) variable `p`
+        nullify(p)  ! {Error} cannot nullify intent(in) variable `p`
+        call cc1_pin_ptr_inout(p)  ! {Error} Argument `p` with intent(in) passed to a dummy argument with modifying intent
+        call cc1_pin_ptr_out(p)  ! {Error} Argument `p` with intent(in) passed to a dummy argument with modifying intent
+        b%q => y  ! {Error} cannot pointer-assign to intent(in) variable `b`
+        allocate(b%q)  ! {Error} cannot allocate intent(in) variable `b`
+        deallocate(b%q)  ! {Error} cannot deallocate intent(in) variable `b`
+        nullify(b%q)  ! {Error} cannot nullify intent(in) variable `b`
+        call cc1_pin_ptr_inout(b%q)  ! {Error} Argument `b` with intent(in) passed to a dummy argument with modifying intent
+        allocate(b%a)  ! {Error} cannot allocate intent(in) variable `b`
+        deallocate(b%a)  ! {Error} cannot deallocate intent(in) variable `b`
+        allocate(a_in)  ! {Error} cannot allocate intent(in) variable `a_in`
+        deallocate(a_in)  ! {Error} cannot deallocate intent(in) variable `a_in`
+    end subroutine
+end module
+
+! F2018 16.9.16, 11.1.3.3, 11.1.11.2: the TARGET= argument of `associated`
+! must have the POINTER or TARGET attribute. An associate name in ASSOCIATE
+! or SELECT TYPE has TARGET only when its selector is a variable (or data
+! pointer function reference) with TARGET or POINTER; parenthesized selectors,
+! non-target variables, and non-pointer function results do not confer TARGET.
+module cc1_associated_target_attr
+    implicit none
+    type :: cc1_ata_box
+        integer :: x = 1
+    end type
+contains
+    function cc1_ata_make_box() result(res)
+        class(*), allocatable :: res
+        allocate(res, source=cc1_ata_box(2))
+    end function
+
+    subroutine cc1_ata_check()
+        integer, target :: t
+        integer :: nt
+        integer, pointer :: ip
+        type(cc1_ata_box), target :: b
+        type(cc1_ata_box), pointer :: bp
+        class(*), allocatable :: ua
+        class(*), pointer :: up
+        logical :: ok
+
+        t = 1
+        nt = 2
+        ip => t
+        bp => b
+        up => b
+        allocate(ua, source=b)
+
+        ok = associated(ip, nt)  ! {Error} 'target' argument of 'associated' intrinsic must be a pointer or target variable or function
+        ok = associated(ip, (t))  ! {Error} 'target' argument of 'associated' intrinsic must be a pointer or target variable or function
+
+        associate (a => nt)
+            ok = associated(ip, a)  ! {Error} 'target' argument of 'associated' intrinsic must be a pointer or target variable or function
+            associate (a2 => a)
+                ok = associated(ip, a2)  ! {Error} 'target' argument of 'associated' intrinsic must be a pointer or target variable or function
+            end associate
+        end associate
+
+        associate (a => (t))
+            ok = associated(ip, a)  ! {Error} 'target' argument of 'associated' intrinsic must be a pointer or target variable or function
+        end associate
+
+        select type (pval => ua)
+        type is (cc1_ata_box)
+            ok = associated(bp, pval)  ! {Error} 'target' argument of 'associated' intrinsic must be a pointer or target variable or function
+        type is (integer)
+            ok = associated(ip, pval)  ! {Error} 'target' argument of 'associated' intrinsic must be a pointer or target variable or function
+        end select
+
+        select type (pval => cc1_ata_make_box())
+        type is (cc1_ata_box)
+            ok = associated(bp, pval)  ! {Error} 'target' argument of 'associated' intrinsic must be a pointer or target variable or function
+        end select
+
+        select type (pval => (up))
+        type is (cc1_ata_box)
+            ok = associated(bp, pval)  ! {Error} 'target' argument of 'associated' intrinsic must be a pointer or target variable or function
+        end select
+
+        select type (ua)
+        type is (cc1_ata_box)
+            ok = associated(bp, ua)  ! {Error} 'target' argument of 'associated' intrinsic must be a pointer or target variable or function
+        type is (integer)
+            ok = associated(ip, ua)  ! {Error} 'target' argument of 'associated' intrinsic must be a pointer or target variable or function
+        end select
     end subroutine
 end module

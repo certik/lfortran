@@ -24,6 +24,7 @@ do_loop_head
 generic_extension_binding
 generic_type_argument
 dtio_binding
+ignore_tkr
 interface_body
 rank_stmt
 reduction_expr

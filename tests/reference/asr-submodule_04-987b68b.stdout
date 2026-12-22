@@ -156,7 +156,7 @@
                     .false.
                     ()
                 ),
-            submod_submodule_04:
+            mod_submodule_04@submod_submodule_04:
                 (Module
                     (SymbolTable
                         5
@@ -301,7 +301,7 @@
                                     Public
                                 )
                         })
-                    submod_submodule_04
+                    mod_submodule_04@submod_submodule_04
                     mod_submodule_04
                     [mod_submodule_04]
                     .false.

@@ -1256,11 +1256,11 @@ semantic error: Cannot assign to an intent(in) variable `view`
 2298 |         view = Item(9)
      |         ^^^^ 
 
-semantic error: runtime trait allocation requires a scalar allocatable or pointer target
-    --> tests/errors/continue_compilation_traits_01.f90:2302:9
+semantic error: cannot allocate intent(in) variable `view`
+    --> tests/errors/continue_compilation_traits_01.f90:2302:26
      |
 2302 |         allocate(Item :: view)
-     |         ^^^^^^^^^^^^^^^^^^^^^^ 
+     |                          ^^^^ 
 
 semantic error: runtime trait allocation with unchecked dynamic lifecycle effects is not allowed inside a PURE procedure
     --> tests/errors/continue_compilation_traits_01.f90:2306:9
@@ -1388,11 +1388,11 @@ semantic error: an allocatable runtime trait dummy requires an allocatable actua
 2515 |         call read_slot(view)
      |                        ^^^^ 
 
-semantic error: cannot allocate an intent(in) runtime trait slot
-    --> tests/errors/continue_compilation_traits_01.f90:2519:9
+semantic error: cannot allocate intent(in) variable `slot`
+    --> tests/errors/continue_compilation_traits_01.f90:2519:26
      |
 2519 |         allocate(Item :: slot)
-     |         ^^^^^^^^^^^^^^^^^^^^^^ 
+     |                          ^^^^ 
 
 semantic error: Cannot assign to an intent(in) variable `slot`
     --> tests/errors/continue_compilation_traits_01.f90:2523:9
@@ -1400,7 +1400,7 @@ semantic error: Cannot assign to an intent(in) variable `slot`
 2523 |         slot = Item(7)
      |         ^^^^ 
 
-semantic error: cannot deallocate an intent(in) runtime trait slot
+semantic error: cannot deallocate intent(in) variable `slot`
     --> tests/errors/continue_compilation_traits_01.f90:2527:20
      |
 2527 |         deallocate(slot)
@@ -1496,13 +1496,13 @@ semantic error: a runtime trait pointer target requires the target or pointer at
 2726 |         view => object
      |                 ^^^^^^ 
 
-semantic error: cannot change association of an intent(in) runtime trait pointer
+semantic error: cannot pointer-assign to intent(in) variable `view`
     --> tests/errors/continue_compilation_traits_01.f90:2731:9
      |
 2731 |         view => object
-     |         ^^^^^^^^^^^^^^ 
+     |         ^^^^ 
 
-semantic error: cannot change association of an intent(in) runtime trait pointer
+semantic error: cannot nullify intent(in) variable `view`
     --> tests/errors/continue_compilation_traits_01.f90:2732:17
      |
 2732 |         nullify(view)
@@ -1820,13 +1820,13 @@ semantic error: a defining runtime trait pointer dummy requires the same declare
 2981 |         call pointer_unspecified(richer)
      |                                  ^^^^^^ 
 
-semantic error: cannot change association of an intent(in) runtime trait pointer
+semantic error: cannot pointer-assign to intent(in) variable `view`
     --> tests/errors/continue_compilation_traits_01.f90:2986:9
      |
 2986 |         view => source
-     |         ^^^^^^^^^^^^^^ 
+     |         ^^^^ 
 
-semantic error: cannot change association of an intent(in) runtime trait pointer
+semantic error: cannot nullify intent(in) variable `view`
     --> tests/errors/continue_compilation_traits_01.f90:2987:17
      |
 2987 |         nullify(view)

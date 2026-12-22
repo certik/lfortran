@@ -139,6 +139,10 @@ namespace LCompilers {
                 return same_expression(
                     ASR::down_cast<ASR::ArrayPhysicalCast_t>(a)->m_arg,
                     ASR::down_cast<ASR::ArrayPhysicalCast_t>(b)->m_arg);
+            case ASR::exprType::BufferCast:
+                return same_expression(
+                    ASR::down_cast<ASR::BufferCast_t>(a)->m_arg,
+                    ASR::down_cast<ASR::BufferCast_t>(b)->m_arg);
             case ASR::exprType::ArraySize: {
                 ASR::ArraySize_t* x = ASR::down_cast<ASR::ArraySize_t>(a);
                 ASR::ArraySize_t* y = ASR::down_cast<ASR::ArraySize_t>(b);
@@ -495,12 +499,14 @@ namespace LCompilers {
         ASR::stmt_t* make_DebugCheckArrayBounds(Allocator &al, const Location &loc,
             ASR::expr_t* target, Vec<ASR::expr_t*>& components, bool move_allocation);
 
-        // Whether the allocated object of `alloc_arg` has a shape other than
+        // Whether the allocated object of `alloc_arg` has a shape (or, for a
+        // character object with `m_len_expr`, a character length) other than
         // the one `alloc_arg` gives it (F2018 10.2.1.3), also when both have
         // the same number of elements, e.g. `a = transpose(a)`, as the
         // `shape_differs` of a ReAlloc. The extents are compared as integers
         // of `idx_type`. It reads the descriptor, so it is evaluated only
-        // while the object is allocated. An object of rank 0 never differs.
+        // while the object is allocated. An object of rank 0 without a
+        // character length expression never differs.
         ASR::expr_t* make_shape_differs(Allocator &al, const Location &loc,
             const ASR::alloc_arg_t& alloc_arg, ASR::ttype_t* idx_type);
 
@@ -517,11 +523,6 @@ namespace LCompilers {
         ASR::stmt_t* create_do_loop_helper_cshift(Allocator &al, const Location &loc,
             std::vector<ASR::expr_t*> do_loop_variables, ASR::expr_t* array_var,
             ASR::expr_t* res_var, ASR::expr_t* array, ASR::expr_t* res, int curr_idx,
-            int shifting_dim = 0);
-
-        ASR::stmt_t* create_do_loop_helper_eoshift_fill(Allocator &al, const Location &loc,
-            std::vector<ASR::expr_t*> do_loop_variables, ASR::expr_t* res_var,
-            ASR::expr_t* boundary, ASR::expr_t* array, ASR::expr_t* res, int curr_idx,
             int shifting_dim = 0);
 
         ASR::stmt_t* create_do_loop_helper_count(Allocator &al, const Location &loc,
@@ -1453,7 +1454,8 @@ namespace LCompilers {
                     ASR::expr_t* curr_init = idoloop->m_values[i];
                     ASR::ttype_t* curr_init_type = ASRUtils::expr_type(curr_init);
                     int n_dims = ASRUtils::extract_n_dims_from_ttype(curr_init_type);
-                    if (n_dims > 1) {
+                    if (n_dims > 1 && (ASR::is_a<ASR::Var_t>(*curr_init) ||
+                            ASR::is_a<ASR::StructInstanceMember_t>(*curr_init))) {
                         Vec<ASR::expr_t*> idx_vars_local;
                         PassUtils::create_idx_vars(idx_vars_local, n_dims, loc, al, current_scope, "_t");
                         Vec<ASR::stmt_t*> inner_body;
@@ -1540,8 +1542,28 @@ namespace LCompilers {
                         false, false, !is_alloc_return_func);
                     ASR::expr_t* res = ASRUtils::EXPR(ASR::make_ArraySection_t(
                         al, loc, arr_var, array_section_index.p, 1, section_type, nullptr));
+                    ASR::expr_t* rhs = curr_init;
+                    if (n_dims > 1) {
+                        Vec<ASR::expr_t*> ac_args;
+                        ac_args.reserve(al, 1);
+                        ac_args.push_back(al, curr_init);
+                        Vec<ASR::dimension_t> ac_dims;
+                        ac_dims.reserve(al, 1);
+                        ASR::dimension_t ac_dim;
+                        ac_dim.loc = loc;
+                        ac_dim.m_start = int32_one;
+                        ac_dim.m_length = get_constructor_section_extent_for_type(curr_init, al);
+                        ac_dims.push_back(al, ac_dim);
+                        ASR::ttype_t* ac_type = ASRUtils::make_Array_t_util(
+                            al, loc,
+                            ASRUtils::extract_type(curr_init_type),
+                            ac_dims.p, ac_dims.size());
+                        rhs = ASRUtils::EXPR(ASRUtils::make_ArrayConstructor_t_util(
+                            al, loc, ac_args.p, ac_args.size(), ac_type,
+                            ASR::arraystorageType::ColMajor));
+                    }
                     ASR::stmt_t* doloop_stmt = ASRUtils::STMT(ASRUtils::make_Assignment_t_util(al,
-                        arr_var->base.loc, res, curr_init, nullptr, false, false));
+                        arr_var->base.loc, res, rhs, nullptr, false, false));
                     doloop_body.push_back(al, doloop_stmt);
                     ASR::stmt_t* inc_stmt = ASRUtils::STMT(ASRUtils::make_Assignment_t_util(al,
                         arr_var->base.loc, arr_idx,
