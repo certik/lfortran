@@ -1126,24 +1126,86 @@ ASR::expr_t* make_iso_c_null_constant(Allocator& al, const Location& loc,
         al, loc, type_, null_sym_expr));
 }
 
-void anchor_cptr_null_constant_to_type_declaration(Allocator& al,
+ASR::expr_t* anchor_cptr_null_constant_to_type_declaration(Allocator& al,
         ASR::expr_t* expr, ASR::Variable_t* var)
 {
     if (expr == nullptr || var == nullptr ||
             !ASR::is_a<ASR::PointerNullConstant_t>(*expr)) {
-        return;
+        return expr;
     }
     ASR::PointerNullConstant_t* pnc =
         ASR::down_cast<ASR::PointerNullConstant_t>(expr);
     if (!ASR::is_a<ASR::CPtr_t>(
             *ASRUtils::extract_type(ASRUtils::expr_type(expr)))) {
-        return;
+        return expr;
     }
     if (var->m_type_declaration == nullptr) {
-        return;
+        return expr;
     }
-    pnc->m_var_expr = ASRUtils::EXPR(ASR::make_Var_t(
+    if (pnc->m_var_expr != nullptr &&
+            ASR::is_a<ASR::Var_t>(*pnc->m_var_expr) &&
+            ASR::down_cast<ASR::Var_t>(pnc->m_var_expr)->m_v ==
+                var->m_type_declaration) {
+        return expr;
+    }
+    ASR::expr_t* new_var_expr = ASRUtils::EXPR(ASR::make_Var_t(
         al, expr->base.loc, var->m_type_declaration));
+    return ASRUtils::EXPR(ASR::make_PointerNullConstant_t(
+        al, expr->base.loc, pnc->m_type, new_var_expr));
+}
+
+namespace {
+class ExprSymbolsVisibleVisitor
+    : public ASR::BaseWalkVisitor<ExprSymbolsVisibleVisitor> {
+public:
+    SymbolTable* scope;
+    bool all_visible = true;
+
+    explicit ExprSymbolsVisibleVisitor(SymbolTable* scope_) : scope(scope_) {}
+
+    void visit_Var(const ASR::Var_t& x) {
+        if (!is_visible_from(x.m_v, scope)) {
+            all_visible = false;
+        }
+    }
+
+    void visit_StructConstant(const ASR::StructConstant_t& x) {
+        if (!is_visible_from(x.m_dt_sym, scope)) {
+            all_visible = false;
+        }
+        ASR::BaseWalkVisitor<ExprSymbolsVisibleVisitor>::visit_StructConstant(x);
+    }
+
+    void visit_StructConstructor(const ASR::StructConstructor_t& x) {
+        if (!is_visible_from(x.m_dt_sym, scope)) {
+            all_visible = false;
+        }
+        ASR::BaseWalkVisitor<ExprSymbolsVisibleVisitor>::visit_StructConstructor(x);
+    }
+
+    void visit_FunctionCall(const ASR::FunctionCall_t& x) {
+        if (!is_visible_from(x.m_name, scope)) {
+            all_visible = false;
+        }
+        ASR::BaseWalkVisitor<ExprSymbolsVisibleVisitor>::visit_FunctionCall(x);
+    }
+
+    // Avoid recursing into self-referential derived/union types.
+    void visit_StructType(const ASR::StructType_t& /*x*/) {}
+    void visit_UnionType(const ASR::UnionType_t& /*x*/) {}
+};
+} // namespace
+
+bool expr_symbols_visible_from(ASR::expr_t* expr, SymbolTable* scope) {
+    if (expr == nullptr || scope == nullptr) {
+        return true;
+    }
+    if (ASR::is_a<ASR::Var_t>(*expr)) {
+        return is_visible_from(ASR::down_cast<ASR::Var_t>(expr)->m_v, scope);
+    }
+    ExprSymbolsVisibleVisitor v(scope);
+    v.visit_expr(*expr);
+    return v.all_visible;
 }
 
 static ASR::symbol_t* struct_symbol_reachable_from(Allocator& al,
@@ -1151,9 +1213,19 @@ static ASR::symbol_t* struct_symbol_reachable_from(Allocator& al,
     if (sym == nullptr || is_visible_from(sym, scope)) {
         return sym;
     }
+    // A derived type's own scope holds its members. An import of a symbol
+    // used by a member's initializer belongs next to the type.
+    SymbolTable* import_scope = scope;
+    while (import_scope != nullptr && import_scope->parent != nullptr &&
+            import_scope->asr_owner != nullptr &&
+            ASR::is_a<ASR::symbol_t>(*import_scope->asr_owner) &&
+            ASR::is_a<ASR::Struct_t>(
+                *ASR::down_cast<ASR::symbol_t>(import_scope->asr_owner))) {
+        import_scope = import_scope->parent;
+    }
     // Private, and under a name no user code can spell, when `scope` does not
-    // already import the type. An existing import is reused.
-    return import_symbol(al, sym, scope, ASR::accessType::Private, "1_");
+    // already import the symbol. An existing import is reused.
+    return import_symbol(al, sym, import_scope, ASR::accessType::Private, "1_");
 }
 
 static void anchor_call_args(Allocator& al, ASR::call_arg_t* src, size_t n,
@@ -1218,8 +1290,7 @@ ASR::expr_t* anchor_struct_constants(Allocator& al, ASR::expr_t* expr,
         }
         case ASR::exprType::ArrayConstant: {
             ASR::ArrayConstant_t* x = ASR::down_cast<ASR::ArrayConstant_t>(expr);
-            if (!ASR::is_a<ASR::StructType_t>(
-                    *ASRUtils::extract_type(x->m_type))
+            if (!ASRUtils::array_constant_stores_expr_ptrs(x->m_type)
                     || x->m_data == nullptr || x->m_n_data == 0) {
                 return expr;
             }
@@ -1251,6 +1322,38 @@ ASR::expr_t* anchor_struct_constants(Allocator& al, ASR::expr_t* expr,
             return ASRUtils::EXPR(ASR::make_ArrayConstant_t(
                 al, x->base.base.loc, x->m_n_data, fresh, x->m_type,
                 x->m_storage_format));
+        }
+        case ASR::exprType::PointerNullConstant: {
+            ASR::PointerNullConstant_t* x =
+                ASR::down_cast<ASR::PointerNullConstant_t>(expr);
+            if (x->m_var_expr == nullptr ||
+                    expr_symbols_visible_from(x->m_var_expr, scope)) {
+                return expr;
+            }
+            ASR::symbol_t* anchored = nullptr;
+            if (ASR::is_a<ASR::Var_t>(*x->m_var_expr)) {
+                ASR::symbol_t* sym =
+                    ASR::down_cast<ASR::Var_t>(x->m_var_expr)->m_v;
+                anchored = struct_symbol_reachable_from(al, sym, scope);
+            }
+            if (anchored == nullptr || !is_visible_from(anchored, scope)) {
+                ASR::symbol_t* dt =
+                    ASRUtils::get_struct_sym_from_struct_expr(x->m_var_expr);
+                if (dt == nullptr && ASR::is_a<ASR::CPtr_t>(
+                        *ASRUtils::extract_type(x->m_type))) {
+                    dt = get_cptr_type_declaration_from_expr(x->m_var_expr);
+                }
+                anchored = dt != nullptr
+                    ? struct_symbol_reachable_from(al, dt, scope)
+                    : nullptr;
+            }
+            ASR::expr_t* new_var_expr =
+                (anchored != nullptr && is_visible_from(anchored, scope))
+                    ? ASRUtils::EXPR(ASR::make_Var_t(
+                        al, x->m_var_expr->base.loc, anchored))
+                    : nullptr;
+            return ASRUtils::EXPR(ASR::make_PointerNullConstant_t(
+                al, x->base.base.loc, x->m_type, new_var_expr));
         }
         case ASR::exprType::ArrayConstructor: {
             ASR::ArrayConstructor_t* x = ASR::down_cast<ASR::ArrayConstructor_t>(expr);
@@ -1293,6 +1396,38 @@ ASR::expr_t* anchor_struct_constants(Allocator& al, ASR::expr_t* expr,
             }
             return ASRUtils::EXPR(ASR::make_BufferCast_t(
                 al, x->base.base.loc, arg, x->m_type, val));
+        }
+        case ASR::exprType::ArrayItem: {
+            ASR::ArrayItem_t* x = ASR::down_cast<ASR::ArrayItem_t>(expr);
+            ASR::expr_t* v = anchor_struct_constants(al, x->m_v, scope);
+            ASR::expr_t* val = anchor_struct_constants(al, x->m_value, scope);
+            if (v == x->m_v && val == x->m_value) {
+                return expr;
+            }
+            return ASRUtils::EXPR(ASR::make_ArrayItem_t(
+                al, x->base.base.loc, v, x->m_args, x->n_args, x->m_type,
+                x->m_storage_format, val, x->m_in_bounds));
+        }
+        case ASR::exprType::ArraySection: {
+            ASR::ArraySection_t* x = ASR::down_cast<ASR::ArraySection_t>(expr);
+            ASR::expr_t* v = anchor_struct_constants(al, x->m_v, scope);
+            ASR::expr_t* val = anchor_struct_constants(al, x->m_value, scope);
+            if (v == x->m_v && val == x->m_value) {
+                return expr;
+            }
+            return ASRUtils::EXPR(ASR::make_ArraySection_t(
+                al, x->base.base.loc, v, x->m_args, x->n_args, x->m_type, val));
+        }
+        case ASR::exprType::StructInstanceMember: {
+            ASR::StructInstanceMember_t* x =
+                ASR::down_cast<ASR::StructInstanceMember_t>(expr);
+            ASR::expr_t* v = anchor_struct_constants(al, x->m_v, scope);
+            ASR::expr_t* val = anchor_struct_constants(al, x->m_value, scope);
+            if (v == x->m_v && val == x->m_value) {
+                return expr;
+            }
+            return ASRUtils::EXPR(ASR::make_StructInstanceMember_t(
+                al, x->base.base.loc, v, x->m_m, x->m_type, val));
         }
         default:
             return expr;
@@ -7222,11 +7357,27 @@ ASR::asr_t* make_ArraySize_t_util(
     bool is_dimension_constant = (a_dim != nullptr) && ASRUtils::extract_value(
         ASRUtils::expr_value(a_dim), dim);
     ASR::ttype_t* array_func_type = nullptr;
-    if( ASR::is_a<ASR::ArrayPhysicalCast_t>(*a_v) ) {
-        ASR::expr_t* inner = ASR::down_cast<ASR::ArrayPhysicalCast_t>(a_v)->m_arg;
-        if (ASRUtils::is_array(ASRUtils::expr_type(inner))) {
-            a_v = inner;
+    while (true) {
+        if( ASR::is_a<ASR::ArrayPhysicalCast_t>(*a_v) ) {
+            ASR::expr_t* inner = ASR::down_cast<ASR::ArrayPhysicalCast_t>(a_v)->m_arg;
+            if (ASRUtils::is_array(ASRUtils::expr_type(inner))) {
+                a_v = inner;
+                continue;
+            }
+        } else if( ASR::is_a<ASR::ComplexRe_t>(*a_v) ) {
+            ASR::expr_t* inner = ASR::down_cast<ASR::ComplexRe_t>(a_v)->m_arg;
+            if (ASRUtils::is_array(ASRUtils::expr_type(inner))) {
+                a_v = inner;
+                continue;
+            }
+        } else if( ASR::is_a<ASR::ComplexIm_t>(*a_v) ) {
+            ASR::expr_t* inner = ASR::down_cast<ASR::ComplexIm_t>(a_v)->m_arg;
+            if (ASRUtils::is_array(ASRUtils::expr_type(inner))) {
+                a_v = inner;
+                continue;
+            }
         }
+        break;
     }
     if ( ASR::is_a<ASR::IntrinsicArrayFunction_t>(*a_v) && for_type ) {
         ASR::IntrinsicArrayFunction_t* af = ASR::down_cast<ASR::IntrinsicArrayFunction_t>(a_v);
@@ -9806,7 +9957,10 @@ std::string nominal_symbol_name(const ASR::symbol_t *symbol)
     }
     std::vector<std::string> components;
     while (symbol) {
-        components.push_back(symbol_name(symbol));
+        std::string comp = ASR::is_a<ASR::Module_t>(*symbol)
+            ? mangle_module_name(symbol_name(symbol))
+            : std::string(symbol_name(symbol));
+        components.push_back(std::move(comp));
         auto *scope = symbol_parent_symtab(symbol);
         symbol = scope && scope->asr_owner && ASR::is_a<ASR::symbol_t>(*scope->asr_owner)
             ? ASR::down_cast<ASR::symbol_t>(scope->asr_owner) : nullptr;
@@ -13507,7 +13661,8 @@ static ImpliedDoExpansion append_implied_do_loop_values(Allocator &al,
 }
 
 ImpliedDoExpansion expand_implied_do_loop(Allocator &al,
-        ASR::ImpliedDoLoop_t* idl, Vec<ASR::expr_t*> &result) {
+        ASR::ImpliedDoLoop_t* idl, Vec<ASR::expr_t*> &result,
+        uint64_t max_values) {
     // Loops whose bounds are all integer literals are expanded in full.
     uint64_t iterations = implied_do_loop_has_literal_bounds(idl)
         ? std::numeric_limits<uint64_t>::max()
@@ -13520,6 +13675,7 @@ ImpliedDoExpansion expand_implied_do_loop(Allocator &al,
     implied_do_loop_derived_types(idl, derived_types);
     uint64_t values = derived_types.size() > 1
         ? implied_do_loop_expansion_limit : std::numeric_limits<uint64_t>::max();
+    values = std::min(values, max_values);
     return append_implied_do_loop_values(al, idl, result, iterations, values);
 }
 
@@ -13580,14 +13736,8 @@ bool flatten_tuple_io_items(Allocator &al, ASR::ImpliedDoLoop_t* idl,
         }
         ASR::ttype_t* type = ASRUtils::type_get_past_allocatable_pointer(
             ASRUtils::expr_type(value));
-        if (ASR::is_a<ASR::String_t>(*type)) {
-            ASR::String_t* str = ASR::down_cast<ASR::String_t>(type);
-            int64_t len = 0;
-            if (str->m_len == nullptr ||
-                    !ASRUtils::extract_value(ASRUtils::expr_value(str->m_len), len)) {
-                return false;
-            }
-        } else if (ASR::is_a<ASR::Integer_t>(*type) ||
+        if (ASR::is_a<ASR::String_t>(*type) ||
+                ASR::is_a<ASR::Integer_t>(*type) ||
                 ASR::is_a<ASR::Real_t>(*type) ||
                 ASR::is_a<ASR::Complex_t>(*type) ||
                 ASR::is_a<ASR::Logical_t>(*type)) {
@@ -19264,6 +19414,36 @@ ASR::expr_t* externalize_struct_refs_in_init(Allocator& al,
             return ASRUtils::EXPR(ASR::make_ArrayBroadcast_t(al, init_expr->base.loc,
                 new_array, ab->m_shape, ab->m_type, new_value));
         }
+    } else if (ASR::is_a<ASR::ArrayConstant_t>(*init_expr)) {
+        ASR::ArrayConstant_t* ac = ASR::down_cast<ASR::ArrayConstant_t>(init_expr);
+        if (ASRUtils::array_constant_stores_expr_ptrs(ac->m_type) &&
+                ac->m_data != nullptr && ac->m_n_data > 0) {
+            int64_t n = ac->m_n_data / static_cast<int64_t>(sizeof(ASR::expr_t*));
+            ASR::expr_t** data = static_cast<ASR::expr_t**>(ac->m_data);
+            bool changed = false;
+            Vec<ASR::expr_t*> copied;
+            copied.reserve(al, n);
+            for (int64_t i = 0; i < n; i++) {
+                ASR::expr_t* elem = data[i];
+                if (elem != nullptr) {
+                    ASR::expr_t* ext = externalize_struct_refs_in_init(al, elem, scope);
+                    if (ext != elem) {
+                        changed = true;
+                        elem = ext;
+                    }
+                }
+                copied.push_back(al, elem);
+            }
+            if (changed) {
+                ASR::expr_t** fresh = new ASR::expr_t*[n];
+                for (int64_t i = 0; i < n; i++) {
+                    fresh[i] = copied[i];
+                }
+                return ASRUtils::EXPR(ASR::make_ArrayConstant_t(
+                    al, init_expr->base.loc, ac->m_n_data, fresh, ac->m_type,
+                    ac->m_storage_format));
+            }
+        }
     } else if (ASR::is_a<ASR::ArrayConstructor_t>(*init_expr)) {
         ASR::ArrayConstructor_t* ac = ASR::down_cast<ASR::ArrayConstructor_t>(init_expr);
         Vec<ASR::expr_t*> new_args;
@@ -19278,6 +19458,29 @@ ASR::expr_t* externalize_struct_refs_in_init(Allocator& al,
         if (changed || new_value != ac->m_value) {
             return ASRUtils::EXPR(ASR::make_ArrayConstructor_t(al, init_expr->base.loc,
                 new_args.p, new_args.size(), ac->m_type, new_value, ac->m_storage_format, ac->m_struct_var));
+        }
+    } else if (ASR::is_a<ASR::Var_t>(*init_expr)) {
+        ASR::Var_t* var = ASR::down_cast<ASR::Var_t>(init_expr);
+        if (var->m_v != nullptr && !is_named_from(var->m_v, scope)) {
+            ASR::symbol_t* imported = import_symbol(al, var->m_v, scope,
+                ASR::accessType::Private, "1_");
+            if (imported != var->m_v) {
+                return ASRUtils::EXPR(ASR::make_Var_t(al, init_expr->base.loc, imported));
+            }
+        }
+    } else if (ASR::is_a<ASR::FunctionPointerCast_t>(*init_expr)) {
+        ASR::FunctionPointerCast_t* fpc = ASR::down_cast<ASR::FunctionPointerCast_t>(init_expr);
+        ASR::expr_t* new_arg = externalize_struct_refs_in_init(al, fpc->m_arg, scope);
+        ASR::symbol_t* new_to = fpc->m_to;
+        if (new_to != nullptr && !is_named_from(new_to, scope)) {
+            new_to = import_symbol(al, new_to, scope, ASR::accessType::Private, "1_");
+        }
+        ASR::ttype_t* new_type = import_procedure_type(al, fpc->m_type, scope);
+        ASR::expr_t* new_value = externalize_struct_refs_in_init(al, fpc->m_value, scope);
+        if (new_arg != fpc->m_arg || new_to != fpc->m_to
+                || new_type != fpc->m_type || new_value != fpc->m_value) {
+            return ASRUtils::EXPR(ASR::make_FunctionPointerCast_t(al, init_expr->base.loc,
+                new_arg, new_to, new_type, new_value));
         }
     }
 
@@ -23940,7 +24143,8 @@ void RemoveArrayProcessingNodeVisitor::visit_Variable(const ASR::Variable_t& x) 
     bool preserve_static_copy = replacer.preserve_static_array_broadcast;
     replacer.preserve_struct_array_broadcast = true;
     replacer.preserve_static_array_broadcast =
-        (x.m_common_block != nullptr || x.m_abi == ASR::abiType::BindC);
+        (x.m_common_block != nullptr || x.m_abi == ASR::abiType::BindC
+            || x.m_storage == ASR::storage_typeType::Threadprivate);
     if (xx.m_symbolic_value != nullptr) {
         ASR::expr_t** current_expr_copy = current_expr;
         current_expr = &(xx.m_symbolic_value);

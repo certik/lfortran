@@ -2576,6 +2576,8 @@ public:
         {"rename", IntrinsicSignature({"path1", "path2", "status"}, 2, 3)},
         {"etime", IntrinsicSignature({"values", "time"}, 2, 2)},
         {"itime", IntrinsicSignature({"values"}, 1, 1)},
+        {"fdate", IntrinsicSignature({"date"}, 1, 1)},
+        {"hostnm", IntrinsicSignature({"c", "status"}, 1, 2)},
         {"system_clock", IntrinsicSignature({"count", "count_rate", "count_max"}, 0, 3)},
         {"cpu_time", IntrinsicSignature({"time"}, 1, 1)},
         {"date_and_time", IntrinsicSignature({"date", "time", "zone", "values"}, 0, 4)},
@@ -4257,6 +4259,79 @@ public:
         return v;
     }
 
+    void refresh_implicit_dictionary() {
+        if (!compiler_options.implicit_typing || in_Subroutine
+                || implicit_mapping.empty()) {
+            return;
+        }
+        for (SymbolTable *st = current_scope; st != nullptr; st = st->parent) {
+            if (st->asr_owner == nullptr) continue;
+            auto it = implicit_mapping.find(get_hash(st->asr_owner));
+            if (it != implicit_mapping.end() && !it->second.empty()) {
+                implicit_dictionary = it->second;
+                return;
+            }
+        }
+    }
+
+    static bool is_valid_fortran_identifier(const std::string &name) {
+        if (name.empty()) return false;
+        if (!(name[0] >= 'a' && name[0] <= 'z')) return false;
+        for (size_t k = 1; k < name.size(); k++) {
+            char ch = name[k];
+            if (!((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')
+                    || ch == '_')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Declare `var_name` using the active implicit typing rules for the
+    // current scope when `--implicit-typing` is enabled and `implicit none`
+    // does not disable implicit typing for its leading letter. Returns
+    // nullptr when implicit typing does not apply.
+    ASR::symbol_t* try_declare_implicit_variable(const Location &loc,
+            const std::string &var_name) {
+        if (!compiler_options.implicit_typing || var_name.empty()) {
+            return nullptr;
+        }
+        if (is_body_visitor) {
+            refresh_implicit_dictionary();
+        }
+        std::string first_letter = std::string(1, var_name[0]);
+        auto it = implicit_dictionary.find(first_letter);
+        if (it != implicit_dictionary.end() && it->second == nullptr) {
+            return nullptr;
+        }
+        // If inside a statement function body, declare implicit
+        // variables in the parent (enclosing) scope so they are
+        // shared with the host scope, matching Fortran semantics.
+        SymbolTable* saved_scope = nullptr;
+        if (statement_function_parent_scope) {
+            saved_scope = current_scope;
+            current_scope = statement_function_parent_scope;
+        }
+        ASR::intentType intent;
+        if (std::find(current_procedure_args.begin(),
+                current_procedure_args.end(), var_name) !=
+                current_procedure_args.end()) {
+            intent = ASRUtils::intent_unspecified;
+        } else {
+            intent = ASRUtils::intent_local;
+        }
+        ASR::symbol_t *v = nullptr;
+        if (it != implicit_dictionary.end()) {
+            v = declare_implicit_variable2(loc, var_name, intent, it->second);
+        } else {
+            v = declare_implicit_variable(loc, var_name, intent);
+        }
+        if (saved_scope) {
+            current_scope = saved_scope;
+        }
+        return v;
+    }
+
 
     // F2018 8.9: a namelist group object typed by the implicit typing rules
     // at the NAMELIST statement may appear in a later type declaration only
@@ -4587,68 +4662,28 @@ public:
                     return ASR::make_Var_t(al, loc, v);
                 }
             }
-            bool implicit_typing_active = compiler_options.implicit_typing;
-            if (implicit_typing_active) {
-                std::string first_letter = std::string(1, var_name[0]);
-                auto it = implicit_dictionary.find(first_letter);
-                if (it != implicit_dictionary.end() && it->second == nullptr) {
-                    implicit_typing_active = false;
-                }
-            }
-            if (implicit_typing_active) {
-                // If inside a statement function body, declare implicit
-                // variables in the parent (enclosing) scope so they are
-                // shared with the host scope, matching Fortran semantics.
-                SymbolTable* saved_scope = nullptr;
-                if (statement_function_parent_scope) {
-                    saved_scope = current_scope;
-                    current_scope = statement_function_parent_scope;
-                }
-                std::string first_letter = std::string(1,var_name[0]);
-                if (implicit_dictionary.find(first_letter) != implicit_dictionary.end()) {
-                    ASR::ttype_t *t = implicit_dictionary[first_letter];
-                    ASR::intentType intent;
-                    if (std::find(current_procedure_args.begin(),
-                            current_procedure_args.end(), var_name) !=
-                            current_procedure_args.end()) {
-                        intent = ASRUtils::intent_unspecified;
-                    } else {
-                        intent = ASRUtils::intent_local;
-                    }
-                    v = declare_implicit_variable2(loc, var_name, intent, t);
+            v = try_declare_implicit_variable(loc, var_name);
+            if (!v) {
+                if (_processing_dimensions && !compiler_options.std_f23_conformance) {
+                    // Declare an implicit variable with integer type
+                    ASR::ttype_t *type = ASRUtils::TYPE(ASR::make_Integer_t(al, loc, compiler_options.po.default_integer_kind));
+                    SetChar variable_dependencies_vec;
+                    variable_dependencies_vec.reserve(al, 1);
+                    ASRUtils::collect_variable_dependencies(al, variable_dependencies_vec, type);
+                    v = ASR::down_cast<ASR::symbol_t>(ASRUtils::make_Variable_t_util(al, loc,
+                        current_scope, s2c(al, var_name), variable_dependencies_vec.p,
+                        variable_dependencies_vec.size(), ASRUtils::intent_unspecified, nullptr, nullptr,
+                        ASR::storage_typeType::Default, type, nullptr,
+                        current_procedure_abi_type, ASR::Public,
+                        ASR::presenceType::Required, false));
+                    pre_declared_array_dims[var_name] = 1;
+                    current_scope->add_symbol(var_name, v);
                 } else {
-                    ASR::intentType intent;
-                    if (std::find(current_procedure_args.begin(),
-                            current_procedure_args.end(), var_name) !=
-                            current_procedure_args.end()) {
-                        intent = ASRUtils::intent_unspecified;
-                    } else {
-                        intent = ASRUtils::intent_local;
-                    }
-                    v = declare_implicit_variable(loc, var_name, intent);
+                    diag.semantic_error_label("Variable '" + var_name
+                        + "' is not declared", {loc},
+                        "'" + var_name + "' is undeclared");
+                    throw SemanticAbort();
                 }
-                if (saved_scope) {
-                    current_scope = saved_scope;
-                }
-            } else if (_processing_dimensions && !v && !compiler_options.std_f23_conformance) {
-                // Declare an implicit variable with integer type
-                ASR::ttype_t *type = ASRUtils::TYPE(ASR::make_Integer_t(al, loc, compiler_options.po.default_integer_kind));
-                SetChar variable_dependencies_vec;
-                variable_dependencies_vec.reserve(al, 1);
-                ASRUtils::collect_variable_dependencies(al, variable_dependencies_vec, type);
-                v = ASR::down_cast<ASR::symbol_t>(ASRUtils::make_Variable_t_util(al, loc,
-                    current_scope, s2c(al, var_name), variable_dependencies_vec.p,
-                    variable_dependencies_vec.size(), ASRUtils::intent_unspecified, nullptr, nullptr,
-                    ASR::storage_typeType::Default, type, nullptr,
-                    current_procedure_abi_type, ASR::Public,
-                    ASR::presenceType::Required, false));
-                pre_declared_array_dims[var_name] = 1;
-                current_scope->add_symbol(var_name, v);
-            } else {
-                diag.semantic_error_label("Variable '" + var_name
-                    + "' is not declared", {loc},
-                    "'" + var_name + "' is undeclared");
-                throw SemanticAbort();
             }
         }
 
@@ -4752,17 +4787,24 @@ public:
         */
         // The getter is created in the host of the procedure (not in the
         // procedure itself, which the nested_vars pass would wrongly
-        // manipulate). The procedures of an interface block in a BLOCK
-        // construct have the BLOCK as their host, but the backends define no
-        // procedures there, so the getter is created in the procedure or
-        // program that contains the BLOCK. A variable of the BLOCK is not
-        // visible there, so the getter reads it through a pointer of that
-        // procedure or program instead, see construct_variable_pointers.
-        SymbolTable* parent_scope = ASRUtils::scope_past_constructs(current_scope->parent);
+        // manipulate). When declaring a local array inside a BLOCK construct,
+        // `current_scope` is the BLOCK (or a nested construct), so walk past
+        // enclosing constructs first to reach the procedure or program whose
+        // host should hold the getter. The procedures of an interface block
+        // in a BLOCK construct have the BLOCK as their host, but the backends
+        // define no procedures there, so the getter is created in the
+        // procedure or program that contains the BLOCK. A variable of the
+        // BLOCK is not visible there, so the getter reads it through a
+        // pointer of that procedure or program instead, see
+        // construct_variable_pointers.
+        SymbolTable* owner_scope = ASRUtils::scope_past_constructs(current_scope);
+        SymbolTable* parent_scope = owner_scope->parent
+            ? ASRUtils::scope_past_constructs(owner_scope->parent)
+            : owner_scope;
         ASR::ttype_t* type = ASRUtils::type_get_past_allocatable_pointer(
             ASRUtils::symbol_type(end_sym));
         ASR::symbol_t* read_sym = end_sym;
-        if (parent_scope != current_scope->parent &&
+        if (parent_scope != owner_scope->parent &&
                 !ASR::is_a<ASR::ExternalSymbol_t>(*end_sym)) {
             SymbolTable* symbol_scope = ASRUtils::symbol_parent_symtab(end_sym);
             if (symbol_scope != parent_scope &&
@@ -16492,14 +16534,8 @@ public:
                     }
                 }
                 if ( variable_added_to_symtab != nullptr ) {
-                    // A derived type's own scope holds its members. An import
-                    // of a type used by an initializer belongs next to the type.
-                    SymbolTable *anchor_scope = current_scope;
-                    if (is_derived_type && current_scope->parent) {
-                        anchor_scope = current_scope->parent;
-                    }
-                    value = ASRUtils::anchor_struct_constants(al, value, anchor_scope);
-                    init_expr = ASRUtils::anchor_struct_constants(al, init_expr, anchor_scope);
+                    value = ASRUtils::anchor_struct_constants(al, value, current_scope);
+                    init_expr = ASRUtils::anchor_struct_constants(al, init_expr, current_scope);
                     variable_added_to_symtab->m_value = value;
                     variable_added_to_symtab->m_symbolic_value = init_expr;
                     variable_added_to_symtab->m_storage = storage_type;
@@ -16515,10 +16551,12 @@ public:
                             take_pending_protected(sym);
                         }
                     }
-                    ASRUtils::anchor_cptr_null_constant_to_type_declaration(
-                        al, variable_added_to_symtab->m_value, variable_added_to_symtab);
-                    ASRUtils::anchor_cptr_null_constant_to_type_declaration(
-                        al, variable_added_to_symtab->m_symbolic_value, variable_added_to_symtab);
+                    value = ASRUtils::anchor_cptr_null_constant_to_type_declaration(
+                        al, value, variable_added_to_symtab);
+                    init_expr = ASRUtils::anchor_cptr_null_constant_to_type_declaration(
+                        al, init_expr, variable_added_to_symtab);
+                    variable_added_to_symtab->m_value = value;
+                    variable_added_to_symtab->m_symbolic_value = init_expr;
                     if ( !is_implicitly_declared && !is_external) {
                         if ( symbols_having_only_attributes_without_type.find(sym) != symbols_having_only_attributes_without_type.end() ) {
                             ASR::symbol_t* symbol = symbols_having_only_attributes_without_type[sym];
@@ -29572,6 +29610,12 @@ public:
                 } else if (var_name == "etime") {
                     std::vector<std::string> kwarg_names = {"values"};
                     handle_intrinsic_node_args(x, args, kwarg_names, 1, 1, var_name);
+                } else if (var_name == "fdate") {
+                    std::vector<std::string> kwarg_names = {};
+                    handle_intrinsic_node_args(x, args, kwarg_names, 0, 0, var_name);
+                } else if (var_name == "hostnm") {
+                    std::vector<std::string> kwarg_names = {"c"};
+                    handle_intrinsic_node_args(x, args, kwarg_names, 1, 1, var_name);
                 } else {
                     args.reserve(al, 1);
                     for( size_t i = 0; i < x.n_args; i++ ) {
@@ -29584,7 +29628,7 @@ public:
                 ASRUtils::create_intrinsic_function create_func =
                     ASRUtils::IntrinsicImpureFunctionRegistry::get_create_function(var_name);
                 tmp = create_func(al, x.base.base.loc, args, diag);
-                if (var_name == "getcwd" || var_name == "chdir" || var_name == "rename" || var_name == "system" || var_name == "getpid") {
+                if (var_name == "getcwd" || var_name == "chdir" || var_name == "rename" || var_name == "system" || var_name == "getpid" || var_name == "fdate" || var_name == "hostnm") {
                     if (!tmp) throw SemanticAbort();
                     if (var_name == "getcwd") {
                         warn_getcwd_extension(x.base.base.loc);
@@ -29592,6 +29636,10 @@ public:
                         warn_chdir_extension(x.base.base.loc);
                     } else if (var_name == "rename") {
                         warn_rename_extension(x.base.base.loc);
+                    } else if (var_name == "fdate") {
+                        warn_fdate_extension(x.base.base.loc);
+                    } else if (var_name == "hostnm") {
+                        warn_hostnm_extension(x.base.base.loc);
                     } else if (var_name == "system") {
                         diag.semantic_warning_label(
                             "`system` is a non-standard extension for legacy codes",
@@ -29847,6 +29895,20 @@ public:
             "`itime` is a GNU extension",
             {loc},
             "standard Fortran has no itime intrinsic; use the standard `date_and_time` intrinsic instead");
+    }
+
+    void warn_fdate_extension(const Location& loc) {
+        diag.semantic_warning_label(
+            "`fdate` is a GNU extension",
+            {loc},
+            "standard Fortran has no fdate intrinsic; use the standard `date_and_time` intrinsic instead");
+    }
+
+    void warn_hostnm_extension(const Location& loc) {
+        diag.semantic_warning_label(
+            "`hostnm` is a GNU extension",
+            {loc},
+            "standard Fortran has no hostnm intrinsic; call the platform function through a bind(c) interface");
     }
 
     void warn_getenv_extension(const Location& loc) {
@@ -51585,7 +51647,8 @@ public:
             if (member != nullptr && ASR::is_a<ASR::Variable_t>(*member)) {
                 ASR::Variable_t* member_var = ASR::down_cast<ASR::Variable_t>(member);
                 if (member_var->m_value == nullptr
-                        && member_var->m_symbolic_value != nullptr) {
+                        && member_var->m_symbolic_value != nullptr
+                        && !ASRUtils::is_pointer(member_var->m_type)) {
                     // The component's default initializer, such as a scalar
                     // structure constructor for an array component, has no
                     // constant value; it is not used here, and leaving the
@@ -51596,7 +51659,9 @@ public:
                     has_default_initialization = true;
                 } else {
                     arg.m_value = member_var->m_value != nullptr ? member_var->m_value
-                        : get_default_initialized_component_value(member_var, loc);
+                        : (member_var->m_symbolic_value != nullptr
+                            ? member_var->m_symbolic_value
+                            : get_default_initialized_component_value(member_var, loc));
                 }
             }
             if (arg.m_value != nullptr) {
@@ -51769,7 +51834,7 @@ public:
                     ASR::Variable_t* arg_var = ASR::down_cast<ASR::Variable_t>(arg_sym);
                     default_init = is_kind_param ? arg_var->m_symbolic_value
                         : (arg_var->m_value ? arg_var->m_value
-                            : (!ASRUtils::is_pointer(arg_var->m_type) ? arg_var->m_symbolic_value : nullptr));
+                            : arg_var->m_symbolic_value);
                     if( ASRUtils::is_allocatable(arg_var->m_type) ) {
                         is_default_needed = false;
                     }
@@ -53017,6 +53082,15 @@ public:
             current_scope->add_symbol(local_sym, ASR::down_cast<ASR::symbol_t>(sub));
         } else if (ASR::is_a<ASR::GenericProcedure_t>(*t) ||
                 ASR::is_a<ASR::CustomOperator_t>(*t)) {
+            if (ASR::is_a<ASR::CustomOperator_t>(*t) &&
+                    remote_sym == "~assign" &&
+                    ASR::down_cast<ASR::CustomOperator_t>(t)->m_access == ASR::accessType::Private) {
+                diag.add(diag::Diagnostic(
+                    "private `assignment(=)` cannot be imported from module `" + msym + "`",
+                    diag::Level::Error, diag::Stage::Semantic, {
+                        diag::Label("", {loc})}));
+                throw SemanticAbort();
+            }
             import_generic(t, local_sym);
         } else if (ASR::is_a<ASR::Function_t>(*t)) {
             bool is_already_defined = false;

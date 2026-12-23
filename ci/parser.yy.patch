@@ -1,8 +1,8 @@
 diff --git a/src/lfortran/parser/parser.yy b/src/lfortran/parser/parser.yy
-index 93297bff58..deb6898d93 100644
+index 71b2bc7d99..2f8319b8dd 100644
 --- a/src/lfortran/parser/parser.yy
 +++ b/src/lfortran/parser/parser.yy
-@@ -3156,193 +3156,8 @@ id_opt
+@@ -3304,193 +3304,8 @@ id_opt
  
  id
      : id_non_decl_kw { $$ = $1; }

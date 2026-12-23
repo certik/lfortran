@@ -326,7 +326,7 @@ def check_overloading(logs):
             "real_type must declare real's two conformances without runtime evidence")
     definitions = [llvm_name(a or b) for a, b in LLVM_DEFINITION.findall(logs["main-llvm"])]
     copied = [name for name in definitions
-              if "module_my_type_" in name or "module_real_type_" in name]
+              if "module_7_my_type_" in name or "module_9_real_type_" in name]
     require(not copied, f"main defines procedures that the providers own: {copied}")
     objects = nm_definitions(logs["library-symbols"])
     main_symbols = [name for names in nm_definitions(logs["main-symbols"]).values()
@@ -347,12 +347,12 @@ def check_overloading(logs):
     references = nm_references(logs["main-symbols"])
     for module, procedures in OVERLOADING_PROVIDED.items():
         for procedure in procedures:
-            symbol = f"module_{module}_{procedure}"
+            symbol = f"module_{len(module)}_{module}_{procedure}"
             require(any(name.endswith(symbol) for name in references),
                     f"main.o must call {module}'s {procedure}, which it does not define")
             require(any(name.endswith(symbol) for name in objects.get(f"{module}.o", [])),
                     f"{module}.o must define {procedure}")
-    acknowledged = [name for name in references if "module_real_type_ireducible" in name]
+    acknowledged = [name for name in references if "module_9_real_type_ireducible" in name]
     # Under --fast, available_externally cross-module inlining may inline the
     # small operator(*) procedures from real_type.o into main.o.
     require((logs["mode"] == "fast" or len(acknowledged) == 3) and all(

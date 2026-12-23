@@ -162,13 +162,14 @@ ASR::ttype_t* make_cptr_type(Allocator& al, const Location& loc,
         SymbolTable* scope, ASR::symbol_t* type_decl);
 ASR::expr_t* make_iso_c_null_constant(Allocator& al, const Location& loc,
         SymbolTable* scope, ASR::symbol_t* null_sym);
-void anchor_cptr_null_constant_to_type_declaration(Allocator& al,
+ASR::expr_t* anchor_cptr_null_constant_to_type_declaration(Allocator& al,
         ASR::expr_t* expr, ASR::Variable_t* var);
 // A parameter array of a use-associated derived type stores each element as a
 // StructConstant whose type symbol lives in the module that defined the type.
 // That symbol table is not part of this module's file. Copy such constants
 // (the originals belong to the defining module) and name the type with a
 // symbol `scope` can reach, so the module file can be loaded again.
+bool expr_symbols_visible_from(ASR::expr_t* expr, SymbolTable* scope);
 ASR::expr_t* anchor_struct_constants(Allocator& al, ASR::expr_t* expr,
         SymbolTable* scope);
 ASR::Variable_t* get_variable_from_symbol(ASR::symbol_t* sym);
@@ -2554,11 +2555,41 @@ Result<ASR::TranslationUnit_t*, ErrorMessage> find_and_load_module(Allocator &al
 bool modfile_exists(const std::string &msym, const LCompilers::PassOptions &pass_options);
 
 // Convert an ASR module or submodule name (e.g. "m1@sub") into a linker-safe
-// identifier fragment for symbol mangling.
+// identifier fragment using only [A-Za-z0-9_]. Regular module names stay
+// unchanged; ancestor-qualified submodule names encode each component with
+// its decimal byte length so submodules cannot collide with regular modules
+// or with each other.
 inline std::string mangle_module_name(const std::string &name) {
     size_t pos = name.find('@');
     if (pos == std::string::npos) return name;
-    return name.substr(0, pos) + "__submod_" + name.substr(pos + 1);
+    std::string anc = name.substr(0, pos);
+    std::string sub = name.substr(pos + 1);
+    return "__submodule_" + std::to_string(anc.size()) + "_" + anc
+        + "_" + std::to_string(sub.size()) + "_" + sub;
+}
+
+// Encode an ASR module or submodule name into an injective, linker-safe prefix
+// for module-scoped entities:
+//   regular module M  -> "__module_<len(M)>_<M>_"
+//   submodule A@B     -> "__submodule_<len(A)>_<A>_<len(B)>_<B>_"
+// Length-prefixing each component ensures that (module, entity) pairs such as
+// ("a", "b_c") and ("a_b", "c") never collide, even with underscores,
+// compiler-generated leading underscores, or case-sensitive names.
+inline std::string mangle_module_prefix(const std::string &name) {
+    size_t pos = name.find('@');
+    if (pos == std::string::npos) {
+        return "__module_" + std::to_string(name.size()) + "_" + name + "_";
+    }
+    return mangle_module_name(name) + "_";
+}
+
+inline std::string mangle_module_symbol(const std::string &module_name,
+        const std::string &symbol_name) {
+    return mangle_module_prefix(module_name) + symbol_name;
+}
+
+inline bool is_mangled_module_symbol(const std::string &name) {
+    return startswith(name, "__module_") || startswith(name, "__submodule_");
 }
 
 Result<std::vector<ASR::TranslationUnit_t*>, ErrorMessage> find_and_load_submodules(Allocator &al, const std::string &msym,
@@ -3217,9 +3248,11 @@ struct ImpliedDoExpansion {
 // Otherwise returns what keeps it from being expanded, and `result` is
 // incomplete. The `implied_do_loops` pass expands loops with values of
 // different types this way; the semantic checks use it to reject the loops
-// over derived types that cannot be expanded.
+// over derived types that cannot be expanded. The expansion stops with
+// `TooManyValues` once it would exceed `max_values`.
 ImpliedDoExpansion expand_implied_do_loop(Allocator &al,
-    ASR::ImpliedDoLoop_t* idl, Vec<ASR::expr_t*> &result);
+    ASR::ImpliedDoLoop_t* idl, Vec<ASR::expr_t*> &result,
+    uint64_t max_values = std::numeric_limits<uint64_t>::max());
 
 // Flattens one iteration's values of `idl` (expanding any constant-bound
 // nested implied-do loops that do not reuse an enclosing loop variable) into

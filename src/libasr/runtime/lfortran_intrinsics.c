@@ -1329,7 +1329,8 @@ static bool dtio_capture_formatted(int32_t unit_num, int32_t* iostat,
 static int32_t dtio_take_error(int32_t* iostat);
 static void dtio_report_formatted(int64_t len, int64_t cursor);
 static void clear_formatted_output_report(void);
-static int64_t take_formatted_trailing_spaces(const char* ptr, int64_t len);
+static int64_t take_formatted_output_report(const char* ptr, int64_t len,
+    bool* keeps_record_open);
 static void flush_pending_spaces_before_write(int32_t unit_num, FILE* filep,
     bool has_data, bool starts_with_newline);
 static void update_pending_spaces_after_write(int32_t unit_num, FILE* filep,
@@ -1363,12 +1364,16 @@ LFORTRAN_API void _lfortran_printf(const char* format, const fchar* str, uint32_
         fputc('\n', stderr);
         error_exit();
     }
+    // Taken before `dtio_capture_formatted`, which drops the report.
+    bool keeps_record_open;
+    int64_t trailing_spaces = take_formatted_output_report(orig_str, orig_len,
+        &keeps_record_open);
+    if (keeps_record_open) end_len = 0;
     // PRINT in a defined output procedure of a statement writing to unit 6.
     if (dtio_capture_formatted(6, NULL, (const char*)str, str_len)) {
         internal_free(encoded);
         return;
     }
-    int64_t trailing_spaces = take_formatted_trailing_spaces(orig_str, orig_len);
     dtio_report_formatted(-1, 0);
 
     bool has_data = (str_len > 0);
@@ -3529,11 +3534,8 @@ static char** parse_fortran_format(const fchar* format, const int64_t format_len
                 break;
             case '/' :
             case ':' :
-                format_values_2[format_values_count++] = substring(cformat, index, index+1);
-                last_was_descriptor = false;
-                comma_seen = false;
-                break;
             case '$' :
+                format_values_2[format_values_count++] = substring(cformat, index, index+1);
                 last_was_descriptor = false;
                 comma_seen = false;
                 break;
@@ -5530,14 +5532,26 @@ static DTIO_Capture_Frame* dtio_find_capture_frame(int32_t unit_num) {
     return NULL;
 }
 
-// Trailing blank positions left by positional edit descriptors (nX, TR, T)
-// at the end of the most recent `_lcompilers_string_format_fortran` call.
-// Consumed by the immediately following output call so non-advancing WRITEs
-// preserve the cursor position without emitting trailing blanks on advancing
-// records (F2018 13.8.1.1).
-static const char* last_formatted_ptr = NULL;
-static int64_t last_formatted_len = -1;
-static int64_t last_formatted_trailing_spaces = 0;
+// Thread-local storage, for the report below and the arena.
+#if defined(COMPILE_TO_WASM) || defined(__EMSCRIPTEN__)
+#  define LFORTRAN_ARENA_TLS
+#elif defined(_MSC_VER)
+#  define LFORTRAN_ARENA_TLS __declspec(thread)
+#else
+#  define LFORTRAN_ARENA_TLS _Thread_local
+#endif
+
+// What the most recent `_lcompilers_string_format_fortran` call tells the
+// immediately following output call, which consumes it:
+// - the trailing blank positions left by positional edit descriptors (nX, TR,
+//   T), so non-advancing WRITEs preserve the cursor position without emitting
+//   trailing blanks on advancing records (F2018 13.8.1.1);
+// - whether the format reached a `$` edit descriptor (an extension), which
+//   suppresses the end of the record.
+static LFORTRAN_ARENA_TLS const char* last_formatted_ptr = NULL;
+static LFORTRAN_ARENA_TLS int64_t last_formatted_len = -1;
+static LFORTRAN_ARENA_TLS int64_t last_formatted_trailing_spaces = 0;
+static LFORTRAN_ARENA_TLS bool last_formatted_keeps_record_open = false;
 
 // Reports that the formatter of a statement running inside a defined output
 // procedure produced an output `len` characters long that ended at
@@ -5549,10 +5563,12 @@ static void dtio_report_formatted(int64_t len, int64_t cursor) {
     frame->formatted_cursor = cursor;
 }
 
-static void report_formatted_output(const char* ptr, int64_t len, int64_t end_cursor) {
+static void report_formatted_output(const char* ptr, int64_t len, int64_t end_cursor,
+        bool keeps_record_open) {
     last_formatted_ptr = ptr;
     last_formatted_len = len;
     last_formatted_trailing_spaces = (end_cursor > len) ? (end_cursor - len) : 0;
+    last_formatted_keeps_record_open = keeps_record_open;
     dtio_report_formatted(len, end_cursor);
 }
 
@@ -5560,17 +5576,24 @@ static void clear_formatted_output_report(void) {
     last_formatted_ptr = NULL;
     last_formatted_len = -1;
     last_formatted_trailing_spaces = 0;
+    last_formatted_keeps_record_open = false;
     dtio_report_formatted(-1, 0);
 }
 
-static int64_t take_formatted_trailing_spaces(const char* ptr, int64_t len) {
+// Takes the report of `report_formatted_output` for the output `ptr`, `len`
+// characters long. Returns its trailing blank positions.
+static int64_t take_formatted_output_report(const char* ptr, int64_t len,
+        bool* keeps_record_open) {
     int64_t spaces = 0;
+    *keeps_record_open = false;
     if (last_formatted_ptr == ptr && last_formatted_len == len) {
         spaces = last_formatted_trailing_spaces;
+        *keeps_record_open = last_formatted_keeps_record_open;
     }
     last_formatted_ptr = NULL;
     last_formatted_len = -1;
     last_formatted_trailing_spaces = 0;
+    last_formatted_keeps_record_open = false;
     return spaces;
 }
 
@@ -5593,6 +5616,7 @@ static bool dtio_capture_formatted(int32_t unit_num, int32_t* iostat,
     last_formatted_ptr = NULL;
     last_formatted_len = -1;
     last_formatted_trailing_spaces = 0;
+    last_formatted_keeps_record_open = false;
     DTIO_Capture_Frame* frame = dtio_find_capture_frame(unit_num);
     if (frame == NULL) return false;
     if (str_len > 0 && str[0] == '\b') {
@@ -6286,7 +6310,7 @@ fast_done:
     if (final_len > 0) memcpy(res, out, (size_t)final_len);
     res[final_len] = '\0';
     *result_size = final_len;
-    report_formatted_output(res, final_len, end_cursor);
+    report_formatted_output(res, final_len, end_cursor, false);
     return res;
 }
 
@@ -6439,6 +6463,8 @@ LFORTRAN_API char* _lcompilers_string_format_fortran(lfortran_allocator_t* al, c
     // The end of the last field written in the current record.
     int64_t last_field_end = 0;
     bool field_written = false;
+    // Whether the format reached a `$` edit descriptor.
+    bool keeps_record_open = false;
     while (1) {
         bool consumed_data_item_in_cycle = false;
         bool is_array = false;
@@ -6554,6 +6580,8 @@ LFORTRAN_API char* _lcompilers_string_format_fortran(lfortran_allocator_t* al, c
             if (value[0] == ':') {
                 if (!move_to_next_element(&s_info, true)) break;
                 continue;
+            } else if (value[0] == '$') {
+                keeps_record_open = true;
             } else if (value[0] == '/') {
                 // Trim trailing blanks from the current record before newline.
                 // Also ensure we don't lose content when cursor is behind high-water mark (after TL).
@@ -7523,7 +7551,7 @@ LFORTRAN_API char* _lcompilers_string_format_fortran(lfortran_allocator_t* al, c
 
     (*result_size) = result_extent;
     if (result[0] != '\b') {
-        report_formatted_output(result, result_extent, end_cursor);
+        report_formatted_output(result, result_extent, end_cursor, keeps_record_open);
     }
     return result;
 }
@@ -10278,14 +10306,6 @@ LFORTRAN_API void _lfortran_free_alloc(lfortran_allocator_t* al, char* ptr) {
 }
 
 /* Per-thread chunked bump-pointer arena for automatic and large local arrays */
-
-#if defined(COMPILE_TO_WASM) || defined(__EMSCRIPTEN__)
-#  define LFORTRAN_ARENA_TLS
-#elif defined(_MSC_VER)
-#  define LFORTRAN_ARENA_TLS __declspec(thread)
-#else
-#  define LFORTRAN_ARENA_TLS _Thread_local
-#endif
 
 #if defined(_MSC_VER)
 #  define LFORTRAN_ARENA_NOINLINE __declspec(noinline)
@@ -16124,8 +16144,23 @@ static size_t fortran_real_token_length(const char* buffer) {
     return len;
 }
 
+// Returns true if `s` starts with a C99 hexadecimal floating-point prefix
+// (optional whitespace, optional sign, then "0x" or "0X"). Fortran real
+// input does not accept hexadecimal floating-point literals.
+static bool starts_with_hex_prefix(const char *s) {
+    while (isspace((unsigned char)*s)) s++;
+    if (*s == '+' || *s == '-') s++;
+    return s[0] == '0' && (s[1] == 'x' || s[1] == 'X');
+}
+
 static int parse_fortran_float_token(const char* buffer, float* result, int* consumed_chars) {
+    if (consumed_chars) {
+        *consumed_chars = 0;
+    }
     size_t token_len = fortran_real_token_length(buffer);
+    if (token_len == 0) {
+        return 0;
+    }
     char *temp = (char*)internal_malloc(token_len + 2);
     if (!temp) {
         return 0;
@@ -16133,23 +16168,37 @@ static int parse_fortran_float_token(const char* buffer, float* result, int* con
     memcpy(temp, buffer, token_len);
     temp[token_len] = '\0';
 
+    if (starts_with_hex_prefix(temp)) {
+        internal_free(temp);
+        return 0;
+    }
+
     int inserted_exponent = normalize_fortran_real_token(temp, token_len + 2);
     char* endptr;
-    *result = lf_c_strtof(temp, &endptr);
-    if (consumed_chars) {
-        int consumed = (int)(endptr - temp);
-        if (inserted_exponent && consumed > 0) {
-            consumed -= 1;
-        }
-        *consumed_chars = consumed;
-    }
+    float val = lf_c_strtof(temp, &endptr);
     int ok = (endptr != temp && (*endptr == '\0' || isspace((unsigned char)*endptr)));
+    if (ok) {
+        *result = val;
+        if (consumed_chars) {
+            int consumed = (int)(endptr - temp);
+            if (inserted_exponent && consumed > 0) {
+                consumed -= 1;
+            }
+            *consumed_chars = consumed;
+        }
+    }
     internal_free(temp);
     return ok;
 }
 
 static int parse_fortran_double_token(const char* buffer, double* result, int* consumed_chars) {
+    if (consumed_chars) {
+        *consumed_chars = 0;
+    }
     size_t token_len = fortran_real_token_length(buffer);
+    if (token_len == 0) {
+        return 0;
+    }
     char *temp = (char*)internal_malloc(token_len + 2);
     if (!temp) {
         return 0;
@@ -16157,17 +16206,25 @@ static int parse_fortran_double_token(const char* buffer, double* result, int* c
     memcpy(temp, buffer, token_len);
     temp[token_len] = '\0';
 
+    if (starts_with_hex_prefix(temp)) {
+        internal_free(temp);
+        return 0;
+    }
+
     int inserted_exponent = normalize_fortran_real_token(temp, token_len + 2);
     char* endptr;
-    *result = lf_c_strtod(temp, &endptr);
-    if (consumed_chars) {
-        int consumed = (int)(endptr - temp);
-        if (inserted_exponent && consumed > 0) {
-            consumed -= 1;
-        }
-        *consumed_chars = consumed;
-    }
+    double val = lf_c_strtod(temp, &endptr);
     int ok = (endptr != temp && (*endptr == '\0' || isspace((unsigned char)*endptr)));
+    if (ok) {
+        *result = val;
+        if (consumed_chars) {
+            int consumed = (int)(endptr - temp);
+            if (inserted_exponent && consumed > 0) {
+                consumed -= 1;
+            }
+            *consumed_chars = consumed;
+        }
+    }
     internal_free(temp);
     return ok;
 }
@@ -16182,6 +16239,113 @@ static int parse_fortran_float(const char* buffer, float* result) {
 // Returns 1 on success, 0 on failure
 static int parse_fortran_double(const char* buffer, double* result) {
     return parse_fortran_double_token(buffer, result, NULL);
+}
+
+// Extract the trimmed real and imaginary substrings from a parenthesized
+// complex constant " (re, im)" at the start of `s`. Returns the number of
+// characters consumed (past the closing ')'), or 0 if malformed.
+static int split_fortran_complex_token(const char *s,
+        const char **re_start, size_t *re_len,
+        const char **im_start, size_t *im_len) {
+    const char *p = s;
+    while (isspace((unsigned char)*p)) p++;
+    if (*p != '(') return 0;
+    p++;
+    while (isspace((unsigned char)*p)) p++;
+    const char *r0 = p;
+    int paren_depth = 0;
+    while (*p != '\0' && (*p != ',' || paren_depth > 0)) {
+        if (*p == '(') paren_depth++;
+        else if (*p == ')' && paren_depth > 0) paren_depth--;
+        else if (*p == ')') return 0;
+        p++;
+    }
+    if (*p != ',') return 0;
+    const char *r1 = p;
+    while (r1 > r0 && isspace((unsigned char)r1[-1])) r1--;
+    if (r1 == r0) return 0;
+    p++;
+    while (isspace((unsigned char)*p)) p++;
+    const char *i0 = p;
+    paren_depth = 0;
+    while (*p != '\0' && (*p != ')' || paren_depth > 0)) {
+        if (*p == '(') paren_depth++;
+        else if (*p == ')') paren_depth--;
+        p++;
+    }
+    if (*p != ')') return 0;
+    const char *i1 = p;
+    while (i1 > i0 && isspace((unsigned char)i1[-1])) i1--;
+    if (i1 == i0) return 0;
+    *re_start = r0;
+    *re_len = (size_t)(r1 - r0);
+    *im_start = i0;
+    *im_len = (size_t)(i1 - i0);
+    return (int)((p + 1) - s);
+}
+
+static int parse_fortran_float_exact(const char *s, size_t len, float *result) {
+    char *temp = (char*)internal_malloc(len + 1);
+    if (!temp) return 0;
+    memcpy(temp, s, len);
+    temp[len] = '\0';
+    int consumed = 0;
+    float val = 0.0f;
+    int ok = parse_fortran_float_token(temp, &val, &consumed) && consumed == (int)len;
+    internal_free(temp);
+    if (ok) *result = val;
+    return ok;
+}
+
+static int parse_fortran_double_exact(const char *s, size_t len, double *result) {
+    char *temp = (char*)internal_malloc(len + 1);
+    if (!temp) return 0;
+    memcpy(temp, s, len);
+    temp[len] = '\0';
+    int consumed = 0;
+    double val = 0.0;
+    int ok = parse_fortran_double_token(temp, &val, &consumed) && consumed == (int)len;
+    internal_free(temp);
+    if (ok) *result = val;
+    return ok;
+}
+
+static int parse_fortran_complex_float_token(const char *s,
+        struct _lfortran_complex_32 *result) {
+    const char *re_start = NULL;
+    const char *im_start = NULL;
+    size_t re_len = 0;
+    size_t im_len = 0;
+    int consumed = split_fortran_complex_token(s, &re_start, &re_len, &im_start, &im_len);
+    if (consumed == 0) return 0;
+    float re = 0.0f;
+    float im = 0.0f;
+    if (!parse_fortran_float_exact(re_start, re_len, &re) ||
+            !parse_fortran_float_exact(im_start, im_len, &im)) {
+        return 0;
+    }
+    result->re = re;
+    result->im = im;
+    return consumed;
+}
+
+static int parse_fortran_complex_double_token(const char *s,
+        struct _lfortran_complex_64 *result) {
+    const char *re_start = NULL;
+    const char *im_start = NULL;
+    size_t re_len = 0;
+    size_t im_len = 0;
+    int consumed = split_fortran_complex_token(s, &re_start, &re_len, &im_start, &im_len);
+    if (consumed == 0) return 0;
+    double re = 0.0;
+    double im = 0.0;
+    if (!parse_fortran_double_exact(re_start, re_len, &re) ||
+            !parse_fortran_double_exact(im_start, im_len, &im)) {
+        return 0;
+    }
+    result->re = re;
+    result->im = im;
+    return consumed;
 }
 
 // Read a complete complex number expression from file, handling whitespace
@@ -16310,19 +16474,8 @@ static void read_list_directed_float(float *p, const list_directed_input *in,
             return;
         }
 
-        convert_fortran_d_exponent(buffer);
         normalize_numeric_input(buffer, dmode);
-        char *token = buffer;
-        if (token == NULL) {
-            if (iostat) { *iostat = 1; return; }
-            fprintf(stderr, "Error: Invalid input for float.\n");
-            error_exit();
-        }
-
-        char *endptr;
-        *p = lf_c_strtof(token, &endptr);
-
-        if (*endptr != '\0') {
+        if (!parse_fortran_float(buffer, p)) {
             if (iostat) { *iostat = 1; return; }
             fprintf(stderr, "Error: Invalid input for float.\n");
             error_exit();
@@ -16414,6 +16567,44 @@ LFORTRAN_API void _lfortran_read_float(float *p, int32_t unit_num, int32_t *iost
     }
 }
 
+// Read the imaginary-part token for an unparenthesized list-directed complex
+// value. Returns true on success with `buffer` populated and `*delim_consumed`
+// indicating whether a trailing list separator was already consumed.
+static bool read_list_directed_imag_token(const list_directed_input *in,
+        char *buffer, size_t bufsize, bool *delim_consumed,
+        const char *err_msg, int32_t *iostat)
+{
+    *delim_consumed = false;
+    if (in->unit_num == -1) {
+        list_directed_token_status status = read_stdin_list_directed_token(
+            in, buffer, bufsize, iostat);
+        if (status == LD_TOKEN_OK) {
+            *delim_consumed = true;
+            return true;
+        }
+        if (iostat) {
+            if (*iostat == 0) *iostat = 1;
+            return false;
+        }
+        fprintf(stderr, "%s\n", err_msg);
+        error_exit();
+    }
+
+    int delim = 0;
+    list_directed_token_status status = read_list_directed_token(
+        in, iostat, buffer, bufsize, err_msg, NULL, &delim);
+    if (status == LD_TOKEN_OK) {
+        *delim_consumed = (delim == in->lsep);
+        return true;
+    }
+    if (iostat) {
+        if (*iostat == 0) *iostat = 1;
+        return false;
+    }
+    fprintf(stderr, "%s\n", err_msg);
+    error_exit();
+}
+
 // The list-directed input of one complex(4) item.
 static void read_list_directed_complex_float(struct _lfortran_complex_32 *p,
         const list_directed_input *in, int32_t *iostat)
@@ -16423,6 +16614,7 @@ static void read_list_directed_complex_float(struct _lfortran_complex_32 *p,
     FILE *filep = in->filep;
     char buffer[200];
     bool repeated = false;
+    bool delim_consumed = false;
     int rc = read_list_directed_complex_token(in, buffer, sizeof(buffer),
         &repeated);
     if (rc == -1) {
@@ -16433,39 +16625,44 @@ static void read_list_directed_complex_float(struct _lfortran_complex_32 *p,
         fprintf(stderr, "Error: Invalid input for complex float from file.\n");
         error_exit();
     }
-    convert_fortran_d_exponent(buffer);
     normalize_numeric_input(buffer, dmode);
-    char *start = strchr(buffer, '(');
-    char *end = strchr(buffer, ')');
-    if (start && end && end > start) {
-        *end = '\0';
-        start++;
-        char *comma = strchr(start, ',');
-        if (comma) {
-            *comma = '\0';
-            while (isspace((unsigned char)*start)) start++;
-            char *endptr_re;
-            p->re = lf_c_strtof(start, &endptr_re);
-            while (isspace((unsigned char)*endptr_re)) endptr_re++;
-            char *im_start = comma + 1;
-            while (isspace((unsigned char)*im_start)) im_start++;
-            char *endptr_im;
-            p->im = lf_c_strtof(im_start, &endptr_im);
-        } else {
+    if (strchr(buffer, '(') != NULL) {
+        struct _lfortran_complex_32 tmp;
+        int consumed = parse_fortran_complex_float_token(buffer, &tmp);
+        const char *tail = buffer + consumed;
+        while (isspace((unsigned char)*tail)) tail++;
+        if (consumed == 0 || *tail != '\0') {
             if (iostat) { *iostat = 1; return; }
             fprintf(stderr, "Error: Invalid complex float format '%s'.\n", buffer);
             error_exit();
         }
+        *p = tmp;
     } else {
-        p->re = lf_c_strtof(buffer, NULL);
-        if (input_scan(filep, "%f", &p->im) != 1) {
-            if (iostat) { *iostat = input_eof(filep) ? -1 : 1; return; }
-            fprintf(stderr, "Error: Failed to read imaginary part of complex float.\n");
+        float re_val = 0.0f;
+        if (!parse_fortran_float(buffer, &re_val)) {
+            if (iostat) { *iostat = 1; return; }
+            fprintf(stderr, "Error: Invalid complex float format '%s'.\n", buffer);
             error_exit();
         }
+        char im_buf[200];
+        if (!read_list_directed_imag_token(in, im_buf, sizeof(im_buf),
+                &delim_consumed,
+                "Error: Failed to read imaginary part of complex float.",
+                iostat)) {
+            return;
+        }
+        normalize_numeric_input(im_buf, dmode);
+        float im_val = 0.0f;
+        if (!parse_fortran_float(im_buf, &im_val)) {
+            if (iostat) { *iostat = 1; return; }
+            fprintf(stderr, "Error: Invalid complex float format '%s'.\n", im_buf);
+            error_exit();
+        }
+        p->re = re_val;
+        p->im = im_val;
     }
     // Consume trailing comma
-    if (!repeated) {
+    if (!repeated && !delim_consumed) {
         skip_trailing_comma(filep, lsep);
     }
 }
@@ -16542,6 +16739,7 @@ static void read_list_directed_complex_double(struct _lfortran_complex_64 *p,
     FILE *filep = in->filep;
     char buffer[200];
     bool repeated = false;
+    bool delim_consumed = false;
     int rc = read_list_directed_complex_token(in, buffer, sizeof(buffer),
         &repeated);
     if (rc == -1) {
@@ -16552,38 +16750,43 @@ static void read_list_directed_complex_double(struct _lfortran_complex_64 *p,
         fprintf(stderr, "Error: Invalid input for complex double from file.\n");
         error_exit();
     }
-    convert_fortran_d_exponent(buffer);
     normalize_numeric_input(buffer, dmode);
-    char *start = strchr(buffer, '(');
-    char *end = strchr(buffer, ')');
-    if (start && end && end > start) {
-        *end = '\0';
-        start++;
-        char *comma = strchr(start, ',');
-        if (comma) {
-            *comma = '\0';
-            while (isspace((unsigned char)*start)) start++;
-            char *endptr_re;
-            p->re = lf_c_strtod(start, &endptr_re);
-            while (isspace((unsigned char)*endptr_re)) endptr_re++;
-            char *im_start = comma + 1;
-            while (isspace((unsigned char)*im_start)) im_start++;
-            char *endptr_im;
-            p->im = lf_c_strtod(im_start, &endptr_im);
-        } else {
+    if (strchr(buffer, '(') != NULL) {
+        struct _lfortran_complex_64 tmp;
+        int consumed = parse_fortran_complex_double_token(buffer, &tmp);
+        const char *tail = buffer + consumed;
+        while (isspace((unsigned char)*tail)) tail++;
+        if (consumed == 0 || *tail != '\0') {
             if (iostat) { *iostat = 1; return; }
             fprintf(stderr, "Error: Invalid complex double format '%s'.\n", buffer);
             error_exit();
         }
+        *p = tmp;
     } else {
-        p->re = lf_c_strtod(buffer, NULL);
-        if (input_scan(filep, "%lf", &p->im) != 1) {
-            if (iostat) { *iostat = input_eof(filep) ? -1 : 1; return; }
-            fprintf(stderr, "Error: Failed to read imaginary part of complex double.\n");
+        double re_val = 0.0;
+        if (!parse_fortran_double(buffer, &re_val)) {
+            if (iostat) { *iostat = 1; return; }
+            fprintf(stderr, "Error: Invalid complex double format '%s'.\n", buffer);
             error_exit();
         }
+        char im_buf[200];
+        if (!read_list_directed_imag_token(in, im_buf, sizeof(im_buf),
+                &delim_consumed,
+                "Error: Failed to read imaginary part of complex double.",
+                iostat)) {
+            return;
+        }
+        normalize_numeric_input(im_buf, dmode);
+        double im_val = 0.0;
+        if (!parse_fortran_double(im_buf, &im_val)) {
+            if (iostat) { *iostat = 1; return; }
+            fprintf(stderr, "Error: Invalid complex double format '%s'.\n", im_buf);
+            error_exit();
+        }
+        p->re = re_val;
+        p->im = im_val;
     }
-    if (!repeated) {
+    if (!repeated && !delim_consumed) {
         skip_trailing_comma(filep, lsep);
     }
 }
@@ -18087,6 +18290,9 @@ static bool parse_real_from_buffer(char* buffer, int field_len,
         if (!ok) return false;
         store_formatted_read_int(real_ptr, type_code, (int64_t)val);
         return true;
+    }
+    if (starts_with_hex_prefix(buffer)) {
+        return false;
     }
     // Replace D/d and Q/q with E for parsing, check for exponent/decimal point
     bool has_exponent = false;
@@ -20578,7 +20784,9 @@ LFORTRAN_API void _lfortran_file_write(int32_t unit_num, int32_t* iostat, const 
         va_start(args, format_len);
         char* str = va_arg(args, char*);
         int64_t str_len = va_arg(args, int64_t);
-        int64_t trailing_spaces = take_formatted_trailing_spaces(str, str_len);
+        bool keeps_record_open;
+        int64_t trailing_spaces = take_formatted_output_report(str, str_len,
+            &keeps_record_open);
         // `%S` marks a value of character kind > 1: it carries a kind after the
         // length, and its code units are written out as UTF-8.
         char* wide_encoded = NULL;
@@ -20616,15 +20824,16 @@ LFORTRAN_API void _lfortran_file_write(int32_t unit_num, int32_t* iostat, const 
         if(strcmp(format_data + 2, "%s") == 0){
             end = va_arg(args, char*);
             end_len = va_arg(args, int64_t);
+            if (keeps_record_open) end_len = 0;
         } else if (strcmp(format_data, "%s") != 0){
             fprintf(stderr,"Compiler Error : Undefined Format");
             error_exit();
         }
 
         // A formatted sequential WRITE leaves its record open unless it
-        // wrote an end-of-record terminator. A non-advancing WRITE (and the
-        // `$` edit descriptor) passes an empty terminator, and a write with
-        // no output list passes the terminator as its data.
+        // wrote an end-of-record terminator. A non-advancing WRITE passes an
+        // empty terminator, the `$` edit descriptor suppresses it, and a
+        // write with no output list passes the terminator as its data.
         bool record_terminated = true;
         // For direct access formatted writes, handle record boundaries:
         // The '/' edit descriptor produces '\n' in the formatted string.
@@ -21411,9 +21620,8 @@ LFORTRAN_API void _lfortran_string_read_f32(char *str, int64_t len, char *format
 
         int consumed = 0;
         float tmp_f;
-        parse_fortran_float_token(buf + skip, &tmp_f, &consumed);
         rc = 0;
-        if (consumed > 0) {
+        if (parse_fortran_float_token(buf + skip, &tmp_f, &consumed) && consumed > 0) {
             char next = buf[skip + consumed];
             /*
              * Fortran 2018 (13.10.2): valid separators
@@ -21429,6 +21637,8 @@ LFORTRAN_API void _lfortran_string_read_f32(char *str, int64_t len, char *format
     } else {
         if (strcmp(format, "%f") == 0) {
             rc = parse_fortran_float_token(buf, f, NULL);
+        } else if (starts_with_hex_prefix(buf)) {
+            rc = 0;
         } else {
             normalize_fortran_real_token(buf, strlen(buf) + 1);
             rc = lf_c_sscanf(buf, format, f);
@@ -21467,9 +21677,8 @@ LFORTRAN_API void _lfortran_string_read_f64(char *str, int64_t len, char *format
 
         int consumed = 0;
         double tmp_f;
-        parse_fortran_double_token(buf + skip, &tmp_f, &consumed);
         rc = 0;
-        if (consumed > 0) {
+        if (parse_fortran_double_token(buf + skip, &tmp_f, &consumed) && consumed > 0) {
             char next = buf[skip + consumed];
             /*
              * Fortran 2018 (13.10.2): valid separators
@@ -21485,6 +21694,8 @@ LFORTRAN_API void _lfortran_string_read_f64(char *str, int64_t len, char *format
     } else {
         if (strcmp(format, "%lf") == 0) {
             rc = parse_fortran_double_token(buf, f, NULL);
+        } else if (starts_with_hex_prefix(buf)) {
+            rc = 0;
         } else {
             normalize_fortran_real_token(buf, strlen(buf) + 1);
             rc = lf_c_sscanf(buf, format, f);
@@ -21672,16 +21883,27 @@ LFORTRAN_API void _lfortran_string_read_c32(char *str, int64_t len, char *format
     // Internal files have no connection: only a DECIMAL= specifier on the
     // statement can select the COMMA decimal edit mode here.
     normalize_numeric_input(buf, _lfortran_get_decimal_mode(-1));
-    _lfortran_replace_d_exponent(buf);
-    int rc;
+    int rc = 0;
     int skip = 0;
     if (offset) {
         while (buf[skip] && (buf[skip] == ' ' || buf[skip] == '\t' || buf[skip] == ',')) skip++;
-        int n = 0;
-        rc = lf_c_sscanf(buf + skip, " (%f,%f)%n", &c->re, &c->im, &n);
-        *offset = off + skip + n;
+        struct _lfortran_complex_32 tmp;
+        int n = parse_fortran_complex_float_token(buf + skip, &tmp);
+        if (n > 0) {
+            *c = tmp;
+            *offset = off + skip + n;
+            rc = 2;
+        }
     } else {
-        rc = lf_c_sscanf(buf, format, &c->re, &c->im);
+        struct _lfortran_complex_32 tmp;
+        int n = parse_fortran_complex_float_token(buf, &tmp);
+        if (n > 0) {
+            *c = tmp;
+            rc = 2;
+        } else if (strcmp(format, " (%f,%f)") != 0 && strcmp(format, "(%f,%f)") != 0) {
+            _lfortran_replace_d_exponent(buf);
+            rc = lf_c_sscanf(buf, format, &c->re, &c->im);
+        }
     }
     int is_eof = _lfortran_buf_is_blank(buf + skip);
     internal_free(buf);
@@ -21704,16 +21926,27 @@ LFORTRAN_API void _lfortran_string_read_c64(char *str, int64_t len, char *format
     // Internal files have no connection: only a DECIMAL= specifier on the
     // statement can select the COMMA decimal edit mode here.
     normalize_numeric_input(buf, _lfortran_get_decimal_mode(-1));
-    _lfortran_replace_d_exponent(buf);
-    int rc;
+    int rc = 0;
     int skip = 0;
     if (offset) {
         while (buf[skip] && (buf[skip] == ' ' || buf[skip] == '\t' || buf[skip] == ',')) skip++;
-        int n = 0;
-        rc = lf_c_sscanf(buf + skip, " (%lf,%lf)%n", &c->re, &c->im, &n);
-        *offset = off + skip + n;
+        struct _lfortran_complex_64 tmp;
+        int n = parse_fortran_complex_double_token(buf + skip, &tmp);
+        if (n > 0) {
+            *c = tmp;
+            *offset = off + skip + n;
+            rc = 2;
+        }
     } else {
-        rc = lf_c_sscanf(buf, format, &c->re, &c->im);
+        struct _lfortran_complex_64 tmp;
+        int n = parse_fortran_complex_double_token(buf, &tmp);
+        if (n > 0) {
+            *c = tmp;
+            rc = 2;
+        } else if (strcmp(format, " (%lf,%lf)") != 0 && strcmp(format, "(%lf,%lf)") != 0) {
+            _lfortran_replace_d_exponent(buf);
+            rc = lf_c_sscanf(buf, format, &c->re, &c->im);
+        }
     }
     int is_eof = _lfortran_buf_is_blank(buf + skip);
     internal_free(buf);
@@ -21882,11 +22115,10 @@ LFORTRAN_API void _lfortran_string_read_f32_array(char *str, int64_t len, char *
     // Internal files have no connection: only a DECIMAL= specifier on the
     // statement can select the COMMA decimal edit mode here.
     normalize_numeric_input(buf, _lfortran_get_decimal_mode(-1));
-    convert_fortran_d_exponent(buf);
     const char *pos = buf;
     const char *end = buf + (len - off);
-    char *next = NULL;
     int64_t count = 0;
+    int parse_error = 0;
     while (count < array_size) {
         int64_t cur = off + (pos - buf);
         string_read_item_kind item = string_read_item(str, len, &cur);
@@ -21895,7 +22127,10 @@ LFORTRAN_API void _lfortran_string_read_f32_array(char *str, int64_t len, char *
             int32_t value_iostat = 0;
             _lfortran_string_read_f32(lf_string_repeat.text, lf_string_repeat.text_len,
                 format, &arr[count * stride], &value_iostat, NULL);
-            if (value_iostat != 0) break;
+            if (value_iostat != 0) {
+                parse_error = (value_iostat > 0);
+                break;
+            }
         }
         if (item != STRING_READ_VALUE) {
             count++;
@@ -21905,16 +22140,19 @@ LFORTRAN_API void _lfortran_string_read_f32_array(char *str, int64_t len, char *
             pos++;
         }
         if (pos >= end) break;
-        errno = 0;
-        float value = lf_c_strtof(pos, &next);
-        if (next == pos) break;
+        int consumed = 0;
+        float value = 0.0f;
+        if (!parse_fortran_float_token(pos, &value, &consumed) || consumed <= 0) {
+            parse_error = 1;
+            break;
+        }
         arr[count * stride] = value;
         count++;
-        pos = next;
+        pos += consumed;
     }
     if (offset) *offset = off + (pos - buf);
     internal_free(buf);
-    if (iostat) *iostat = (count < array_size) ? -1 : 0;
+    if (iostat) *iostat = parse_error ? 5010 : ((count < array_size) ? -1 : 0);
 }
 
 LFORTRAN_API void _lfortran_string_read_f64_array(char *str, int64_t len, char *format,
@@ -21925,11 +22163,10 @@ LFORTRAN_API void _lfortran_string_read_f64_array(char *str, int64_t len, char *
     // Internal files have no connection: only a DECIMAL= specifier on the
     // statement can select the COMMA decimal edit mode here.
     normalize_numeric_input(buf, _lfortran_get_decimal_mode(-1));
-    convert_fortran_d_exponent(buf);
     const char *pos = buf;
     const char *end = buf + (len - off);
-    char *next = NULL;
     int64_t count = 0;
+    int parse_error = 0;
     while (count < array_size) {
         int64_t cur = off + (pos - buf);
         string_read_item_kind item = string_read_item(str, len, &cur);
@@ -21938,7 +22175,10 @@ LFORTRAN_API void _lfortran_string_read_f64_array(char *str, int64_t len, char *
             int32_t value_iostat = 0;
             _lfortran_string_read_f64(lf_string_repeat.text, lf_string_repeat.text_len,
                 format, &arr[count * stride], &value_iostat, NULL);
-            if (value_iostat != 0) break;
+            if (value_iostat != 0) {
+                parse_error = (value_iostat > 0);
+                break;
+            }
         }
         if (item != STRING_READ_VALUE) {
             count++;
@@ -21948,16 +22188,19 @@ LFORTRAN_API void _lfortran_string_read_f64_array(char *str, int64_t len, char *
             pos++;
         }
         if (pos >= end) break;
-        errno = 0;
-        double value = lf_c_strtod(pos, &next);
-        if (next == pos) break;
+        int consumed = 0;
+        double value = 0.0;
+        if (!parse_fortran_double_token(pos, &value, &consumed) || consumed <= 0) {
+            parse_error = 1;
+            break;
+        }
         arr[count * stride] = value;
         count++;
-        pos = next;
+        pos += consumed;
     }
     if (offset) *offset = off + (pos - buf);
     internal_free(buf);
-    if (iostat) *iostat = (count < array_size) ? -1 : 0;
+    if (iostat) *iostat = parse_error ? 5010 : ((count < array_size) ? -1 : 0);
 }
 
 LFORTRAN_API void _lfortran_string_read_bool_array(char *str, int64_t len, char *format,
@@ -22033,6 +22276,7 @@ LFORTRAN_API void _lfortran_string_read_c32_array(char *str, int64_t len, char *
     (void)format;
     int64_t off = string_read_array_start(len, offset);
     int64_t count = 0;
+    int parse_error = 0;
     const char *end = str + len;
     while (count < array_size) {
         string_read_item_kind item = string_read_item(str, len, &off);
@@ -22041,7 +22285,10 @@ LFORTRAN_API void _lfortran_string_read_c32_array(char *str, int64_t len, char *
             _lfortran_string_read_c32(lf_string_repeat.text,
                 lf_string_repeat.text_len, format, &arr[count * stride],
                 &value_iostat, NULL);
-            if (value_iostat != 0) break;
+            if (value_iostat != 0) {
+                parse_error = (value_iostat > 0);
+                break;
+            }
         }
         if (item != STRING_READ_VALUE) {
             count++;
@@ -22055,25 +22302,26 @@ LFORTRAN_API void _lfortran_string_read_c32_array(char *str, int64_t len, char *
             break;
         }
         char *buf = to_c_string((const fchar*)(str + off), len - off);
-        _lfortran_replace_d_exponent(buf);
+        normalize_numeric_input(buf, _lfortran_get_decimal_mode(-1));
         int skip = 0;
         while (buf[skip]
                 && (buf[skip] == ' ' || buf[skip] == '\t' || buf[skip] == ',')) {
             skip++;
         }
-        int n = 0;
-        struct _lfortran_complex_32 *elem = &arr[count * stride];
-        int rc = lf_c_sscanf(buf + skip, " (%f,%f)%n", &elem->re, &elem->im, &n);
+        struct _lfortran_complex_32 tmp;
+        int n = parse_fortran_complex_float_token(buf + skip, &tmp);
         internal_free(buf);
-        if (rc != 2) {
+        if (n == 0) {
+            parse_error = 1;
             break;
         }
+        arr[count * stride] = tmp;
         off += skip + n;
         count++;
     }
     if (offset) *offset = off;
     if (iostat) {
-        *iostat = (count < array_size) ? -1 : 0;
+        *iostat = parse_error ? 5010 : ((count < array_size) ? -1 : 0);
     }
 }
 
@@ -22083,6 +22331,7 @@ LFORTRAN_API void _lfortran_string_read_c64_array(char *str, int64_t len, char *
     (void)format;
     int64_t off = string_read_array_start(len, offset);
     int64_t count = 0;
+    int parse_error = 0;
     const char *end = str + len;
     while (count < array_size) {
         string_read_item_kind item = string_read_item(str, len, &off);
@@ -22091,7 +22340,10 @@ LFORTRAN_API void _lfortran_string_read_c64_array(char *str, int64_t len, char *
             _lfortran_string_read_c64(lf_string_repeat.text,
                 lf_string_repeat.text_len, format, &arr[count * stride],
                 &value_iostat, NULL);
-            if (value_iostat != 0) break;
+            if (value_iostat != 0) {
+                parse_error = (value_iostat > 0);
+                break;
+            }
         }
         if (item != STRING_READ_VALUE) {
             count++;
@@ -22105,25 +22357,26 @@ LFORTRAN_API void _lfortran_string_read_c64_array(char *str, int64_t len, char *
             break;
         }
         char *buf = to_c_string((const fchar*)(str + off), len - off);
-        _lfortran_replace_d_exponent(buf);
+        normalize_numeric_input(buf, _lfortran_get_decimal_mode(-1));
         int skip = 0;
         while (buf[skip]
                 && (buf[skip] == ' ' || buf[skip] == '\t' || buf[skip] == ',')) {
             skip++;
         }
-        int n = 0;
-        struct _lfortran_complex_64 *elem = &arr[count * stride];
-        int rc = lf_c_sscanf(buf + skip, " (%lf,%lf)%n", &elem->re, &elem->im, &n);
+        struct _lfortran_complex_64 tmp;
+        int n = parse_fortran_complex_double_token(buf + skip, &tmp);
         internal_free(buf);
-        if (rc != 2) {
+        if (n == 0) {
+            parse_error = 1;
             break;
         }
+        arr[count * stride] = tmp;
         off += skip + n;
         count++;
     }
     if (offset) *offset = off;
     if (iostat) {
-        *iostat = (count < array_size) ? -1 : 0;
+        *iostat = parse_error ? 5010 : ((count < array_size) ? -1 : 0);
     }
 }
 
@@ -22243,6 +22496,11 @@ static int string_read_f80_token(const char *s, long double *value, int *consume
     }
     memcpy(temp, s, token_len);
     temp[token_len] = '\0';
+    if (starts_with_hex_prefix(temp)) {
+        internal_free(temp);
+        *consumed = 0;
+        return 0;
+    }
     normalize_fortran_real_token(temp, token_len + 2);
     v = lf_c_strtold(temp, &endptr);
     if (endptr == temp || *endptr != '\0') {
@@ -22303,6 +22561,7 @@ LFORTRAN_API void _lfortran_string_read_f80_array(char *str, int64_t len, char *
     const char *pos = buf;
     const char *end = buf + (len - off);
     int64_t count = 0;
+    int parse_error = 0;
     while (count < array_size) {
         int64_t cur = off + (pos - buf);
         string_read_item_kind item = string_read_item(str, len, &cur);
@@ -22311,7 +22570,10 @@ LFORTRAN_API void _lfortran_string_read_f80_array(char *str, int64_t len, char *
             int32_t value_iostat = 0;
             _lfortran_string_read_f80(lf_string_repeat.text, lf_string_repeat.text_len,
                 format, (char *)arr + (count * stride) * (int64_t)REAL10_ELEM_SIZE, &value_iostat, NULL);
-            if (value_iostat != 0) break;
+            if (value_iostat != 0) {
+                parse_error = (value_iostat > 0);
+                break;
+            }
         }
         if (item != STRING_READ_VALUE) {
             count++;
@@ -22323,15 +22585,21 @@ LFORTRAN_API void _lfortran_string_read_f80_array(char *str, int64_t len, char *
         if (pos >= end) break;
         int consumed = 0;
         long double value;
-        if (!string_read_f80_token(pos, &value, &consumed)) break;
+        if (!string_read_f80_token(pos, &value, &consumed)) {
+            parse_error = 1;
+            break;
+        }
         if (!store_real10((char *)arr + (count * stride) * (int64_t)REAL10_ELEM_SIZE,
-                value)) break;
+                value)) {
+            parse_error = 1;
+            break;
+        }
         count++;
         pos += consumed;
     }
     if (offset) *offset = off + (pos - buf);
     internal_free(buf);
-    if (iostat) *iostat = (count < array_size) ? -1 : 0;
+    if (iostat) *iostat = parse_error ? 5010 : ((count < array_size) ? -1 : 0);
 }
 
 // Parses " (re,im)" at the start of `s`; returns the number of characters
@@ -22891,6 +23159,66 @@ __attribute__((weak))
 #endif
 LFORTRAN_API int32_t getpid_(void) {
     return _lfortran_getpid();
+}
+
+// fdate (GNU extension subroutine/function). Writes 24-char ctime string without newline.
+LFORTRAN_API void _lfortran_fdate(char* buffer, int64_t length) {
+    if (!buffer || length <= 0) return;
+    memset(buffer, ' ', (size_t)length);
+    time_t now = time(NULL);
+    if (now == (time_t)-1) return;
+#if defined(_WIN32)
+    char tmp[64];
+    if (ctime_s(tmp, sizeof(tmp), &now) != 0) return;
+    char* s = tmp;
+#elif defined(COMPILE_TO_WASM) && !defined(__EMSCRIPTEN__)
+    char* s = ctime(&now);
+    if (!s) return;
+#else
+    char tmp[64];
+    char* s = ctime_r(&now, tmp);
+    if (!s) return;
+#endif
+    size_t slen = strlen(s);
+    while (slen > 0 && (s[slen - 1] == '\n' || s[slen - 1] == '\r')) {
+        slen--;
+    }
+    _lfortran_copy_str_and_pad(buffer, length, s, (int64_t)slen, 1);
+}
+
+// hostnm (GNU extension subroutine/function).
+LFORTRAN_API int32_t _lfortran_hostnm(char* buffer, int64_t length) {
+#if defined(COMPILE_TO_WASM) && !defined(__EMSCRIPTEN__)
+    if (buffer && length > 0) memset(buffer, ' ', (size_t)length);
+    return ENOSYS;
+#else
+    if (!buffer || length <= 0) return EINVAL;
+    if ((uint64_t)length >= SIZE_MAX) return ENOMEM;
+    memset(buffer, ' ', (size_t)length);
+#if defined(_WIN32)
+    char name[MAX_COMPUTERNAME_LENGTH + 1];
+    DWORD size = MAX_COMPUTERNAME_LENGTH + 1;
+    if (GetComputerNameA(name, &size)) {
+        _lfortran_copy_str_and_pad(buffer, length, name, (int64_t)size, 1);
+        return 0;
+    }
+    DWORD err = GetLastError();
+    return (err == ERROR_BUFFER_OVERFLOW) ? ENAMETOOLONG : (int32_t)err;
+#else
+    size_t capacity = (size_t)length + 1;
+    char* name = (char*)internal_malloc(capacity);
+    if (!name) return ENOMEM;
+    name[capacity - 1] = '\0';
+    int ret = gethostname(name, capacity);
+    int32_t status = (ret == 0) ? 0 : errno;
+    if (ret == 0) {
+        name[capacity - 1] = '\0';
+        _lfortran_copy_str_and_pad(buffer, length, name, (int64_t)strlen(name), 1);
+    }
+    internal_free(name);
+    return status;
+#endif
+#endif
 }
 
 // get_command_argument
@@ -24459,7 +24787,7 @@ static void parse_nml_value(const char *value_str, lfortran_nml_item_t *item, in
             float v = 0.0f;
             if (parse_fortran_float(value_str, &v)) {
                 *(float*)ptr = v;
-            } else {
+            } else if (!starts_with_hex_prefix(value_str)) {
                 *(float*)ptr = (float)lf_c_atof(value_str);
             }
             break;
@@ -24468,7 +24796,7 @@ static void parse_nml_value(const char *value_str, lfortran_nml_item_t *item, in
             double v = 0.0;
             if (parse_fortran_double(value_str, &v)) {
                 *(double*)ptr = v;
-            } else {
+            } else if (!starts_with_hex_prefix(value_str)) {
                 *(double*)ptr = lf_c_atof(value_str);
             }
             break;
