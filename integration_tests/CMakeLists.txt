@@ -6380,6 +6380,8 @@ RUN(NAME traits_implements_character_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --veri
 RUN(NAME traits_c4_generics_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
 RUN(NAME traits_generic_move_alloc_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
 RUN(NAME traits_generic_type_reapply_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
+RUN(NAME traits_generic_anytrait_nested_01 LABELS llvm NO_STD_F23
+    EXTRA_ARGS --verify-all-passes --realloc-lhs-arrays)
 RUN(NAME traits_type_sets_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
 RUN(NAME traits_type_sets_02 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
 RUN(NAME traits_type_sets_03 LABELS llvm llvm2 NO_STD_F23 ISOLATE_MODULES

@@ -1410,6 +1410,9 @@ static ASR::asr_t* make_constructor_dt_visible(Allocator& al, ASR::asr_t* result
                 ASR::down_cast<ASR::StructType_t>(copy->m_type)->m_is_cstruct);
         }
     }
+    if (copy->m_type != nullptr) {
+        copy->m_type = ASRUtils::import_trait_type(al, copy->m_type, scope);
+    }
     return result;
 }
 
@@ -3311,7 +3314,7 @@ public:
                 if (ASR::is_a<ASR::TraitObjectType_t>(*result)) {
                     result = substitute_trait_parameter_object(al, result, type_subs, target_scope);
                 }
-                return result;
+                return ASRUtils::import_trait_type(al, result, target_scope);
             } 
             case (ASR::ttypeType::List) : {
                 ASR::List_t *tlist = ASR::down_cast<ASR::List_t>(ttype);
@@ -3324,10 +3327,10 @@ public:
                     ASRUtils::get_struct_sym_from_struct_expr(expr));
                 ASR::symbol_t* new_struct_sym = instantiate_struct_dependency(struct_sym);
                 if (new_struct_sym != nullptr) {
-                    return ASRUtils::make_StructType_t_util(
+                    ttype = ASRUtils::make_StructType_t_util(
                         al, ttype->base.loc, new_struct_sym, s->m_is_cstruct);
                 }
-                return ttype;
+                return ASRUtils::import_trait_type(al, ttype, target_scope);
             }
             case (ASR::ttypeType::String) : {
                 // The length, e.g. `character(len=n)`, may refer to a
@@ -3377,7 +3380,8 @@ public:
                 return ASRUtils::make_Pointer_t_util(al, ttype->base.loc,
                     substitute_type(expr, p->m_type));
             }
-            case (ASR::ttypeType::TraitObjectType) : {
+            case (ASR::ttypeType::TraitObjectType) :
+            case (ASR::ttypeType::TraitOwnerList) : {
                 return ASRUtils::import_trait_type(al,
                     substitute_trait_parameter_object(al, ttype, type_subs, target_scope),
                     target_scope);
@@ -4665,8 +4669,9 @@ public:
         if (instance && (symbolic ||
                 &ASRUtils::generic_instance_definition(*instance)->base == type)) {
             copy->m_dt_sym = candidate->second;
-            copy->m_type = ASRUtils::make_StructType_t_util(al, x->base.base.loc,
-                candidate->second, ASR::down_cast<ASR::StructType_t>(x->m_type)->m_is_cstruct);
+            copy->m_type = ASRUtils::import_trait_type(al, ASRUtils::make_StructType_t_util(
+                al, x->base.base.loc, candidate->second,
+                ASR::down_cast<ASR::StructType_t>(x->m_type)->m_is_cstruct), new_scope);
             auto *target_struct = ASR::down_cast<ASR::Struct_t>(target);
             if (target_struct->n_members > copy->n_args) {
                 // Append runtime trait descriptors for hidden descriptor components
@@ -4833,6 +4838,9 @@ public:
                     copy->base.base.loc, dt_sym,
                     ASR::down_cast<ASR::StructType_t>(copy->m_type)->m_is_cstruct);
             }
+        }
+        if (copy->m_type) {
+            copy->m_type = ASRUtils::import_trait_type(al, copy->m_type, new_scope);
         }
         return result;
     }
@@ -5015,10 +5023,9 @@ public:
                 std::string struct_name = ASRUtils::symbol_name(struct_sym);
                 ASR::symbol_t* local_type = instantiated_local_type(struct_sym);
                 if (local_type != nullptr) {
-                    return ASRUtils::make_StructType_t_util(
+                    ttype = ASRUtils::make_StructType_t_util(
                         al, s->base.base.loc, local_type, s->m_is_cstruct);
-                }
-                if (symbol_subs.find(struct_name) != symbol_subs.end()) {
+                } else if (symbol_subs.find(struct_name) != symbol_subs.end()) {
                     ASR::symbol_t *sym = symbol_subs[struct_name];
                     ttype = ASRUtils::make_StructType_t_util(
                         al, s->base.base.loc, sym, s->m_is_cstruct);
