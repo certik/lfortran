@@ -3730,6 +3730,7 @@ RUN(NAME operator_overloading_55 LABELS gfortran llvm)
 RUN(NAME operator_overloading_56 LABELS gfortran llvm)
 RUN(NAME operator_overloading_57 LABELS gfortran llvm)
 RUN(NAME operator_overloading_rank_01 LABELS gfortran llvm)
+RUN(NAME operator_overloading_58 LABELS gfortran llvm EXTRAFILES operator_overloading_58b.f90) # specific procedures with the name of a generic interface
 RUN(NAME operator_overloading_override_01 LABELS gfortran llvm)
 
 RUN(NAME custom_unary_operator_01 LABELS gfortran llvm llvm_wasm llvm_wasm_emcc)
