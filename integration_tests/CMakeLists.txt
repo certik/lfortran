@@ -4553,6 +4553,7 @@ RUN(NAME associate_70 LABELS gfortran llvm) # lower bounds of an associate name 
 RUN(NAME associate_temporary_name_01 LABELS gfortran llvm) # temporaries in and around an ASSOCIATE construct of a contained procedure
 RUN(NAME associate_71 LABELS gfortran llvm) # element of an array component of an array of derived type as a selector
 RUN(NAME associate_80 LABELS gfortran llvm) # RETURN, CYCLE, EXIT and GO TO out of the construct
+RUN(NAME associate_81 LABELS llvm) # not gfortran: GFortran loses the changes through the pointers (F2018 15.5.2.4)
 
 RUN(NAME attr_dim_01 LABELS gfortran llvm llvm_wasm llvm_wasm_emcc fortran)
 RUN(NAME attr_dim_02 LABELS lean gfortran llvm llvm_wasm llvm_wasm_emcc fortran)

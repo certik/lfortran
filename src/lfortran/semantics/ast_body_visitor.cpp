@@ -56,8 +56,9 @@ class MayChangeVariable :
                 ? ASR::down_cast<ASR::Var_t>(f->m_args[i])->m_v : nullptr;
             ASR::Variable_t *v = dummy && ASR::is_a<ASR::Variable_t>(*dummy)
                 ? ASR::down_cast<ASR::Variable_t>(dummy) : nullptr;
+            // The procedure can keep a pointer to a target
             visit(args[i].m_value, v && (v->m_value_attr
-                || (v->m_intent == ASR::intentType::In
+                || (v->m_intent == ASR::intentType::In && !v->m_target_attr
                     && !ASRUtils::is_pointer(v->m_type))));
         }
         visit(dt, false);
