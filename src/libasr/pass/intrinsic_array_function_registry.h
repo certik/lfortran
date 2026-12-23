@@ -2345,9 +2345,9 @@ static inline bool maxminloc_section_index(Allocator &al, ASR::ArrayConstant_t *
         });
     } else if (ASRUtils::is_character(*arr->m_type)) {
         select([](ASR::expr_t *e) {
-            return std::string(ASR::down_cast<ASR::StringConstant_t>(e)->m_s);
-        }, [](const std::string &x, const std::string &y) {
-            return x.compare(y);
+            return ASR::down_cast<ASR::StringConstant_t>(e);
+        }, [](const ASR::StringConstant_t *x, const ASR::StringConstant_t *y) {
+            return ASRUtils::compare_string_values(x, y);
         });
     } else {
         select([&](ASR::expr_t *e) {
@@ -3641,7 +3641,7 @@ namespace Cshift {
         } else if (is_character(*arr_type)) {
             for (int64_t i = 0; i < size; i++) {
                 std::string str = "";
-                str = ASR::down_cast<ASR::StringConstant_t>(ASRUtils::fetch_ArrayConstant_value(al, arr, i))->m_s;
+                str = string_value(ASR::down_cast<ASR::StringConstant_t>(ASRUtils::fetch_ArrayConstant_value(al, arr, i)));
                 m_eles.push_back(b.StringConstant(str, arr_type));
             }
         } else if (ASR::is_a<ASR::StructType_t>(*extract_type(arr_type))) {
@@ -4106,8 +4106,8 @@ namespace Spread {
                 ASR::expr_t* source_value = ASRUtils::expr_value(source);
                 if (source_value && ASR::is_a<ASR::StringConstant_t>(*source_value)) {
                     ASR::String_t* source_string = ASR::down_cast<ASR::String_t>(type_source);
-                    int64_t len = std::string(
-                        ASR::down_cast<ASR::StringConstant_t>(source_value)->m_s).size();
+                    int64_t len = string_value_characters(
+                        ASR::down_cast<ASR::StringConstant_t>(source_value)).size();
                     type_source = ASRUtils::TYPE(ASR::make_String_t(al, loc,
                         source_string->m_kind, b.i32(len),
                         ASR::string_length_kindType::ExpressionLength,
@@ -4388,7 +4388,7 @@ namespace Eoshift {
         } else if (is_character(*arr_type)) {
             std::string str = "";
             for (int64_t i = 0; i < size; i++) {
-                str = ASR::down_cast<ASR::StringConstant_t>(ASRUtils::fetch_ArrayConstant_value(al, arr, i))->m_s;
+                str = string_value(ASR::down_cast<ASR::StringConstant_t>(ASRUtils::fetch_ArrayConstant_value(al, arr, i)));
                 m_eles.push_back(b.StringConstant(str, arr_type));
             }
             str = std::string(str.length(), ' ');
@@ -6265,11 +6265,12 @@ namespace FindLoc {
             // index "-1" indicates that the element is not found
             int element_idx = -1;
             if (is_character(*expr_type(array))) {
-                std::string ele = ASR::down_cast<ASR::StringConstant_t>(value_value)->m_s;
+                ASR::StringConstant_t *ele = ASR::down_cast<ASR::StringConstant_t>(value_value);
                 for (int i = 0; i < arr_size; i++) {
                     if (((bool*)mask_value_constant->m_data)[i] != 0) {
-                        std::string ele2 = ASR::down_cast<ASR::StringConstant_t>(ASRUtils::fetch_ArrayConstant_value(al, array_value_constant, i))->m_s;
-                        if (ele.compare(ele2) == 0) {
+                        ASR::StringConstant_t *ele2 = ASR::down_cast<ASR::StringConstant_t>(
+                            ASRUtils::fetch_ArrayConstant_value(al, array_value_constant, i));
+                        if (compare_string_values(ele, ele2) == 0) {
                             element_idx = i;
                             if (!(back_value_constant && back_value_constant->m_value)) break;
                         }
