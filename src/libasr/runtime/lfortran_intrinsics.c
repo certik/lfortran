@@ -19710,7 +19710,7 @@ LFORTRAN_API void _lfortran_string_formatted_read(
     va_start(args, pad_len);
     
     bool pad_no = false;
-    if (pad && pad_len > 0 && _lfortran_is_streql_NCS(pad, pad_len, "no", 2)) {
+    if (pad && pad_len > 0 && fortran_str_eq(pad, pad_len, "no")) {
         pad_no = true;
     }
     // Internal files have no connection, so only a DECIMAL= specifier on the
@@ -19753,7 +19753,7 @@ LFORTRAN_API void _lfortran_string_array_formatted_read(
     va_start(args, pad_len);
 
     bool pad_no = false;
-    if (pad && pad_len > 0 && _lfortran_is_streql_NCS(pad, pad_len, "no", 2)) {
+    if (pad && pad_len > 0 && fortran_str_eq(pad, pad_len, "no")) {
         pad_no = true;
     }
     int decimal_mode = _lfortran_get_decimal_mode(-1);
@@ -19854,7 +19854,7 @@ LFORTRAN_API void _lfortran_formatted_read(
 
     bool pad_no = false;
     if (pad && pad_len > 0) {
-        if (_lfortran_is_streql_NCS(pad, pad_len, "no", 2)) {
+        if (fortran_str_eq(pad, pad_len, "no")) {
             pad_no = true;
         }
     } else if (unit_num != -1) {
