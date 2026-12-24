@@ -7757,3 +7757,19 @@ subroutine cc1_equivalence_substring_common()
     equivalence (s(2:9), a)  ! {Error} Substring end index exceeds the string length
     equivalence (s(:n), b)  ! {Error} the bounds of a substring in EQUIVALENCE must be constant
 end subroutine
+
+! The passed-object dummy argument cannot be a dummy procedure.
+module cc1_pass_procedure_m
+    type :: cc1_pass_t
+    contains
+        procedure, pass(f) :: go => cc1_pass_go  ! {Error} Passed object dummy argument f type does not match function argument
+    end type
+contains
+    subroutine cc1_pass_go(f, x)
+        interface
+            subroutine f()
+            end subroutine
+        end interface
+        class(cc1_pass_t), intent(in) :: x
+    end subroutine
+end module

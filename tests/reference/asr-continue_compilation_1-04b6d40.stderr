@@ -2856,6 +2856,12 @@ semantic error: the bounds of a substring in EQUIVALENCE must be constant
 7758 |     equivalence (s(:n), b)  ! {Error} the bounds of a substring in EQUIVALENCE must be constant
      |                  ^^^^^ not a constant substring
 
+semantic error: Passed object dummy argument f type does not match function argument
+    --> tests/errors/continue_compilation_1.f90:7765:9
+     |
+7765 |         procedure, pass(f) :: go => cc1_pass_go  ! {Error} Passed object dummy argument f type does not match function argument
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
+
 semantic error: Restriction type mismatch with provided function argument
     --> tests/errors/continue_compilation_1.f90:1832:33
      |
