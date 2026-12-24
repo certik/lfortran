@@ -35337,6 +35337,9 @@ public:
         if (!constraint) return;
         // SIZE depends only on rank and bounds, not on the element type.
         if (name == "size" && ASRUtils::is_array(ASRUtils::expr_type(arg))) return;
+        // PRESENT and ALLOCATED depend only on argument presence or allocation
+        // status, not on the type-set member.
+        if (name == "present" || name == "allocated") return;
         trait_call_error("intrinsic '" + name +
             "' on a type-set parameter is not implemented yet", loc);
     }

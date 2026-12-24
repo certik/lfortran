@@ -9573,12 +9573,11 @@ static bool runtime_trait_character(ASR::ttype_t *type)
 
 // The runtime slot surface of a concrete signature, or of a closed generic
 // signature with each binder replaced by its member: scalar arguments,
-// assumed-shape numeric, logical or constant-length character arrays, and scalar
-// numeric, logical or constant-length character results. An array argument of a
-// message that is not generic has any INTENT, as in an ordinary call; one of a
-// generic message is read-only for now. A message that is not generic may also
-// take such arrays of explicit shape, whose bounds may depend on its other
-// dummies: they are passed by data, through a contiguous copy of a
+// assumed-shape numeric, logical or constant-length character arrays (including
+// allocatable arrays with any INTENT and optional dummies), and scalar numeric,
+// logical or constant-length character results. A message that is not generic
+// may also take such arrays of explicit shape, whose bounds may depend on its
+// other dummies: they are passed by data, through a contiguous copy of a
 // noncontiguous actual as in an ordinary call. A length wildcard member has no
 // finite set of slots. A message that is not generic may also take borrowed
 // views of runtime traits other than as its receiver: bare, required `class(T)`
@@ -9588,12 +9587,12 @@ static bool runtime_trait_character(ASR::ttype_t *type)
 // Messages that are not generic also take arrays of derived types,
 // polymorphic or not, and allocatable scalar polymorphic derived types and
 // runtime trait views with any INTENT, in the ordinary calling convention.
-// Non-generic messages also retain ordinary optional-argument presence and
-// allocatable array descriptors. Their results may also be allocatable or
-// explicit-shape arrays of those types, and allocatable scalars, derived
-// types and polymorphic objects, within the limits of
-// runtime_trait_unsupported_derived_result. They may also take dummy
-// procedures and procedure pointer dummies of any interface.
+// Closed generic and non-generic messages both retain ordinary optional-argument
+// presence and allocatable array descriptors. Non-generic results may also be
+// allocatable or explicit-shape arrays of those types, and allocatable scalars,
+// derived types and polymorphic objects, within the limits of
+// runtime_trait_unsupported_derived_result. Non-generic messages may also take
+// dummy procedures and procedure pointer dummies of any interface.
 static bool runtime_trait_concrete_signature(const ASR::Function_t &method,
         const std::map<std::string, ASR::ttype_t*> &members)
 {
@@ -9710,10 +9709,6 @@ static bool runtime_trait_concrete_signature(const ASR::Function_t &method,
                     !element || !(ASR::is_a<ASR::Integer_t>(*element) ||
                         ASR::is_a<ASR::Real_t>(*element) || ASR::is_a<ASR::Complex_t>(*element) ||
                         ASR::is_a<ASR::Logical_t>(*element) || runtime_trait_character(element)))) ||
-                    (trait_method_template(method) &&
-                        (arg->m_intent != ASR::intentType::In ||
-                         is_allocatable(arg->m_type) || arg->m_target_attr ||
-                         arg->m_presence != ASR::presenceType::Required)) ||
                     arg->m_value_attr || arg->m_is_volatile ||
                     arg->m_contiguous_attr || arg->n_codims) return false;
             continue;
@@ -9725,9 +9720,7 @@ static bool runtime_trait_concrete_signature(const ASR::Function_t &method,
         if (!type || !(ASR::is_a<ASR::Integer_t>(*type) || ASR::is_a<ASR::Real_t>(*type)
                 || ASR::is_a<ASR::Complex_t>(*type) || ASR::is_a<ASR::Logical_t>(*type)
                 || ASR::is_a<ASR::String_t>(*type)
-                || (ASR::is_a<ASR::StructType_t>(*type) && !is_class_type(type)))
-                || (arg->m_presence != ASR::presenceType::Required &&
-                    trait_method_template(method))) return false;
+                || (ASR::is_a<ASR::StructType_t>(*type) && !is_class_type(type)))) return false;
     }
     return true;
 }

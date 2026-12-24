@@ -25,22 +25,6 @@ semantic error: Dummy argument 'method' not defined
     | ...^^^^^^^^^^^^^^^^^^ 
 
 semantic error: runtime dispatch for this trait method signature is not implemented yet
-   --> tests/errors/continue_compilation_traits_03.f90:126:9
-    |
-126 |         class(IMutableMember), intent(in) :: method
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
-
-semantic error: Dummy argument 'method' not defined
-   --> tests/errors/continue_compilation_traits_03.f90:125:5 - 127:18
-    |
-125 |        subroutine use_mutable(method)
-    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
-...
-    |
-127 |        end subroutine
-    | ...^^^^^^^^^^^^^^^^^^ 
-
-semantic error: runtime dispatch for this trait method signature is not implemented yet
    --> tests/errors/continue_compilation_traits_03.f90:199:9
     |
 199 |         class(IBounded), intent(in) :: method
