@@ -1588,6 +1588,7 @@ RUN(NAME pointer_function_result_05 LABELS gfortran llvm)
 RUN(NAME pointer_function_result_06 LABELS gfortran llvm)
 RUN(NAME pointer_function_result_07 LABELS llvm)
 
+RUN(NAME array_section_constant_empty_01 LABELS gfortran llvm EXTRA_ARGS --realloc-lhs-arrays)
 RUN(NAME array_section_is_non_allocatable LABELS gfortran llvm llvm_wasm llvm_wasm_emcc fortran)
 RUN(NAME array_indices_array_section LABELS gfortran llvm llvm_wasm llvm_wasm_emcc fortran)
 RUN(NAME array_indices_array_section_assignment LABELS gfortran llvm llvm_wasm llvm_wasm_emcc fortran)
