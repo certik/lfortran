@@ -7757,3 +7757,18 @@ subroutine cc1_equivalence_substring_common()
     equivalence (s(2:9), a)  ! {Error} Substring end index exceeds the string length
     equivalence (s(:n), b)  ! {Error} the bounds of a substring in EQUIVALENCE must be constant
 end subroutine
+
+! An allocate-object that is not a variable
+subroutine cc1_allocate_object()
+    implicit none
+    integer :: ierr
+    real :: z(3)
+    allocate(cc1_af(3), stat=ierr)  ! {Error} an allocate-object must be a declared variable or a structure component
+    allocate(size(z))  ! {Error} an allocate-object must be a declared variable or a structure component
+contains
+    function cc1_af(n) result(r)
+        integer, intent(in) :: n
+        real, allocatable :: r(:)
+        allocate(r(n))
+    end function
+end subroutine
