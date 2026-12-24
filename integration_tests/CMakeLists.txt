@@ -6432,6 +6432,7 @@ RUN(NAME traits_owning_array_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-p
 RUN(NAME traits_class_char_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
 RUN(NAME traits_containers_list_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
 RUN(NAME traits_containers_set_dict_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
+RUN(NAME traits_collections_std_f23_01 LABELS llvm EXTRA_ARGS --std=f23 --verify-all-passes)
 RUN(NAME traits_conditional_conformance_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
 RUN(NAME traits_c3_cross_unit_01 LABELS llvm NO_STD_F23 EXTRA_ARGS --verify-all-passes)
 RUN(NAME traits_c3_cross_unit_02 LABELS llvm llvm2 NO_STD_F23 ISOLATE_MODULES
