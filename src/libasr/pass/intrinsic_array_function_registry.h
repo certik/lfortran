@@ -6359,22 +6359,21 @@ namespace FindLoc {
                         }
                     }
                 }
-            } else {
-                double ele = 0;
-                if (is_logical(*ASRUtils::expr_type(value))) {
-                    ele = ASR::down_cast<ASR::LogicalConstant_t>(value_value)->m_value;
-                }
+            } else if (ASR::is_a<ASR::LogicalConstant_t>(*value_value)) {
+                bool ele = ASR::down_cast<ASR::LogicalConstant_t>(value_value)->m_value;
                 for (int i = 0; i < arr_size; i++) {
                     if (((bool*)mask_value_constant->m_data)[i] != 0) {
-                        double ele2 = 0;
-                        if (extract_value(ASRUtils::fetch_ArrayConstant_value(al, array_value_constant, i), ele2)) {
-                            if (ele == ele2) {
-                                element_idx = i;
-                                if (!(back_value_constant && back_value_constant->m_value)) break;
-                            }
+                        ASR::expr_t *ele2 = ASRUtils::fetch_ArrayConstant_value(
+                            al, array_value_constant, i);
+                        if (!ASR::is_a<ASR::LogicalConstant_t>(*ele2)) return nullptr;
+                        if (ele == ASR::down_cast<ASR::LogicalConstant_t>(ele2)->m_value) {
+                            element_idx = i;
+                            if (!(back_value_constant && back_value_constant->m_value)) break;
                         }
                     }
                 }
+            } else {
+                return nullptr;
             }
             int64_t dim_val = -1;
             if (ASRUtils::extract_int64_from_constant(ASRUtils::expr_value(dim), dim_val) && dim_val != -1) {
