@@ -2514,7 +2514,7 @@ static inline ASR::asr_t* create_MaxMinLoc(Allocator& al, const Location& loc,
         if (args[i] && is_logical(*expr_type(args[i])) && is_array(expr_type(args[i]))) {
             if (ASR::is_a<ASR::ArrayConstructor_t>(*args[i])) {
                 auto* ctor = ASR::down_cast<ASR::ArrayConstructor_t>(args[i]);
-                if (ctor->n_args == 1) {
+                if (ctor->n_args == 1 && !ASR::is_a<ASR::ImpliedDoLoop_t>(*ctor->m_args[0])) {
                     args.p[i] = ctor->m_args[0];
                 }
             } else if (ASR::is_a<ASR::ArrayConstant_t>(*args[i])) {
@@ -6245,13 +6245,13 @@ namespace FindLoc {
             }
             ASR::expr_t* mask_value = ASRUtils::expr_value(mask);
             ASR::ArrayConstant_t *mask_value_constant = nullptr;
-            if (mask && ASR::is_a<ASR::ArrayConstant_t>(*mask)) {
+            if (mask_value && ASR::is_a<ASR::ArrayConstant_t>(*mask_value)) {
                 mask_value_constant = ASR::down_cast<ASR::ArrayConstant_t>(mask_value);
-            } else if (mask && ASR::is_a<ASR::LogicalConstant_t>(*mask)) {
-                bool mask_val = ASR::down_cast<ASR::LogicalConstant_t>(mask_value)->m_value;
-                if (mask_val == false) return b.i_t(0, type);
-                mask_value_constant = ASR::down_cast<ASR::ArrayConstant_t>(b.ArrayConstant({b.bool_t(mask_val, logical)}, logical, false));
             } else {
+                if (mask_value && ASR::is_a<ASR::LogicalConstant_t>(*mask_value) &&
+                        !ASR::down_cast<ASR::LogicalConstant_t>(mask_value)->m_value) {
+                    return b.i_t(0, type);
+                }
                 std::vector<ASR::expr_t*> mask_data;
                 for (int i = 0; i < arr_size; i++) {
                     mask_data.push_back(b.bool_t(true, logical));
@@ -6375,7 +6375,7 @@ namespace FindLoc {
                 }
             }
             int64_t dim_val = -1;
-            if (ASRUtils::extract_int64_from_constant(dim, dim_val) && dim_val != -1) {
+            if (ASRUtils::extract_int64_from_constant(ASRUtils::expr_value(dim), dim_val) && dim_val != -1) {
                 return b.i_t(element_idx + 1, type);
             }
             return b.ArrayConstant({b.i_t(element_idx + 1, extract_type(type))}, extract_type(type), false);
@@ -6477,7 +6477,7 @@ namespace FindLoc {
             if (args[i] && is_logical(*expr_type(args[i])) && is_array(expr_type(args[i]))) {
                 if (ASR::is_a<ASR::ArrayConstructor_t>(*args[i])) {
                     auto* ctor = ASR::down_cast<ASR::ArrayConstructor_t>(args[i]);
-                    if (ctor->n_args == 1) {
+                    if (ctor->n_args == 1 && !ASR::is_a<ASR::ImpliedDoLoop_t>(*ctor->m_args[0])) {
                         args.p[i] = ctor->m_args[0];
                     }
                 } else if (ASR::is_a<ASR::ArrayConstant_t>(*args[i])) {
@@ -6588,7 +6588,10 @@ namespace FindLoc {
                 ASR::make_Integer_t(al, loc, kind)), &result_dims);
         }
         ASR::expr_t *m_value = nullptr;
-        m_value = eval_FindLoc(al, loc, return_type, m_args);
+        // a MASK without a value leaves the call for the run time
+        if (!mask_expr || ASRUtils::expr_value(mask_expr)) {
+            m_value = eval_FindLoc(al, loc, return_type, m_args);
+        }
         return make_IntrinsicArrayFunction_t_util(al, loc,
             static_cast<int64_t>(IntrinsicArrayFunctions::FindLoc),
             m_args.p, m_args.n, overload_id, return_type, m_value);
