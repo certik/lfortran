@@ -6259,6 +6259,8 @@ namespace FindLoc {
                 mask_value_constant = ASR::down_cast<ASR::ArrayConstant_t>(b.ArrayConstant(mask_data, logical, false));
             }
             ASR::expr_t* back_value = ASRUtils::expr_value(back);
+            // a BACK without a value leaves the call for the run time
+            if (!back_value) return nullptr;
             ASR::LogicalConstant_t *back_value_constant = ASR::down_cast<ASR::LogicalConstant_t>(back_value);
             // index "-1" indicates that the element is not found
             int element_idx = -1;
