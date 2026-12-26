@@ -18419,7 +18419,8 @@ void SymbolDuplicator::fixup_declarations_in_scope(SymbolTable *new_scope,
         if (!orig_sym || orig_sym->type != item.second->type) continue;
         if (ASR::is_a<ASR::ScopedVariableAttribute_t>(*item.second) ||
                 ASR::is_a<ASR::GenericProcedure_t>(*item.second) ||
-                ASR::is_a<ASR::CustomOperator_t>(*item.second)) {
+                ASR::is_a<ASR::CustomOperator_t>(*item.second) ||
+                ASR::is_a<ASR::StructMethodDeclaration_t>(*item.second)) {
             remapper.visit_symbol(*item.second);
             continue;
         }
@@ -18428,6 +18429,17 @@ void SymbolDuplicator::fixup_declarations_in_scope(SymbolTable *new_scope,
             v->m_type_declaration = remapper.remap(v->m_type_declaration);
             remapper.visit_Variable(*v);
             continue;
+        }
+        if (ASR::is_a<ASR::Struct_t>(*item.second)) {
+            ASR::Struct_t *s = ASR::down_cast<ASR::Struct_t>(item.second);
+            s->m_parent = remapper.remap(s->m_parent);
+            s->m_kind_template = remapper.remap(s->m_kind_template);
+        } else if (ASR::is_a<ASR::Enum_t>(*item.second)) {
+            ASR::Enum_t *e = ASR::down_cast<ASR::Enum_t>(item.second);
+            e->m_parent = remapper.remap(e->m_parent);
+        } else if (ASR::is_a<ASR::Union_t>(*item.second)) {
+            ASR::Union_t *u = ASR::down_cast<ASR::Union_t>(item.second);
+            u->m_parent = remapper.remap(u->m_parent);
         }
         SymbolTable *new_nested = nullptr;
         // A derived type of the scope can declare a component with

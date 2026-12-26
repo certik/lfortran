@@ -5013,6 +5013,11 @@ class SymbolDuplicator {
                 x.m_procs[i] = remap(x.m_procs[i]);
             }
         }
+
+        void visit_StructMethodDeclaration(const ASR::StructMethodDeclaration_t &x) {
+            const_cast<ASR::StructMethodDeclaration_t&>(x).m_proc =
+                remap(x.m_proc);
+        }
     };
 
     // The second copying phase remaps only declarations from copied scopes.

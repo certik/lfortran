@@ -6166,6 +6166,7 @@ RUN(NAME pass_array_by_data_21 LABELS gfortran llvm EXTRAFILES pass_array_by_dat
 RUN(NAME pass_array_by_data_22 LABELS gfortran llvm)
 RUN(NAME pass_array_by_data_23 LABELS gfortran llvm)
 RUN(NAME pass_array_by_data_24 LABELS gfortran llvm)
+RUN(NAME pass_array_by_data_25 LABELS gfortran llvm)
 RUN(NAME arrays_alias_scopes_01 LABELS gfortran llvm)
 RUN(NAME contiguous_dispatch_derived_types_01 LABELS gfortran llvm)
 RUN(NAME arrays_alias_scopes_02 LABELS gfortran llvm)
