@@ -10855,6 +10855,12 @@ public:
             BaseWalkVisitor<VerifyVisitor>::visit_IntrinsicElementalFunction(x);
             return ;
         }
+        if (check_external && !_inside_template && x.m_type != nullptr) {
+            ASR::ttype_t* ret_elem = ASRUtils::extract_type(x.m_type);
+            require_id(!ret_elem || !ASR::is_a<ASR::TypeParameter_t>(*ret_elem),
+                "asr.verify.intrinsic_elemental.type_parameter",
+                "TypeParameter in IntrinsicElementalFunction is only allowed inside a template");
+        }
         ASRUtils::verify_function verify_ = ASRUtils::IntrinsicElementalFunctionRegistry
             ::get_verify_function(x.m_intrinsic_id);
         LCOMPILERS_ASSERT(verify_ != nullptr);

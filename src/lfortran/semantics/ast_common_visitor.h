@@ -29480,34 +29480,41 @@ public:
                     if (var_name == "shifta") {
                         check_shifta_args(args, x.base.base.loc);
                     }
-                    ASRUtils::create_intrinsic_function create_func =
-                        ASRUtils::IntrinsicElementalFunctionRegistry::get_create_function(var_name);
-
-                    std::vector<size_t> array_indices_in_args = find_array_indices_in_args(args);
-                    std::vector<std::string> inquiry_functions = {"epsilon", "radix", "range", "precision", "rank", "tiny", "huge", "bit_size", "new_line", "digits",
-                        "maxexponent", "minexponent", "storage_size", "kind", "is_contiguous"};
-                    if (are_all_args_evaluated &&
-                        (std::find(inquiry_functions.begin(), inquiry_functions.end(), var_name) == inquiry_functions.end()) &&
-                        !array_indices_in_args.empty())
-                    {
-                        ASR::expr_t* arg = ASRUtils::expr_value(args[array_indices_in_args[0]]);
-                        ASRUtils::ExprStmtDuplicator expr_duplicator(al);
-                        ASR::expr_t* arg_ = expr_duplicator.duplicate_expr(arg);
-                        ASR::ArrayConstant_t* result_array = ASR::down_cast<ASR::ArrayConstant_t>(arg_);
-
-                        ASR::expr_t* broadcast = compiletime_broadcast_elemental_intrinsic(
-                            args, &result_array, array_indices_in_args, create_func, x.base.base.loc, al);
-                        if (broadcast) {
-                            tmp = (ASR::asr_t*) broadcast;
-                        } else {
-                            tmp = create_func(al, x.base.base.loc, args, diag);
+                    if (!is_specific_type_intrinsic && (var_name == "max" || var_name == "min")) {
+                        if (ASR::asr_t *ts_minmax = try_type_set_minmax(var_name, args, x.base.base.loc)) {
+                            tmp = ts_minmax;
                         }
-                    } else {
-                        size_t n_diagnostics = diag.diagnostics.size();
-                        tmp = create_func(al, x.base.base.loc, args, diag);
-                        if (tmp == nullptr && diag.diagnostics.size() > n_diagnostics) {
-                            // `create_func` rejected the arguments.
-                            throw SemanticAbort();
+                    }
+                    if (tmp == nullptr) {
+                        ASRUtils::create_intrinsic_function create_func =
+                            ASRUtils::IntrinsicElementalFunctionRegistry::get_create_function(var_name);
+
+                        std::vector<size_t> array_indices_in_args = find_array_indices_in_args(args);
+                        std::vector<std::string> inquiry_functions = {"epsilon", "radix", "range", "precision", "rank", "tiny", "huge", "bit_size", "new_line", "digits",
+                            "maxexponent", "minexponent", "storage_size", "kind", "is_contiguous"};
+                        if (are_all_args_evaluated &&
+                            (std::find(inquiry_functions.begin(), inquiry_functions.end(), var_name) == inquiry_functions.end()) &&
+                            !array_indices_in_args.empty())
+                        {
+                            ASR::expr_t* arg = ASRUtils::expr_value(args[array_indices_in_args[0]]);
+                            ASRUtils::ExprStmtDuplicator expr_duplicator(al);
+                            ASR::expr_t* arg_ = expr_duplicator.duplicate_expr(arg);
+                            ASR::ArrayConstant_t* result_array = ASR::down_cast<ASR::ArrayConstant_t>(arg_);
+
+                            ASR::expr_t* broadcast = compiletime_broadcast_elemental_intrinsic(
+                                args, &result_array, array_indices_in_args, create_func, x.base.base.loc, al);
+                            if (broadcast) {
+                                tmp = (ASR::asr_t*) broadcast;
+                            } else {
+                                tmp = create_func(al, x.base.base.loc, args, diag);
+                            }
+                        } else {
+                            size_t n_diagnostics = diag.diagnostics.size();
+                            tmp = create_func(al, x.base.base.loc, args, diag);
+                            if (tmp == nullptr && diag.diagnostics.size() > n_diagnostics) {
+                                // `create_func` rejected the arguments.
+                                throw SemanticAbort();
+                            }
                         }
                     }
                     
@@ -35340,8 +35347,77 @@ public:
         // PRESENT and ALLOCATED depend only on argument presence or allocation
         // status, not on the type-set member.
         if (name == "present" || name == "allocated") return;
+        // MAX and MIN are validated and constructed on ordered numeric type-set
+        // parameters in try_type_set_minmax.
+        if (name == "max" || name == "min") return;
         trait_call_error("intrinsic '" + name +
             "' on a type-set parameter is not implemented yet", loc);
+    }
+
+    ASR::asr_t *try_type_set_minmax(const std::string &var_name,
+            Vec<ASR::expr_t*> &args, const Location &loc) {
+        Vec<ASR::expr_t*> active_args;
+        active_args.reserve(al, args.size());
+        std::vector<ASR::ttype_t*> members;
+        ASR::TypeParameter_t *param_tp = nullptr;
+        for (size_t i = 0; i < args.size(); i++) {
+            if (args[i] == nullptr) continue;
+            active_args.push_back(al, args[i]);
+            if (!param_tp) {
+                std::vector<ASR::ttype_t*> arg_members;
+                ASR::TraitConstraint_t *arg_owner = nullptr;
+                if (get_type_set_members(args[i], arg_members, arg_owner)) {
+                    ASR::ttype_t *elem = ASRUtils::extract_type(
+                        ASRUtils::expr_type(args[i]));
+                    if (elem && ASR::is_a<ASR::TypeParameter_t>(*elem)) {
+                        param_tp = ASR::down_cast<ASR::TypeParameter_t>(elem);
+                        members = std::move(arg_members);
+                    }
+                }
+            }
+        }
+        if (!param_tp) return nullptr;
+        if (active_args.size() < 2) {
+            trait_call_error("intrinsic '" + var_name +
+                "' requires at least two arguments", loc);
+        }
+        size_t array_rank = 0;
+        for (size_t i = 0; i < active_args.size(); i++) {
+            ASR::ttype_t *arg_type = ASRUtils::expr_type(active_args[i]);
+            ASR::ttype_t *elem = ASRUtils::extract_type(arg_type);
+            if (!elem || !ASR::is_a<ASR::TypeParameter_t>(*elem) ||
+                    !ASR::down_cast<ASR::TypeParameter_t>(elem)->m_param ||
+                    !param_tp->m_param ||
+                    std::string(ASR::down_cast<ASR::TypeParameter_t>(elem)->m_param) !=
+                    std::string(param_tp->m_param)) {
+                trait_call_error("all arguments of intrinsic '" + var_name +
+                    "' must have the same type", loc);
+            }
+            size_t rank = ASRUtils::extract_n_dims_from_ttype(arg_type);
+            if (rank > 0) {
+                if (array_rank > 0 && rank != array_rank) {
+                    trait_call_error("array operands of intrinsic '" + var_name +
+                        "' must have the same rank", loc);
+                }
+                array_rank = rank;
+            }
+        }
+        for (ASR::ttype_t *member : members) {
+            if (!ASR::is_a<ASR::Integer_t>(*member) &&
+                    !ASR::is_a<ASR::Real_t>(*member)) {
+                trait_call_error("intrinsic '" + var_name +
+                    "' is not available for type-set member " +
+                    ASRUtils::type_to_str_fortran_symbol(member, nullptr, true), loc);
+            }
+        }
+        ASR::ttype_t *return_type = ASRUtils::type_get_past_allocatable(
+            ASRUtils::type_get_past_pointer(ASRUtils::expr_type(active_args[0])));
+        int64_t intrinsic_id = (var_name == "max")
+            ? static_cast<int64_t>(ASRUtils::IntrinsicElementalFunctions::Max)
+            : static_cast<int64_t>(ASRUtils::IntrinsicElementalFunctions::Min);
+        return ASRUtils::make_IntrinsicElementalFunction_t_util(
+            al, loc, intrinsic_id, active_args.p, active_args.size(),
+            0, return_type, nullptr);
     }
 
     ASR::Function_t *type_set_signature(SymbolTable *parent,

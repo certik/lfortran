@@ -1755,7 +1755,63 @@ function unused{IComplex :: T}(x, y) result(r)
     r = x < y
 end function
 end module
-)", "operator '<' is not available for type-set member complex(8)"}
+)", "operator '<' is not available for type-set member complex(8)"},
+        {R"(
+module m
+implicit none
+abstract interface :: INumeric
+    real(8) | complex(8)
+end interface
+contains
+function unused{INumeric :: T}(x, y) result(r)
+    type(T), intent(in) :: x, y
+    type(T) :: r
+    r = max(x, y)
+end function
+end module
+)", "intrinsic 'max' is not available for type-set member complex(8)"},
+        {R"(
+module m
+implicit none
+abstract interface :: IFlag
+    logical(4)
+end interface
+contains
+function unused{IFlag :: T}(x, y) result(r)
+    type(T), intent(in) :: x, y
+    type(T) :: r
+    r = min(x, y)
+end function
+end module
+)", "intrinsic 'min' is not available for type-set member logical(4)"},
+        {R"(
+module m
+implicit none
+abstract interface :: IReal
+    real(8)
+end interface
+contains
+function unused{IReal :: T}(x) result(r)
+    type(T), intent(in) :: x
+    type(T) :: r
+    r = max(x, 1.0d0)
+end function
+end module
+)", "all arguments of intrinsic 'max' must have the same type"},
+        {R"(
+module m
+implicit none
+abstract interface :: IReal
+    real(8)
+end interface
+contains
+subroutine unused{IReal :: T}(a, b)
+    type(T), intent(in) :: a(:), b(:,:)
+    type(T) :: r(size(a))
+    r = max(a, b)
+end subroutine
+end module
+)", "array operands of intrinsic 'max' must have the same rank"}
     };
     for (const auto &source : sources) {
         CAPTURE(source.second);

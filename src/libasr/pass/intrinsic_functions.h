@@ -10540,14 +10540,22 @@ namespace Max {
             x.base.base.loc, diagnostics);
         ASR::ttype_t* arg0_type = ASRUtils::extract_type(ASRUtils::expr_type(x.m_args[0]));
         ASRUtils::require_impl(ASR::is_a<ASR::Real_t>(*arg0_type) ||
-            ASR::is_a<ASR::Integer_t>(*arg0_type) || ASR::is_a<ASR::String_t>(*arg0_type),
+            ASR::is_a<ASR::Integer_t>(*arg0_type) || ASR::is_a<ASR::String_t>(*arg0_type) ||
+            ASR::is_a<ASR::TypeParameter_t>(*arg0_type),
              "Arguments to max0 must be of real, integer or character type",
             x.base.base.loc, diagnostics);
         for(size_t i=0;i<x.n_args;i++){
             ASR::ttype_t* arg_type = ASRUtils::extract_type(ASRUtils::expr_type(x.m_args[i]));
+            bool same_type_param = ASR::is_a<ASR::TypeParameter_t>(*arg_type) &&
+                ASR::is_a<ASR::TypeParameter_t>(*arg0_type) &&
+                ASR::down_cast<ASR::TypeParameter_t>(arg_type)->m_param &&
+                ASR::down_cast<ASR::TypeParameter_t>(arg0_type)->m_param &&
+                std::string(ASR::down_cast<ASR::TypeParameter_t>(arg_type)->m_param) ==
+                std::string(ASR::down_cast<ASR::TypeParameter_t>(arg0_type)->m_param);
             ASRUtils::require_impl((ASR::is_a<ASR::Real_t>(*arg_type) && ASR::is_a<ASR::Real_t>(*arg0_type)) ||
                                     (ASR::is_a<ASR::Integer_t>(*arg_type) && ASR::is_a<ASR::Integer_t>(*arg0_type)) ||
-                                    (ASR::is_a<ASR::String_t>(*arg_type) && ASR::is_a<ASR::String_t>(*arg0_type) ),
+                                    (ASR::is_a<ASR::String_t>(*arg_type) && ASR::is_a<ASR::String_t>(*arg0_type)) ||
+                                    same_type_param,
             "All arguments must be of the same type",
             x.base.base.loc, diagnostics);
         }
@@ -10840,14 +10848,22 @@ namespace Min {
             x.base.base.loc, diagnostics);
         ASR::ttype_t* arg0_type = ASRUtils::extract_type(ASRUtils::expr_type(x.m_args[0]));
         ASRUtils::require_impl(ASR::is_a<ASR::Real_t>(*arg0_type) ||
-            ASR::is_a<ASR::Integer_t>(*arg0_type) || ASR::is_a<ASR::String_t>(*arg0_type),
+            ASR::is_a<ASR::Integer_t>(*arg0_type) || ASR::is_a<ASR::String_t>(*arg0_type) ||
+            ASR::is_a<ASR::TypeParameter_t>(*arg0_type),
              "Arguments to min0 must be of real, integer or character type",
             x.base.base.loc, diagnostics);
         for(size_t i=0;i<x.n_args;i++){
             ASR::ttype_t* arg_type = ASRUtils::extract_type(ASRUtils::expr_type(x.m_args[i]));
+            bool same_type_param = ASR::is_a<ASR::TypeParameter_t>(*arg_type) &&
+                ASR::is_a<ASR::TypeParameter_t>(*arg0_type) &&
+                ASR::down_cast<ASR::TypeParameter_t>(arg_type)->m_param &&
+                ASR::down_cast<ASR::TypeParameter_t>(arg0_type)->m_param &&
+                std::string(ASR::down_cast<ASR::TypeParameter_t>(arg_type)->m_param) ==
+                std::string(ASR::down_cast<ASR::TypeParameter_t>(arg0_type)->m_param);
             ASRUtils::require_impl((ASR::is_a<ASR::Real_t>(*arg_type) && ASR::is_a<ASR::Real_t>(*arg0_type)) ||
                                     (ASR::is_a<ASR::Integer_t>(*arg_type) && ASR::is_a<ASR::Integer_t>(*arg0_type)) ||
-                                    (ASR::is_a<ASR::String_t>(*arg_type) && ASR::is_a<ASR::String_t>(*arg0_type) ),
+                                    (ASR::is_a<ASR::String_t>(*arg_type) && ASR::is_a<ASR::String_t>(*arg0_type)) ||
+                                    same_type_param,
             "All arguments must be of the same type",
             x.base.base.loc, diagnostics);
         }
