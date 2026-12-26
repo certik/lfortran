@@ -9476,3 +9476,8 @@ asr = true
 filename = "errors/format_l_width_f23_01.f90"
 semantics_only_cc = true
 options = "--std=f23"
+
+[[test]]
+filename = "errors/c_ptr_assign_mismatch.f90"
+semantics_only_cc = true
+
