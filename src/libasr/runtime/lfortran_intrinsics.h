@@ -526,7 +526,8 @@ typedef enum {
     LFORTRAN_NML_COMPLEX8,
     LFORTRAN_NML_CHAR,
     LFORTRAN_NML_INT16,
-    LFORTRAN_NML_CHAR_DESC
+    LFORTRAN_NML_CHAR_DESC,
+    LFORTRAN_NML_CHAR_ARRAY_DESC
 } lfortran_nml_type_t;
 
 // An array of a derived type that encloses a namelist item

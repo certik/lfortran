@@ -29899,12 +29899,6 @@ public:
                                       member_var->m_type_declaration);
                     continue;
                 }
-                if (ASRUtils::is_character(*member_type) && ASRUtils::is_array(member_type)) {
-                    if (!for_write) {
-                        continue;
-                    }
-                    throw CodeGenError("namelist character array components of derived-type arrays are not supported yet");
-                }
                 // Described with its enclosing derived-type array levels so the
                 // runtime can walk elements in array-element order for READ and WRITE.
                 add_namelist_item(member_name, member_type, member_ptr, nullptr);
@@ -30101,11 +30095,28 @@ public:
                 ASR::String_t* str_type = ASR::down_cast<ASR::String_t>(elem_type);
                 bool is_char_desc = !levels.empty() && !ASRUtils::is_array(item_type_asr) &&
                     str_type->m_physical_type == ASR::DescriptorString;
-                type_code = is_char_desc ? 14 : 12; // LFORTRAN_NML_CHAR_DESC : LFORTRAN_NML_CHAR
+                bool is_char_array_desc = false;
+                if (!levels.empty() && ASRUtils::is_array(item_type_asr)) {
+                    ASR::array_physical_typeType arr_phys =
+                        ASRUtils::extract_physical_type(item_type_asr);
+                    if (arr_phys == ASR::array_physical_typeType::FixedSizeArray) {
+                        type_code = 12; // LFORTRAN_NML_CHAR
+                    } else if (str_type->m_physical_type == ASR::DescriptorString &&
+                               (arr_phys == ASR::array_physical_typeType::PointerArray ||
+                                arr_phys == ASR::array_physical_typeType::UnboundedPointerArray ||
+                                arr_phys == ASR::array_physical_typeType::StringArraySinglePointer)) {
+                        is_char_array_desc = true;
+                        type_code = 15; // LFORTRAN_NML_CHAR_ARRAY_DESC
+                    } else {
+                        throw CodeGenError("Unsupported character array component layout in namelist derived-type array");
+                    }
+                } else {
+                    type_code = is_char_desc ? 14 : 12; // LFORTRAN_NML_CHAR_DESC : LFORTRAN_NML_CHAR
+                }
                 int len_val = 0;
                 if (ASRUtils::extract_value(str_type->m_len, len_val)) {
                     elem_len_val = llvm::ConstantInt::get(llvm::Type::getInt64Ty(context), len_val);
-                } else if (!is_char_desc) {
+                } else if (!is_char_desc && !is_char_array_desc) {
                     // Save the string descriptor pointer to extract length later
                     str_desc_ptr = data_ptr;
                 }
@@ -30178,7 +30189,7 @@ public:
                     } else if (arr_t->m_physical_type == ASR::array_physical_typeType::PointerArray ||
                                arr_t->m_physical_type == ASR::array_physical_typeType::UnboundedPointerArray ||
                                arr_t->m_physical_type == ASR::array_physical_typeType::StringArraySinglePointer) {
-                        if (ASRUtils::is_array_of_strings(item_type_asr)) {
+                        if (ASRUtils::is_array_of_strings(item_type_asr) && type_code != 15) {
                             data_ptr = llvm_utils->get_stringArray_data(item_type_asr, data_ptr);
                         }
                     }
@@ -30187,7 +30198,7 @@ public:
 
             data_ptr = builder->CreateBitCast(data_ptr, llvm::Type::getInt8Ty(context)->getPointerTo());
             if (!stride_val) {
-                if (ASR::is_a<ASR::String_t>(*elem_type) && type_code == 12) {
+                if (ASR::is_a<ASR::String_t>(*elem_type) && (type_code == 12 || type_code == 15)) {
                     stride_val = elem_len_val;
                 } else {
                     llvm::DataLayout data_layout(module->getDataLayout());

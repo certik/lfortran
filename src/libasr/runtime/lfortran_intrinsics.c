@@ -23998,6 +23998,20 @@ static void write_nml_value(nml_writer_t *w, const lfortran_nml_item_t *item, in
             }
             break;
         }
+
+        case LFORTRAN_NML_CHAR_ARRAY_DESC: {
+            const lfortran_nml_str_desc_t *desc = (const lfortran_nml_str_desc_t*)item->data;
+            int64_t len = item->elem_len > 0 ? item->elem_len : desc->len;
+            if (desc->data && len > 0) {
+                int64_t stride = item->stride > 0 ? item->stride : len;
+                int64_t elem_offset = stride *
+                    nml_memory_index(item->rank, item->shape, item->dim_stride, index);
+                write_nml_char_data(w, desc->data + elem_offset, len);
+            } else {
+                write_nml_char_data(w, "", 0);
+            }
+            break;
+        }
     }
 }
 
@@ -24035,6 +24049,7 @@ static int64_t get_element_size(const lfortran_nml_item_t *item) {
         case LFORTRAN_NML_COMPLEX8:
             return sizeof(struct _lfortran_complex_64);
         case LFORTRAN_NML_CHAR:
+        case LFORTRAN_NML_CHAR_ARRAY_DESC:
             return item->elem_len;
         case LFORTRAN_NML_CHAR_DESC:
             return (int64_t)sizeof(lfortran_nml_str_desc_t);
@@ -24617,7 +24632,8 @@ static bool split_nml_complex(const char *value_str, char *re_buf, size_t re_cap
 }
 
 // Helper to parse a value into a namelist item at a byte offset from item->data
-static void parse_nml_value(const char *value_str, lfortran_nml_item_t *item, int64_t byte_offset) {
+static void parse_nml_value(const char *value_str, lfortran_nml_item_t *item,
+                            int64_t base_offset, int64_t byte_offset) {
     void *ptr = (char*)item->data + byte_offset;
     switch (item->type) {
         case LFORTRAN_NML_INT1:
@@ -24723,6 +24739,24 @@ static void parse_nml_value(const char *value_str, lfortran_nml_item_t *item, in
                 }
                 if (dst_len > copy_len) {
                     memset(desc->data + copy_len, ' ', (size_t)(dst_len - copy_len));
+                }
+            }
+            break;
+        }
+        case LFORTRAN_NML_CHAR_ARRAY_DESC: {
+            lfortran_nml_str_desc_t *desc =
+                (lfortran_nml_str_desc_t*)((char*)item->data + base_offset);
+            if (desc->data) {
+                int64_t dst_len = item->elem_len > 0 ? item->elem_len : desc->len;
+                int64_t leaf_offset = byte_offset - base_offset;
+                char *str = desc->data + leaf_offset;
+                int64_t val_len = (int64_t)strlen(value_str);
+                int64_t copy_len = val_len < dst_len ? val_len : dst_len;
+                if (copy_len > 0) {
+                    memcpy(str, value_str, (size_t)copy_len);
+                }
+                if (dst_len > copy_len) {
+                    memset(str + copy_len, ' ', (size_t)(dst_len - copy_len));
                 }
             }
             break;
@@ -25287,7 +25321,8 @@ static int nml_read_values(nml_reader_t *reader, char **line_buf, char **line_pt
             for (int r = 0; r < repeat_count && it->depth > 0; r++) {
                 nml_iter_frame_t *leaf = &it->frames[it->depth - 1];
                 if (!is_null) {
-                    parse_nml_value(value_str, it->matched[leaf->cur_item].item, leaf->cur_offset);
+                    parse_nml_value(value_str, it->matched[leaf->cur_item].item,
+                                    leaf->base_offset, leaf->cur_offset);
                 }
                 if (!nml_value_iter_advance(it)) {
                     done = true;
@@ -25298,7 +25333,8 @@ static int nml_read_values(nml_reader_t *reader, char **line_buf, char **line_pt
         } else {
             // No repeat count - single value
             nml_iter_frame_t *leaf = &it->frames[it->depth - 1];
-            parse_nml_value(token, it->matched[leaf->cur_item].item, leaf->cur_offset);
+            parse_nml_value(token, it->matched[leaf->cur_item].item,
+                            leaf->base_offset, leaf->cur_offset);
             if (!nml_value_iter_advance(it)) {
                 done = true;
             }
