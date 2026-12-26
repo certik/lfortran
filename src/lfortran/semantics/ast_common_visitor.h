@@ -26156,6 +26156,44 @@ public:
                     array_arg_idx[i] = ASRUtils::expr_type(f->m_args[i]);
                 }
             }
+            auto make_caller_scoped_cast_target_type = [&](ASR::ttype_t* dummy_type,
+                    ASR::ttype_t* actual_elem_type,
+                    ASR::array_physical_typeType phys_type) -> ASR::ttype_t* {
+                // Sequence association: use empty dims to skip per-dimension
+                // runtime checks and avoid leaking callee-scoped bounds. Also
+                // replace any String element length expression with the
+                // caller's actual element length so it never references
+                // symbols from the callee's symbol table.
+                ASR::ttype_t* cast_target_type = ASRUtils::duplicate_type_with_empty_dims(
+                    al, dummy_type, phys_type, true);
+                ASR::ttype_t* past = ASRUtils::type_get_past_allocatable_pointer(cast_target_type);
+                if (!ASR::is_a<ASR::Array_t>(*past)) {
+                    return cast_target_type;
+                }
+                ASR::Array_t* arr = ASR::down_cast<ASR::Array_t>(past);
+                if (!ASR::is_a<ASR::String_t>(*arr->m_type) ||
+                        !ASR::is_a<ASR::String_t>(*actual_elem_type)) {
+                    return cast_target_type;
+                }
+                ASR::String_t* target_str = ASR::down_cast<ASR::String_t>(arr->m_type);
+                ASR::String_t* actual_str = ASR::down_cast<ASR::String_t>(actual_elem_type);
+                ASR::ttype_t* caller_str = ASRUtils::TYPE(ASR::make_String_t(
+                    al, arr->m_type->base.loc, target_str->m_kind,
+                    actual_str->m_len, actual_str->m_len_kind,
+                    target_str->m_physical_type));
+                ASR::ttype_t* new_arr = ASRUtils::TYPE(ASR::make_Array_t(
+                    al, arr->base.base.loc, caller_str, arr->m_dims, arr->n_dims,
+                    arr->m_physical_type, arr->m_memory_space));
+                if (ASR::is_a<ASR::Allocatable_t>(*cast_target_type)) {
+                    return ASRUtils::TYPE(ASR::make_Allocatable_t(
+                        al, cast_target_type->base.loc, new_arr));
+                }
+                if (ASR::is_a<ASR::Pointer_t>(*cast_target_type)) {
+                    return ASRUtils::TYPE(ASR::make_Pointer_t(
+                        al, cast_target_type->base.loc, new_arr));
+                }
+                return new_arr;
+            };
             Vec<ASR::call_arg_t> args_with_array_section;
             args_with_array_section.reserve(al, args.size());
             for (size_t i = 0; i < args.size(); i++) {
@@ -26223,8 +26261,8 @@ public:
                         // Sequence association: use empty dims to skip per-dimension
                         // runtime checks. The elements that start at the actual element
                         // need not have the dummy's shape; the callee uses its own bounds.
-                        ASR::ttype_t* cast_target_type = ASRUtils::duplicate_type_with_empty_dims(
-                            al, ASRUtils::TYPE(expected_array), expected_phys_type, true);
+                        ASR::ttype_t* cast_target_type = make_caller_scoped_cast_target_type(
+                            ASRUtils::TYPE(expected_array), actual_elem, expected_phys_type);
 
                         // Pass the address of the element. This is exactly the element
                         // sequence that starts at the element, whereas an ArraySection
@@ -26255,8 +26293,8 @@ public:
                             ASRUtils::extract_physical_type(actual_type);
                         if (expected_n_dims_cast != actual_n_dims ||
                                 (legacy_explicit_shape_slice && actual_phys_type != expected_phys)) {
-                            ASR::ttype_t* cast_target_type = ASRUtils::duplicate_type_with_empty_dims(
-                                al, expected_arg_type, expected_phys, true);
+                            ASR::ttype_t* cast_target_type = make_caller_scoped_cast_target_type(
+                                expected_arg_type, actual_elem, expected_phys);
                             ASR::asr_t* array_cast = ASRUtils::make_ArrayPhysicalCast_t_util(
                                 al, arg_expr->base.loc, arg_expr, actual_phys_type,
                                 expected_phys, cast_target_type, nullptr);
@@ -26287,8 +26325,8 @@ public:
                             // explicit-shape dummy and only touch in-bounds elements.
                             // Use empty dims on the cast target to skip the
                             // call-site element-count runtime check.
-                            ASR::ttype_t* cast_target_type = ASRUtils::duplicate_type_with_empty_dims(
-                                al, expected_arg_type, expected_phys, true);
+                            ASR::ttype_t* cast_target_type = make_caller_scoped_cast_target_type(
+                                expected_arg_type, actual_elem, expected_phys);
                             ASR::asr_t* array_cast = ASRUtils::make_ArrayPhysicalCast_t_util(
                                 al, arg_expr->base.loc, arg_expr, actual_phys_type,
                                 expected_phys, cast_target_type, nullptr);
