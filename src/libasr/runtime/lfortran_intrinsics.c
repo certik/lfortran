@@ -22721,28 +22721,22 @@ LFORTRAN_API int32_t _lfortran_iachar(char *c) {
     return (int32_t) (uint8_t)(c[0]);
 }
 
-// Command line arguments (fixed static storage, no allocation needed)
-enum { ARGV_MAX_ARGS = 256, ARGV_MAX_LEN = 4096 };
-static char _argv_buf[ARGV_MAX_ARGS][ARGV_MAX_LEN];
-static char *_argv_ptrs[ARGV_MAX_ARGS];
-static int32_t _argc;
-static char **_argv;
+// Command line arguments (borrows main()'s argv directly, no allocation or truncation)
+static int32_t _argc = 0;
+static char **_argv = NULL;
 
 LFORTRAN_API void _lpython_set_argv(int32_t argc_1, char *argv_1[]) {
-    if (argc_1 > ARGV_MAX_ARGS) argc_1 = ARGV_MAX_ARGS;
-    for (int32_t i = 0; i < argc_1; i++) {
-        size_t len = strlen(argv_1[i]);
-        if (len >= ARGV_MAX_LEN) len = ARGV_MAX_LEN - 1;
-        memcpy(_argv_buf[i], argv_1[i], len);
-        _argv_buf[i][len] = '\0';
-        _argv_ptrs[i] = _argv_buf[i];
+    if (argc_1 <= 0 || argv_1 == NULL) {
+        _argc = 0;
+        _argv = NULL;
+    } else {
+        _argc = argc_1;
+        _argv = argv_1;
     }
-    _argc = argc_1;
-    _argv = _argv_ptrs;
 }
 
 LFORTRAN_API void _lpython_free_argv() {
-    // No-op: argv uses fixed static storage
+    // No-op: argv borrows main()'s argument vector directly
 }
 
 LFORTRAN_API void _lfortran_set_use_runtime_colors(int use_colors) {

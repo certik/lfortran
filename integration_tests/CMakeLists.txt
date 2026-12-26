@@ -5582,6 +5582,7 @@ RUN(NAME fdate_01 LABELS gfortran llvm) # GNU FDATE function and subroutine
 RUN(NAME fdate_02 LABELS gfortran llvm EXTRA_ARGS --implicit-interface) # GNU FDATE typed intrinsic without INTRINSIC attribute
 RUN(NAME hostnm_01 LABELS gfortran llvm) # GNU HOSTNM function and subroutine
 RUN(NAME cmd_04 LABELS gfortran llvm) # iargc/getarg legacy F77 aliases
+RUN(NAME cmd_05 LABELS gfortran llvm) # long (>4096) and many (>256) command-line arguments
 
 RUN(NAME flip_sign LABELS gfortran llvm llvm_wasm llvm_wasm_emcc wasm)
 RUN(NAME div_to_mul LABELS gfortran llvm llvm_wasm llvm_wasm_emcc wasm)
