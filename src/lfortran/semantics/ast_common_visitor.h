@@ -23710,8 +23710,9 @@ public:
                     }
                 }
             }
-            if( v->type == ASR::symbolType::Variable ) {
-                ASR::Variable_t *var = ASR::down_cast<ASR::Variable_t>(v);
+            ASR::symbol_t *v_orig = ASRUtils::symbol_get_past_external(v);
+            if( ASR::is_a<ASR::Variable_t>(*v_orig) ) {
+                ASR::Variable_t *var = ASR::down_cast<ASR::Variable_t>(v_orig);
                 ASR::expr_t *m_value = var->m_value;
                 if( m_value && m_value->type == ASR::exprType::StringConstant ) {
                     ASR::StringConstant_t *m_str = ASR::down_cast<ASR::StringConstant_t>(m_value);
