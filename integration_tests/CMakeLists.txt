@@ -2224,6 +2224,7 @@ RUN(NAME procedure_pointer_55 LABELS gfortran llvm) # module procedure pointer w
 RUN(NAME procedure_pointer_56 LABELS gfortran llvm) # local and component procedure pointers shadowing intrinsic procedures
 RUN(NAME procedure_pointer_57 LABELS gfortran llvm) # procedure pointer component function calls (nopass/pass, optional args, aggregate results)
 RUN(NAME procedure_pointer_58 LABELS gfortran llvm) # default initialization of procedure pointer components in structure constructors (#21267)
+RUN(NAME procedure_pointer_59 LABELS gfortran llvm EXTRAFILES procedure_pointer_59_iface.f90 procedure_pointer_59_mod.f90 EXTRA_ARGS --separate-compilation) # function returning procedure pointer to interface with optional argument, reloaded from module file
 RUN(NAME procedure_pointer_component_01 LABELS gfortran llvm EXTRA_ARGS --verify-passes)
 RUN(NAME procedure_pointer_component_02 LABELS gfortran llvm)
 RUN(NAME bindc_assumed_rank_01 LABELS gfortran llvm)
