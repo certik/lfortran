@@ -5962,6 +5962,8 @@ RUN(NAME mangle_underscore_external_06 LABELS gfortran llvm
 RUN(NAME mangle_underscore_external_07 LABELS gfortran llvm
     EXTRAFILES mangle_underscore_external_07_mod.f90 mangle_underscore_external_07b.f90 mangle_underscore_external_07c.f90
     EXTRA_ARGS --mangle=underscore-ext) # external procedure `f` and a binding label "f" are different symbols
+RUN(NAME mangle_underscore_external_08 LABELS gfortran llvm
+    EXTRA_ARGS --mangle=underscore-ext) # frame struct dependency on enclosing-scope abstract interface renamed under unique_symbols
 RUN(NAME external_14 LABELS gfortran llvm EXTRAFILES external_14_module.f90)
 RUN(NAME external_15 LABELS gfortran llvm llvm_wasm llvm_wasm_emcc EXTRA_ARGS --implicit-interface)
 RUN(NAME external_16 LABELS gfortran llvm llvm_wasm llvm_wasm_emcc EXTRA_ARGS --implicit-interface)
