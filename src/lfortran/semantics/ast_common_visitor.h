@@ -28955,7 +28955,7 @@ public:
                 args.p[1] = val;
             }
         } else if (intrinsic_name == "real") {
-            if (args[1] == nullptr) {
+            if (args[1] == nullptr && !is_type_set_expr(args[0])) {
                 // ASRUtils::is_complex unwraps arrays, allocatables, and pointers.
                 // Integer and real arguments keep default_real_kind.
                 ASR::ttype_t *arg_type = ASRUtils::expr_type(args[0]);
@@ -29480,9 +29480,10 @@ public:
                     if (var_name == "shifta") {
                         check_shifta_args(args, x.base.base.loc);
                     }
-                    if (!is_specific_type_intrinsic && (var_name == "max" || var_name == "min")) {
-                        if (ASR::asr_t *ts_minmax = try_type_set_minmax(var_name, args, x.base.base.loc)) {
-                            tmp = ts_minmax;
+                    if (!is_specific_type_intrinsic) {
+                        if (ASR::asr_t *ts_intrinsic = try_type_set_elemental_intrinsic(
+                                var_name, args, x.base.base.loc)) {
+                            tmp = ts_intrinsic;
                         }
                     }
                     if (tmp == nullptr) {
@@ -29543,6 +29544,10 @@ public:
                         }
                     }
                 } else if ( ASRUtils::IntrinsicArrayFunctionRegistry::is_intrinsic_function(var_name) ) {
+                    if (ASR::asr_t *ts_arr = try_type_set_array_intrinsic(
+                            var_name, args, x.base.base.loc)) {
+                        tmp = ts_arr;
+                    } else {
                     if(var_name == "dot_product"){
                         ASR::expr_t *matrix_a = args[0], *matrix_b = args[1];
                         ASR::ttype_t *type_a = ASRUtils::expr_type(matrix_a);
@@ -29592,6 +29597,7 @@ public:
                     ASRUtils::create_intrinsic_function create_func =
                         ASRUtils::IntrinsicArrayFunctionRegistry::get_create_function(var_name);
                     tmp = create_func(al, x.base.base.loc, args, diag);
+                    }
                 }
 
             } else if( ASRUtils::IntrinsicImpureFunctionRegistry::is_intrinsic_function(var_name) ) {
@@ -35276,7 +35282,7 @@ public:
 
     ASR::TraitConstraint_t *type_set_constraint(ASR::expr_t *expr) {
         if (!expr || !ASRUtils::is_type_parameter(*ASRUtils::expr_type(expr))) return nullptr;
-        return type_set_constraint(actual_trait_parameter(expr));
+        return type_set_constraint(resolve_type_set_param_symbol(expr));
     }
 
     static bool is_concrete_type_set_intrinsic(ASR::ttype_t *type) {
@@ -35331,6 +35337,281 @@ public:
         return get_type_set_members(expr, members, owner);
     }
 
+    enum TypeSetClassMask : uint8_t {
+        TS_Int         = 1 << 0,
+        TS_Real        = 1 << 1,
+        TS_Complex     = 1 << 2,
+        TS_Logical     = 1 << 3,
+        TS_Char        = 1 << 4,
+        TS_Ordered     = TS_Int | TS_Real,
+        TS_Numeric     = TS_Int | TS_Real | TS_Complex,
+        TS_RealComplex = TS_Real | TS_Complex,
+        TS_Any         = TS_Int | TS_Real | TS_Complex | TS_Logical | TS_Char,
+    };
+
+    enum class TypeSetIntrinsicKind : uint8_t {
+        UnarySameType,
+        BinarySameType,
+        VariadicOrdered,
+        UnaryToInteger,
+        ScalarModelSameType,
+        ScalarInquiryInt4,
+        RealConversion,
+    };
+
+    struct TypeSetIntrinsicSpec {
+        TypeSetIntrinsicKind kind;
+        uint8_t allowed_classes;
+        ASRUtils::IntrinsicElementalFunctions id;
+        bool has_optional_kind;
+    };
+
+    static const TypeSetIntrinsicSpec *get_type_set_intrinsic_spec(
+            const std::string &name) {
+        using K = TypeSetIntrinsicKind;
+        using IEF = ASRUtils::IntrinsicElementalFunctions;
+        static const std::unordered_map<std::string, TypeSetIntrinsicSpec> table = {
+            // Unary same-type elemental math
+            {"abs",         {K::UnarySameType, TS_Ordered,     IEF::Abs,        false}},
+            {"sqrt",        {K::UnarySameType, TS_RealComplex, IEF::Sqrt,       false}},
+            {"exp",         {K::UnarySameType, TS_RealComplex, IEF::Exp,        false}},
+            {"log",         {K::UnarySameType, TS_RealComplex, IEF::Log,        false}},
+            {"log10",       {K::UnarySameType, TS_Real,        IEF::Log10,      false}},
+            {"sin",         {K::UnarySameType, TS_RealComplex, IEF::Sin,        false}},
+            {"cos",         {K::UnarySameType, TS_RealComplex, IEF::Cos,        false}},
+            {"tan",         {K::UnarySameType, TS_RealComplex, IEF::Tan,        false}},
+            {"asin",        {K::UnarySameType, TS_RealComplex, IEF::Asin,       false}},
+            {"acos",        {K::UnarySameType, TS_RealComplex, IEF::Acos,       false}},
+            {"atan",        {K::UnarySameType, TS_RealComplex, IEF::Atan,       false}},
+            {"sinh",        {K::UnarySameType, TS_RealComplex, IEF::Sinh,       false}},
+            {"cosh",        {K::UnarySameType, TS_RealComplex, IEF::Cosh,       false}},
+            {"tanh",        {K::UnarySameType, TS_RealComplex, IEF::Tanh,       false}},
+            {"asinh",       {K::UnarySameType, TS_RealComplex, IEF::Asinh,      false}},
+            {"acosh",       {K::UnarySameType, TS_RealComplex, IEF::Acosh,      false}},
+            {"atanh",       {K::UnarySameType, TS_RealComplex, IEF::Atanh,      false}},
+            {"erf",         {K::UnarySameType, TS_Real,        IEF::Erf,        false}},
+            {"erfc",        {K::UnarySameType, TS_Real,        IEF::Erfc,       false}},
+            {"erfc_scaled", {K::UnarySameType, TS_Real,        IEF::ErfcScaled, false}},
+            {"gamma",       {K::UnarySameType, TS_Real,        IEF::Gamma,      false}},
+            {"log_gamma",   {K::UnarySameType, TS_Real,        IEF::LogGamma,   false}},
+            {"aint",        {K::UnarySameType, TS_Real,        IEF::Aint,       true}},
+            {"anint",       {K::UnarySameType, TS_Real,        IEF::Anint,      true}},
+            {"fraction",    {K::UnarySameType, TS_Real,        IEF::Fraction,   false}},
+            {"spacing",     {K::UnarySameType, TS_Real,        IEF::Spacing,    false}},
+            {"rrspacing",   {K::UnarySameType, TS_Real,        IEF::Rrspacing,  false}},
+            {"conjg",       {K::UnarySameType, TS_Complex,     IEF::Conjg,      false}},
+            // Binary same-type elemental
+            {"sign",        {K::BinarySameType, TS_Ordered, IEF::Sign,    false}},
+            {"mod",         {K::BinarySameType, TS_Ordered, IEF::Mod,     false}},
+            {"modulo",      {K::BinarySameType, TS_Ordered, IEF::Modulo,  false}},
+            {"dim",         {K::BinarySameType, TS_Ordered, IEF::Dim,     false}},
+            {"atan2",       {K::BinarySameType, TS_Real,    IEF::Atan2,   false}},
+            {"hypot",       {K::BinarySameType, TS_Real,    IEF::Hypot,   false}},
+            {"nearest",     {K::BinarySameType, TS_Real,    IEF::Nearest, false}},
+            // Variadic ordered-numeric
+            {"max",         {K::VariadicOrdered, TS_Ordered, IEF::Max, false}},
+            {"min",         {K::VariadicOrdered, TS_Ordered, IEF::Min, false}},
+            // Elemental to-Integer
+            {"int",         {K::UnaryToInteger, TS_Numeric, IEF::Int,      true}},
+            {"nint",        {K::UnaryToInteger, TS_Real,    IEF::Nint,     true}},
+            {"floor",       {K::UnaryToInteger, TS_Real,    IEF::Floor,    true}},
+            {"ceiling",     {K::UnaryToInteger, TS_Real,    IEF::Ceiling,  true}},
+            {"exponent",    {K::UnaryToInteger, TS_Real,    IEF::Exponent, false}},
+            // Numeric model inquiry returning scalar type(R)
+            {"huge",        {K::ScalarModelSameType, TS_Ordered, IEF::Huge,    false}},
+            {"tiny",        {K::ScalarModelSameType, TS_Real,    IEF::Tiny,    false}},
+            {"epsilon",     {K::ScalarModelSameType, TS_Real,    IEF::Epsilon, false}},
+            {"bit_size",    {K::ScalarModelSameType, TS_Int,     IEF::BitSize, false}},
+            // Numeric inquiry returning scalar integer(4)
+            {"kind",        {K::ScalarInquiryInt4, TS_Any,         IEF::Kind,        false}},
+            {"radix",       {K::ScalarInquiryInt4, TS_Ordered,     IEF::Radix,       false}},
+            {"digits",      {K::ScalarInquiryInt4, TS_Ordered,     IEF::Digits,      false}},
+            {"minexponent", {K::ScalarInquiryInt4, TS_Real,        IEF::MinExponent, false}},
+            {"maxexponent", {K::ScalarInquiryInt4, TS_Real,        IEF::MaxExponent, false}},
+            {"precision",   {K::ScalarInquiryInt4, TS_RealComplex, IEF::Precision,   false}},
+            {"range",       {K::ScalarInquiryInt4, TS_Numeric,     IEF::Range,       false}},
+            // Real conversion
+            {"real",        {K::RealConversion, TS_Numeric, IEF::Real, true}},
+        };
+        auto it = table.find(name);
+        return it == table.end() ? nullptr : &it->second;
+    }
+
+    struct TypeSetArrayIntrinsicSpec {
+        uint8_t allowed_classes;
+        ASRUtils::IntrinsicArrayFunctions id;
+        bool has_mask;
+        bool is_dot_product;
+    };
+
+    static const TypeSetArrayIntrinsicSpec *get_type_set_array_intrinsic_spec(
+            const std::string &name) {
+        using IAF = ASRUtils::IntrinsicArrayFunctions;
+        static const std::unordered_map<std::string, TypeSetArrayIntrinsicSpec> table = {
+            {"sum",         {TS_Numeric,              IAF::Sum,        true,  false}},
+            {"product",     {TS_Numeric,              IAF::Product,    true,  false}},
+            {"maxval",      {TS_Ordered,              IAF::MaxVal,     true,  false}},
+            {"minval",      {TS_Ordered,              IAF::MinVal,     true,  false}},
+            {"norm2",       {TS_Real,                 IAF::Norm2,      false, false}},
+            {"dot_product", {TS_Numeric | TS_Logical, IAF::DotProduct, false, true}},
+        };
+        auto it = table.find(name);
+        return it == table.end() ? nullptr : &it->second;
+    }
+
+    static bool type_set_member_matches_mask(ASR::ttype_t *member, uint8_t mask) {
+        ASR::ttype_t *t = ASRUtils::extract_type(member);
+        if (ASR::is_a<ASR::Integer_t>(*t)) return (mask & TS_Int) != 0;
+        if (ASR::is_a<ASR::Real_t>(*t)) return (mask & TS_Real) != 0;
+        if (ASR::is_a<ASR::Complex_t>(*t)) return (mask & TS_Complex) != 0;
+        if (ASR::is_a<ASR::Logical_t>(*t)) return (mask & TS_Logical) != 0;
+        if (ASR::is_a<ASR::String_t>(*t)) return (mask & TS_Char) != 0;
+        return false;
+    }
+
+    void validate_type_set_members(const std::string &name,
+            const std::vector<ASR::ttype_t*> &members, uint8_t mask,
+            const Location &loc) {
+        for (ASR::ttype_t *member : members) {
+            if (!type_set_member_matches_mask(member, mask)) {
+                trait_call_error("intrinsic '" + name +
+                    "' is not available for type-set member " +
+                    ASRUtils::type_to_str_fortran_symbol(member, nullptr, true), loc);
+            }
+        }
+    }
+
+    static bool same_type_parameter(ASR::ttype_t *a, ASR::ttype_t *b) {
+        ASR::ttype_t *ea = a ? ASRUtils::extract_type(a) : nullptr;
+        ASR::ttype_t *eb = b ? ASRUtils::extract_type(b) : nullptr;
+        if (!ea || !eb || !ASR::is_a<ASR::TypeParameter_t>(*ea) ||
+                !ASR::is_a<ASR::TypeParameter_t>(*eb)) {
+            return false;
+        }
+        auto *ta = ASR::down_cast<ASR::TypeParameter_t>(ea);
+        auto *tb = ASR::down_cast<ASR::TypeParameter_t>(eb);
+        return ta->m_param && tb->m_param &&
+            std::string(ta->m_param) == std::string(tb->m_param);
+    }
+
+    ASR::ttype_t *type_set_elemental_return_type(ASR::ttype_t *elem_type,
+            ASR::expr_t *const *args, size_t n_args, const std::string &name,
+            const Location &loc) {
+        size_t array_rank = 0;
+        ASR::ttype_t *first_array_type = nullptr;
+        for (size_t i = 0; i < n_args; i++) {
+            if (!args[i]) continue;
+            ASR::ttype_t *arg_type = ASRUtils::expr_type(args[i]);
+            size_t rank = ASRUtils::extract_n_dims_from_ttype(arg_type);
+            if (rank > 0) {
+                if (array_rank > 0 && rank != array_rank) {
+                    trait_call_error("array operands of intrinsic '" + name +
+                        "' must have the same rank", loc);
+                }
+                array_rank = rank;
+                if (!first_array_type) first_array_type = arg_type;
+            }
+        }
+        ASR::ttype_t *res_elem = ASRUtils::duplicate_type(al, elem_type);
+        if (!first_array_type) {
+            return res_elem;
+        }
+        ASR::dimension_t *dims = nullptr;
+        size_t n_dims = ASRUtils::extract_dimensions_from_ttype(first_array_type, dims);
+        return ASRUtils::make_Array_t_util(al, first_array_type->base.loc,
+            res_elem, dims, n_dims, ASR::abiType::Source, false,
+            ASR::array_physical_typeType::DescriptorArray);
+    }
+
+    bool extract_type_set_kind_arg(ASR::expr_t *kind_arg,
+            ASR::ttype_t *&tp_type_out, std::vector<ASR::ttype_t*> &members_out) {
+        if (!kind_arg || !ASR::is_a<ASR::IntrinsicElementalFunction_t>(*kind_arg)) {
+            return false;
+        }
+        auto *ief = ASR::down_cast<ASR::IntrinsicElementalFunction_t>(kind_arg);
+        if (ief->m_intrinsic_id !=
+                static_cast<int64_t>(ASRUtils::IntrinsicElementalFunctions::Kind) ||
+                ief->n_args != 1) {
+            return false;
+        }
+        ASR::TraitConstraint_t *owner = nullptr;
+        if (!get_type_set_members(ief->m_args[0], members_out, owner)) {
+            return false;
+        }
+        ASR::ttype_t *elem = ASRUtils::extract_type(ASRUtils::expr_type(ief->m_args[0]));
+        if (!elem || !ASR::is_a<ASR::TypeParameter_t>(*elem)) {
+            return false;
+        }
+        tp_type_out = elem;
+        return true;
+    }
+
+    bool convert_concrete_arg_to_type_set(ASR::expr_t *&arg,
+            ASR::ttype_t *ts_elem, const std::vector<ASR::ttype_t*> &ts_members,
+            ASR::TraitConstraint_t *owner_constraint, uint8_t allowed_classes,
+            const std::string &name, const Location &loc) {
+        ASR::ttype_t *arg_elem = ASRUtils::extract_type(ASRUtils::expr_type(arg));
+        if (!is_concrete_type_set_intrinsic(arg_elem) ||
+                !type_set_member_matches_mask(arg_elem, allowed_classes)) {
+            return false;
+        }
+        bool all_int = true, any_complex = false;
+        for (ASR::ttype_t *m : ts_members) {
+            if (!ASR::is_a<ASR::Integer_t>(*m)) all_int = false;
+            if (ASR::is_a<ASR::Complex_t>(*m)) any_complex = true;
+        }
+        if (all_int && !ASR::is_a<ASR::Integer_t>(*arg_elem)) return false;
+        if (ASR::is_a<ASR::Complex_t>(*arg_elem) && !any_complex) return false;
+        if (!owner_constraint) return false;
+        auto *scope = owner_constraint->m_parent_symtab;
+        auto *conv_op = ASR::down_cast<ASR::type_set_operation_t>(
+            ASR::make_TypeSetConversion_t(al, loc));
+        ASR::type_set_requirement_t *found = nullptr;
+        for (size_t i = 0; i < owner_constraint->n_intrinsic_requirements; i++) {
+            auto &req = owner_constraint->m_intrinsic_requirements[i];
+            if (!ASR::is_a<ASR::TypeSetConversion_t>(*req.m_operation)) continue;
+            auto *fn = ASR::down_cast<ASR::Function_t>(req.m_procedure);
+            if (fn->n_args == 1 &&
+                    ASRUtils::types_equal(ASRUtils::expr_type(fn->m_args[0]), arg_elem, nullptr, nullptr) &&
+                    ASRUtils::types_equal(ASRUtils::expr_type(fn->m_return_var), ts_elem, nullptr, nullptr)) {
+                found = &req;
+                break;
+            }
+        }
+        if (!found) {
+            for (ASR::ttype_t *tm : ts_members) {
+                auto *probe = type_set_signature(scope, "__ts_conv_probe", {arg_elem}, tm, false, loc);
+                size_t diagnostic_start = diag.diagnostics.size();
+                std::string operation_name = "conversion";
+                try {
+                    ASR::asr_t *expr = evaluate_type_set_operation(
+                        conv_op, probe, tm, loc, operation_name);
+                    ASR::ttype_t *res_type = ASRUtils::expr_type(ASRUtils::EXPR(expr));
+                    if (!ASRUtils::type_argument_types_equal(res_type, tm)) {
+                        diag.diagnostics.erase(diag.diagnostics.begin() + diagnostic_start,
+                            diag.diagnostics.end());
+                        return false;
+                    }
+                } catch (const SemanticAbort &) {
+                    diag.diagnostics.erase(diag.diagnostics.begin() + diagnostic_start,
+                        diag.diagnostics.end());
+                    return false;
+                }
+            }
+            std::string req_name = scope->get_unique_name("__type_set_requirement");
+            auto *procedure = type_set_signature(scope, req_name, {arg_elem}, ts_elem, true, loc);
+            Vec<ASR::type_set_witness_t> empty_witnesses;
+            empty_witnesses.reserve(al, 0);
+            found = &publish_type_set_requirement(owner_constraint, procedure, conv_op, empty_witnesses);
+        }
+        Vec<ASR::call_arg_t> conv_args;
+        conv_args.reserve(al, 1);
+        conv_args.push_back(al, ASR::call_arg_t{loc, arg});
+        arg = ASRUtils::EXPR(create_FunctionCall(loc, found->m_procedure, conv_args));
+        (void)name;
+        return true;
+    }
+
     void check_type_set_intrinsic_argument(const std::string &name,
             ASR::expr_t *arg, const Location &loc) {
         if (!arg || !ASRUtils::is_type_parameter(*ASRUtils::expr_type(arg))) return;
@@ -35342,82 +35623,361 @@ public:
                 declared_trait_parameter(parameter->m_param, current_scope));
         }
         if (!constraint) return;
-        // SIZE depends only on rank and bounds, not on the element type.
-        if (name == "size" && ASRUtils::is_array(ASRUtils::expr_type(arg))) return;
+        // SIZE, SHAPE, LBOUND, UBOUND depend only on rank and bounds, not on
+        // the element type.
+        if (name == "shape") return;
+        if ((name == "size" || name == "lbound" || name == "ubound") &&
+                ASRUtils::is_array(ASRUtils::expr_type(arg))) return;
         // PRESENT and ALLOCATED depend only on argument presence or allocation
         // status, not on the type-set member.
         if (name == "present" || name == "allocated") return;
-        // MAX and MIN are validated and constructed on ordered numeric type-set
-        // parameters in try_type_set_minmax.
-        if (name == "max" || name == "min") return;
+        // Supported elemental and array intrinsics are validated and constructed
+        // in try_type_set_elemental_intrinsic / try_type_set_array_intrinsic.
+        if (get_type_set_intrinsic_spec(name) ||
+                get_type_set_array_intrinsic_spec(name)) return;
         trait_call_error("intrinsic '" + name +
             "' on a type-set parameter is not implemented yet", loc);
     }
 
-    ASR::asr_t *try_type_set_minmax(const std::string &var_name,
+    ASR::asr_t *try_type_set_elemental_intrinsic(const std::string &var_name,
             Vec<ASR::expr_t*> &args, const Location &loc) {
-        Vec<ASR::expr_t*> active_args;
-        active_args.reserve(al, args.size());
+        const TypeSetIntrinsicSpec *spec = get_type_set_intrinsic_spec(var_name);
+        if (!spec) return nullptr;
+
+        // Detect whether any argument is a type-set expression or kind(type_set).
         std::vector<ASR::ttype_t*> members;
-        ASR::TypeParameter_t *param_tp = nullptr;
+        ASR::TraitConstraint_t *owner = nullptr;
+        ASR::ttype_t *ts_elem = nullptr;
         for (size_t i = 0; i < args.size(); i++) {
-            if (args[i] == nullptr) continue;
-            active_args.push_back(al, args[i]);
-            if (!param_tp) {
-                std::vector<ASR::ttype_t*> arg_members;
-                ASR::TraitConstraint_t *arg_owner = nullptr;
-                if (get_type_set_members(args[i], arg_members, arg_owner)) {
-                    ASR::ttype_t *elem = ASRUtils::extract_type(
-                        ASRUtils::expr_type(args[i]));
-                    if (elem && ASR::is_a<ASR::TypeParameter_t>(*elem)) {
-                        param_tp = ASR::down_cast<ASR::TypeParameter_t>(elem);
-                        members = std::move(arg_members);
+            if (!args[i]) continue;
+            std::vector<ASR::ttype_t*> arg_members;
+            ASR::TraitConstraint_t *arg_owner = nullptr;
+            if (get_type_set_members(args[i], arg_members, arg_owner)) {
+                ASR::ttype_t *elem = ASRUtils::extract_type(ASRUtils::expr_type(args[i]));
+                if (elem && ASR::is_a<ASR::TypeParameter_t>(*elem)) {
+                    ts_elem = elem;
+                    members = std::move(arg_members);
+                    owner = arg_owner;
+                    break;
+                }
+            }
+        }
+        ASR::ttype_t *kind_tp = nullptr;
+        std::vector<ASR::ttype_t*> kind_members;
+        bool has_ts_kind = spec->has_optional_kind && args.size() >= 2 &&
+            extract_type_set_kind_arg(args[1], kind_tp, kind_members);
+
+        if (!ts_elem && !has_ts_kind) return nullptr;
+
+        using K = TypeSetIntrinsicKind;
+        int64_t intrinsic_id = static_cast<int64_t>(spec->id);
+
+        switch (spec->kind) {
+            case K::UnarySameType: {
+                if (ts_elem) {
+                    validate_type_set_members(var_name, members, spec->allowed_classes, loc);
+                } else {
+                    ASR::ttype_t *arg0_elem = ASRUtils::extract_type(ASRUtils::expr_type(args[0]));
+                    if (!type_set_member_matches_mask(arg0_elem, spec->allowed_classes)) {
+                        trait_call_error("intrinsic '" + var_name +
+                            "' is not available for type " +
+                            ASRUtils::type_to_str_fortran_symbol(arg0_elem, nullptr, true), loc);
                     }
                 }
-            }
-        }
-        if (!param_tp) return nullptr;
-        if (active_args.size() < 2) {
-            trait_call_error("intrinsic '" + var_name +
-                "' requires at least two arguments", loc);
-        }
-        size_t array_rank = 0;
-        for (size_t i = 0; i < active_args.size(); i++) {
-            ASR::ttype_t *arg_type = ASRUtils::expr_type(active_args[i]);
-            ASR::ttype_t *elem = ASRUtils::extract_type(arg_type);
-            if (!elem || !ASR::is_a<ASR::TypeParameter_t>(*elem) ||
-                    !ASR::down_cast<ASR::TypeParameter_t>(elem)->m_param ||
-                    !param_tp->m_param ||
-                    std::string(ASR::down_cast<ASR::TypeParameter_t>(elem)->m_param) !=
-                    std::string(param_tp->m_param)) {
-                trait_call_error("all arguments of intrinsic '" + var_name +
-                    "' must have the same type", loc);
-            }
-            size_t rank = ASRUtils::extract_n_dims_from_ttype(arg_type);
-            if (rank > 0) {
-                if (array_rank > 0 && rank != array_rank) {
-                    trait_call_error("array operands of intrinsic '" + var_name +
-                        "' must have the same rank", loc);
+                ASR::ttype_t *ret_elem = ts_elem;
+                if (spec->has_optional_kind && args.size() >= 2 && args[1] != nullptr) {
+                    if (has_ts_kind) {
+                        validate_type_set_members(var_name, kind_members, TS_Real, loc);
+                        ret_elem = kind_tp;
+                    } else {
+                        int64_t kv = handle_kind(args[1]);
+                        ret_elem = ASRUtils::TYPE(ASR::make_Real_t(al, loc, kv));
+                    }
                 }
-                array_rank = rank;
+                Vec<ASR::expr_t*> m_args;
+                m_args.reserve(al, 1);
+                m_args.push_back(al, args[0]);
+                ASR::ttype_t *ret_type = type_set_elemental_return_type(
+                    ret_elem, m_args.p, m_args.size(), var_name, loc);
+                return ASRUtils::make_IntrinsicElementalFunction_t_util(
+                    al, loc, intrinsic_id, m_args.p, m_args.size(), 0, ret_type, nullptr);
+            }
+            case K::BinarySameType:
+            case K::VariadicOrdered: {
+                Vec<ASR::expr_t*> active_args;
+                active_args.reserve(al, args.size());
+                for (size_t i = 0; i < args.size(); i++) {
+                    if (args[i] != nullptr) active_args.push_back(al, args[i]);
+                }
+                if (active_args.size() < 2) {
+                    trait_call_error("intrinsic '" + var_name +
+                        "' requires at least two arguments", loc);
+                }
+                validate_type_set_members(var_name, members, spec->allowed_classes, loc);
+                for (size_t i = 0; i < active_args.size(); i++) {
+                    ASR::ttype_t *arg_type = ASRUtils::expr_type(active_args[i]);
+                    if (same_type_parameter(arg_type, ts_elem)) continue;
+                    if (!convert_concrete_arg_to_type_set(active_args.p[i], ts_elem,
+                            members, owner, spec->allowed_classes, var_name, loc)) {
+                        trait_call_error("all arguments of intrinsic '" + var_name +
+                            "' must have the same type", loc);
+                    }
+                }
+                ASR::ttype_t *ret_type = type_set_elemental_return_type(
+                    ts_elem, active_args.p, active_args.size(), var_name, loc);
+                return ASRUtils::make_IntrinsicElementalFunction_t_util(
+                    al, loc, intrinsic_id, active_args.p, active_args.size(),
+                    0, ret_type, nullptr);
+            }
+            case K::UnaryToInteger: {
+                if (ts_elem) {
+                    validate_type_set_members(var_name, members, spec->allowed_classes, loc);
+                } else {
+                    ASR::ttype_t *arg0_elem = ASRUtils::extract_type(ASRUtils::expr_type(args[0]));
+                    if (!type_set_member_matches_mask(arg0_elem, spec->allowed_classes)) {
+                        trait_call_error("intrinsic '" + var_name +
+                            "' is not available for type " +
+                            ASRUtils::type_to_str_fortran_symbol(arg0_elem, nullptr, true), loc);
+                    }
+                }
+                ASR::ttype_t *ret_elem = nullptr;
+                if (has_ts_kind) {
+                    validate_type_set_members(var_name, kind_members, TS_Int, loc);
+                    ret_elem = kind_tp;
+                } else {
+                    int64_t kv = (spec->has_optional_kind && args.size() >= 2 && args[1] != nullptr)
+                        ? handle_kind(args[1])
+                        : compiler_options.po.default_integer_kind;
+                    ret_elem = ASRUtils::TYPE(ASR::make_Integer_t(al, loc, kv));
+                }
+                Vec<ASR::expr_t*> m_args;
+                m_args.reserve(al, 1);
+                m_args.push_back(al, args[0]);
+                ASR::ttype_t *ret_type = type_set_elemental_return_type(
+                    ret_elem, m_args.p, m_args.size(), var_name, loc);
+                return ASRUtils::make_IntrinsicElementalFunction_t_util(
+                    al, loc, intrinsic_id, m_args.p, m_args.size(), 0, ret_type, nullptr);
+            }
+            case K::ScalarModelSameType: {
+                validate_type_set_members(var_name, members, spec->allowed_classes, loc);
+                Vec<ASR::expr_t*> m_args;
+                m_args.reserve(al, 1);
+                m_args.push_back(al, args[0]);
+                ASR::ttype_t *ret_type = ASRUtils::duplicate_type(al, ts_elem);
+                return ASRUtils::make_IntrinsicElementalFunction_t_util(
+                    al, loc, intrinsic_id, m_args.p, m_args.size(), 0, ret_type, nullptr);
+            }
+            case K::ScalarInquiryInt4: {
+                validate_type_set_members(var_name, members, spec->allowed_classes, loc);
+                Vec<ASR::expr_t*> m_args;
+                m_args.reserve(al, 1);
+                m_args.push_back(al, args[0]);
+                ASR::ttype_t *ret_type = ASRUtils::TYPE(ASR::make_Integer_t(al, loc, 4));
+                return ASRUtils::make_IntrinsicElementalFunction_t_util(
+                    al, loc, intrinsic_id, m_args.p, m_args.size(), 0, ret_type, nullptr);
+            }
+            case K::RealConversion: {
+                if (ts_elem) {
+                    validate_type_set_members(var_name, members, spec->allowed_classes, loc);
+                } else {
+                    ASR::ttype_t *arg0_elem = ASRUtils::extract_type(ASRUtils::expr_type(args[0]));
+                    if (!type_set_member_matches_mask(arg0_elem, spec->allowed_classes)) {
+                        trait_call_error("intrinsic '" + var_name +
+                            "' is not available for type " +
+                            ASRUtils::type_to_str_fortran_symbol(arg0_elem, nullptr, true), loc);
+                    }
+                }
+                ASR::ttype_t *ret_elem = nullptr;
+                if (has_ts_kind) {
+                    validate_type_set_members(var_name, kind_members, TS_Real, loc);
+                    ret_elem = kind_tp;
+                } else if (args.size() >= 2 && args[1] != nullptr) {
+                    int64_t kv = handle_kind(args[1]);
+                    if (kv != 4 && kv != 8 && kv != 10 && kv != 16) {
+                        trait_call_error("unsupported real kind " + std::to_string(kv) +
+                            " in intrinsic 'real'", args[1]->base.loc);
+                    }
+                    ret_elem = ASRUtils::TYPE(ASR::make_Real_t(al, loc, kv));
+                } else {
+                    // Omitted kind: default real for Real/Integer; for Complex,
+                    // Fortran returns the real part with the same kind.
+                    int64_t kv = compiler_options.po.default_real_kind;
+                    bool has_complex = false;
+                    int64_t complex_kind = -1;
+                    for (ASR::ttype_t *m : members) {
+                        if (ASR::is_a<ASR::Complex_t>(*m)) {
+                            has_complex = true;
+                            int64_t mk = ASRUtils::extract_kind_from_ttype_t(m);
+                            if (complex_kind == -1) complex_kind = mk;
+                            else if (complex_kind != mk) {
+                                trait_call_error("intrinsic 'real' without 'kind' on a "
+                                    "multi-kind complex type-set has differing result types", loc);
+                            }
+                        }
+                    }
+                    if (has_complex) {
+                        for (ASR::ttype_t *m : members) {
+                            if (!ASR::is_a<ASR::Complex_t>(*m) && complex_kind != kv) {
+                                trait_call_error("intrinsic 'real' without 'kind' on a "
+                                    "mixed complex/non-complex type-set has differing result types", loc);
+                            }
+                        }
+                        kv = complex_kind;
+                    }
+                    ret_elem = ASRUtils::TYPE(ASR::make_Real_t(al, loc, kv));
+                }
+                Vec<ASR::expr_t*> m_args;
+                m_args.reserve(al, 1);
+                m_args.push_back(al, args[0]);
+                ASR::ttype_t *ret_type = type_set_elemental_return_type(
+                    ret_elem, m_args.p, m_args.size(), var_name, loc);
+                return ASRUtils::make_IntrinsicElementalFunction_t_util(
+                    al, loc, intrinsic_id, m_args.p, m_args.size(), 0, ret_type, nullptr);
             }
         }
-        for (ASR::ttype_t *member : members) {
-            if (!ASR::is_a<ASR::Integer_t>(*member) &&
-                    !ASR::is_a<ASR::Real_t>(*member)) {
-                trait_call_error("intrinsic '" + var_name +
-                    "' is not available for type-set member " +
-                    ASRUtils::type_to_str_fortran_symbol(member, nullptr, true), loc);
+        return nullptr;
+    }
+
+    ASR::asr_t *try_type_set_array_intrinsic(const std::string &var_name,
+            Vec<ASR::expr_t*> &args, const Location &loc) {
+        const TypeSetArrayIntrinsicSpec *spec = get_type_set_array_intrinsic_spec(var_name);
+        if (!spec) return nullptr;
+
+        std::vector<ASR::ttype_t*> members;
+        ASR::TraitConstraint_t *owner = nullptr;
+        ASR::ttype_t *ts_elem = nullptr;
+        for (size_t i = 0; i < args.size(); i++) {
+            if (!args[i]) continue;
+            std::vector<ASR::ttype_t*> arg_members;
+            ASR::TraitConstraint_t *arg_owner = nullptr;
+            if (get_type_set_members(args[i], arg_members, arg_owner)) {
+                ASR::ttype_t *elem = ASRUtils::extract_type(ASRUtils::expr_type(args[i]));
+                if (elem && ASR::is_a<ASR::TypeParameter_t>(*elem)) {
+                    ts_elem = elem;
+                    members = std::move(arg_members);
+                    owner = arg_owner;
+                    break;
+                }
             }
         }
-        ASR::ttype_t *return_type = ASRUtils::type_get_past_allocatable(
-            ASRUtils::type_get_past_pointer(ASRUtils::expr_type(active_args[0])));
-        int64_t intrinsic_id = (var_name == "max")
-            ? static_cast<int64_t>(ASRUtils::IntrinsicElementalFunctions::Max)
-            : static_cast<int64_t>(ASRUtils::IntrinsicElementalFunctions::Min);
-        return ASRUtils::make_IntrinsicElementalFunction_t_util(
-            al, loc, intrinsic_id, active_args.p, active_args.size(),
-            0, return_type, nullptr);
+        if (!ts_elem) return nullptr;
+
+        int64_t intrinsic_id = static_cast<int64_t>(spec->id);
+
+        if (spec->is_dot_product) {
+            if (args.size() < 2 || !args[0] || !args[1]) {
+                trait_call_error("intrinsic 'dot_product' requires two array arguments", loc);
+            }
+            validate_type_set_members(var_name, members, spec->allowed_classes, loc);
+            bool all_logical = true, all_numeric = true;
+            for (ASR::ttype_t *m : members) {
+                if (!ASR::is_a<ASR::Logical_t>(*m)) all_logical = false;
+                if (!type_set_member_matches_mask(m, TS_Numeric)) all_numeric = false;
+            }
+            if (!all_logical && !all_numeric) {
+                trait_call_error("intrinsic 'dot_product' cannot mix logical and numeric "
+                    "type-set members", loc);
+            }
+            uint8_t class_mask = all_logical ? TS_Logical : TS_Numeric;
+            for (size_t i = 0; i < 2; i++) {
+                ASR::ttype_t *arg_type = ASRUtils::expr_type(args[i]);
+                if (ASRUtils::extract_n_dims_from_ttype(arg_type) != 1) {
+                    trait_call_error("intrinsic 'dot_product' accepts arrays of rank 1 only", loc);
+                }
+                if (same_type_parameter(arg_type, ts_elem)) continue;
+                if (!convert_concrete_arg_to_type_set(args.p[i], ts_elem,
+                        members, owner, class_mask, var_name, loc)) {
+                    trait_call_error("arguments of intrinsic 'dot_product' must have compatible types", loc);
+                }
+            }
+            ASR::ttype_t *ret_type = ASRUtils::duplicate_type(al, ts_elem);
+            return ASRUtils::make_IntrinsicArrayFunction_t_util(
+                al, loc, intrinsic_id, args.p, 2, 1, ret_type, nullptr);
+        }
+
+        // Reductions: sum, product, maxval, minval, norm2
+        ASR::expr_t *array = args[0];
+        ASR::ttype_t *array_type = ASRUtils::expr_type(array);
+        int64_t array_rank = ASRUtils::extract_n_dims_from_ttype(array_type);
+        if (array_rank == 0) {
+            trait_call_error("argument to intrinsic '" + var_name +
+                "' must be an array", loc);
+        }
+        validate_type_set_members(var_name, members, spec->allowed_classes, loc);
+
+        ASR::expr_t *dim = nullptr;
+        ASR::expr_t *mask = nullptr;
+        if (args.size() > 1 && args[1]) {
+            if (ASRUtils::is_integer(*ASRUtils::expr_type(args[1]))) {
+                dim = args[1];
+                if (spec->has_mask && args.size() > 2 && args[2]) {
+                    if (!ASRUtils::is_logical(*ASRUtils::expr_type(args[2]))) {
+                        trait_call_error("'mask' argument of '" + var_name +
+                            "' intrinsic must be logical", args[2]->base.loc);
+                    }
+                    mask = args[2];
+                }
+            } else if (spec->has_mask && ASRUtils::is_logical(*ASRUtils::expr_type(args[1]))) {
+                if (args.size() > 2 && args[2]) {
+                    trait_call_error("'dim' argument of '" + var_name +
+                        "' intrinsic must be integer", args[1]->base.loc);
+                }
+                mask = args[1];
+            } else {
+                trait_call_error("'dim' argument of '" + var_name +
+                    "' intrinsic must be integer", args[1]->base.loc);
+            }
+        } else if (spec->has_mask && args.size() > 2 && args[2]) {
+            if (!ASRUtils::is_logical(*ASRUtils::expr_type(args[2]))) {
+                trait_call_error("'mask' argument of '" + var_name +
+                    "' intrinsic must be logical", args[2]->base.loc);
+            }
+            mask = args[2];
+        }
+
+        int64_t overload_id = 0;
+        if (dim) {
+            if (ASRUtils::extract_n_dims_from_ttype(ASRUtils::expr_type(dim)) != 0) {
+                trait_call_error("'dim' argument of '" + var_name +
+                    "' must be a scalar integer", dim->base.loc);
+            }
+            int64_t dim_val = -1;
+            if (ASRUtils::expr_value(dim) &&
+                    ASRUtils::extract_value(ASRUtils::expr_value(dim), dim_val) &&
+                    (dim_val < 1 || dim_val > array_rank)) {
+                trait_call_error("'dim' argument of '" + var_name +
+                    "' is out of bounds", dim->base.loc);
+            }
+            overload_id = mask ? 3 : 1;
+        } else if (mask) {
+            overload_id = 2;
+        }
+        if (array_rank == 1 && (overload_id == 1 || overload_id == 3)) {
+            overload_id = (overload_id == 3) ? 2 : 0;
+        }
+
+        ASR::ttype_t *ret_type = ASRUtils::duplicate_type(al, ts_elem);
+        if (overload_id == 1 || overload_id == 3) {
+            Vec<ASR::dimension_t> dims;
+            dims.reserve(al, array_rank - 1);
+            for (int64_t i = 0; i < array_rank - 1; i++) {
+                ASR::dimension_t d;
+                d.loc = array->base.loc;
+                d.m_start = nullptr;
+                d.m_length = nullptr;
+                dims.push_back(al, d);
+            }
+            ret_type = ASRUtils::make_Array_t_util(al, loc, ret_type,
+                dims.p, dims.n, ASR::abiType::Source, false);
+        }
+
+        Vec<ASR::expr_t*> m_args;
+        m_args.reserve(al, 3);
+        m_args.push_back(al, array);
+        if (dim && array_rank != 1) m_args.push_back(al, dim);
+        if (mask) m_args.push_back(al, mask);
+        return ASRUtils::make_IntrinsicArrayFunction_t_util(
+            al, loc, intrinsic_id, m_args.p, m_args.n, overload_id, ret_type, nullptr);
     }
 
     ASR::Function_t *type_set_signature(SymbolTable *parent,
@@ -35534,11 +36094,12 @@ public:
                 case ASR::binopType::Sub: source.m_op = AST::Sub; break;
                 case ASR::binopType::Mul: source.m_op = AST::Mul; break;
                 case ASR::binopType::Div: source.m_op = AST::Div; break;
+                case ASR::binopType::Pow: source.m_op = AST::Pow; break;
                 default: LCOMPILERS_ASSERT(false);
             }
             operation_name = "operator '" +
                 std::string(op == ASR::Add ? "+" : op == ASR::Sub ? "-" :
-                    op == ASR::Mul ? "*" : "/") + "'";
+                    op == ASR::Mul ? "*" : op == ASR::Div ? "/" : "**") + "'";
             auto *left = witness->m_args[0], *right = witness->m_args[1];
             visit_BinOp2(al, source, left, right, expression,
                 binop2str[source.m_op], &intrinsic_scope);
@@ -49173,6 +49734,7 @@ public:
                 case AST::Sub: op = ASR::Sub; break;
                 case AST::Mul: op = ASR::Mul; break;
                 case AST::Div: op = ASR::Div; break;
+                case AST::Pow: op = ASR::Pow; break;
                 default:
                     trait_call_error("this type-set arithmetic operator is not implemented yet",
                         x.base.base.loc);

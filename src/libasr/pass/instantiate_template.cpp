@@ -20,6 +20,66 @@ static void retain_trait_lifecycle_effects(ASR::Function_t &function) {
     }
 }
 
+// Returns true if any argument or the return type of an intrinsic carries
+// an unsubstituted TypeParameter_t.
+static bool intrinsic_has_type_parameter(ASR::expr_t *const *args, size_t n_args,
+        ASR::ttype_t *ret_type) {
+    if (ret_type) {
+        ASR::ttype_t *ret_elem = ASRUtils::extract_type(ret_type);
+        if (ret_elem && ASR::is_a<ASR::TypeParameter_t>(*ret_elem)) {
+            return true;
+        }
+    }
+    for (size_t i = 0; i < n_args; i++) {
+        if (args[i]) {
+            ASR::ttype_t *arg_elem = ASRUtils::extract_type(ASRUtils::expr_type(args[i]));
+            if (arg_elem && ASR::is_a<ASR::TypeParameter_t>(*arg_elem)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Rebuilds a formerly type-set-polymorphic IntrinsicElementalFunction once all
+// TypeParameter_t arguments and return types have been substituted with concrete
+// types, so inquiry intrinsics (huge, tiny, epsilon, kind, radix, digits, ...)
+// fold into TypeInquiry constants and overload_id/return_type/m_value are exact.
+static ASR::asr_t* rebuild_concrete_intrinsic_elemental(
+        Allocator &al, ASR::IntrinsicElementalFunction_t *orig,
+        Vec<ASR::expr_t*> &args, ASR::ttype_t *type) {
+    if (!intrinsic_has_type_parameter(orig->m_args, orig->n_args, orig->m_type) ||
+            intrinsic_has_type_parameter(args.p, args.size(), type)) {
+        return nullptr;
+    }
+    const Location &loc = orig->base.base.loc;
+    using IEF = ASRUtils::IntrinsicElementalFunctions;
+    auto id = static_cast<IEF>(orig->m_intrinsic_id);
+    Vec<ASR::expr_t*> create_args;
+    if (args.size() == 1 && (id == IEF::Real || id == IEF::Int ||
+            id == IEF::Nint || id == IEF::Floor || id == IEF::Ceiling ||
+            id == IEF::Aint || id == IEF::Anint)) {
+        create_args.reserve(al, 2);
+        create_args.push_back(al, args[0]);
+        int kind = ASRUtils::extract_kind_from_ttype_t(type);
+        ASR::ttype_t *int4_type = ASRUtils::TYPE(ASR::make_Integer_t(al, loc, 4));
+        create_args.push_back(al, ASRUtils::EXPR(
+            ASR::make_IntegerConstant_t(al, loc, kind, int4_type)));
+    } else {
+        create_args.from_pointer_n_copy(al, args.p, args.size());
+    }
+    ASRUtils::create_intrinsic_function create_func =
+        ASRUtils::IntrinsicElementalFunctionRegistry::get_create_function(
+            orig->m_intrinsic_id);
+    if (!create_func) return nullptr;
+    diag::Diagnostics create_diag;
+    ASR::asr_t *rebuilt = create_func(al, loc, create_args, create_diag);
+    if (rebuilt && !create_diag.has_error()) {
+        return rebuilt;
+    }
+    return nullptr;
+}
+
 // The descriptor dummy of an erased entry for its trait parameter `binder`.
 static std::string trait_descriptor_dummy_name(const std::string &binder) {
     return "__descriptor_" + binder;
@@ -2345,6 +2405,9 @@ public:
             args.push_back(al, duplicate_expr(x->m_args[i]));
         }
         ASR::ttype_t* type = duplicate_ttype(x->m_type);
+        if (ASR::asr_t* rebuilt = rebuild_concrete_intrinsic_elemental(al, x, args, type)) {
+            return rebuilt;
+        }
         ASR::expr_t* value = duplicate_expr(x->m_value);
         // `eval_Mod` divides an integer by the second argument unchecked,
         // while `eval_Modulo` reports a zero second argument itself.
@@ -4887,6 +4950,37 @@ public:
     }
 
     /* stmt */
+
+    ASR::asr_t* duplicate_IntrinsicElementalFunction(
+            ASR::IntrinsicElementalFunction_t* x) {
+        Vec<ASR::expr_t*> args;
+        args.reserve(al, x->n_args);
+        for (size_t i = 0; i < x->n_args; i++) {
+            args.push_back(al, duplicate_expr(x->m_args[i]));
+        }
+        ASR::ttype_t* type = duplicate_ttype(x->m_type);
+        if (ASR::asr_t* rebuilt = rebuild_concrete_intrinsic_elemental(al, x, args, type)) {
+            return rebuilt;
+        }
+        ASR::expr_t* value = duplicate_expr(x->m_value);
+        return ASRUtils::make_IntrinsicElementalFunction_t_util(al,
+            x->base.base.loc, x->m_intrinsic_id, args.p, args.size(),
+            x->m_overload_id, type, value);
+    }
+
+    ASR::asr_t* duplicate_IntrinsicArrayFunction(
+            ASR::IntrinsicArrayFunction_t* x) {
+        Vec<ASR::expr_t*> args;
+        args.reserve(al, x->n_args);
+        for (size_t i = 0; i < x->n_args; i++) {
+            args.push_back(al, duplicate_expr(x->m_args[i]));
+        }
+        ASR::ttype_t* type = duplicate_ttype(x->m_type);
+        ASR::expr_t* value = duplicate_expr(x->m_value);
+        return ASRUtils::make_IntrinsicArrayFunction_t_util(al,
+            x->base.base.loc, x->m_arr_intrinsic_id, args.p, args.size(),
+            x->m_overload_id, type, value);
+    }
 
     ASR::asr_t* duplicate_AssociateBlockCall(ASR::AssociateBlockCall_t* x) {
         ASR::symbol_t* m = new_scope->get_symbol(ASRUtils::symbol_name(x->m_m));

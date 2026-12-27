@@ -2030,7 +2030,8 @@ public:
             }
             return explicit_argument_count(*witness) == 2 && !constant &&
                 op == ASR::down_cast<ASR::TypeSetBinary_t>(operation)->m_op &&
-                (op == ASR::Add || op == ASR::Sub || op == ASR::Mul || op == ASR::Div) &&
+                (op == ASR::Add || op == ASR::Sub || op == ASR::Mul ||
+                    op == ASR::Div || op == ASR::Pow) &&
                 same_variable(left, witness->m_args[0]) &&
                 same_variable(right, witness->m_args[1]);
         }
@@ -10849,25 +10850,46 @@ public:
             "StorageSize must be lowered by the intrinsic_function pass");
     }
 
+    static bool intrinsic_has_type_parameter(ASR::expr_t *const *args, size_t n_args,
+            ASR::ttype_t *ret_type) {
+        if (ret_type) {
+            ASR::ttype_t *ret_elem = ASRUtils::extract_type(ret_type);
+            if (ret_elem && ASR::is_a<ASR::TypeParameter_t>(*ret_elem)) {
+                return true;
+            }
+        }
+        for (size_t i = 0; i < n_args; i++) {
+            if (args[i]) {
+                ASR::ttype_t *arg_elem = ASRUtils::extract_type(ASRUtils::expr_type(args[i]));
+                if (arg_elem && ASR::is_a<ASR::TypeParameter_t>(*arg_elem)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     void visit_IntrinsicElementalFunction(const ASR::IntrinsicElementalFunction_t& x) {
         verify_trait_erased_operands(x.m_args, x.n_args, "an intrinsic procedure");
         if( !check_external ) {
             BaseWalkVisitor<VerifyVisitor>::visit_IntrinsicElementalFunction(x);
             return ;
         }
-        if (check_external && !_inside_template && x.m_type != nullptr) {
-            ASR::ttype_t* ret_elem = ASRUtils::extract_type(x.m_type);
-            require_id(!ret_elem || !ASR::is_a<ASR::TypeParameter_t>(*ret_elem),
+        bool has_type_param = intrinsic_has_type_parameter(x.m_args, x.n_args, x.m_type);
+        if (check_external && !_inside_template) {
+            require_id(!has_type_param,
                 "asr.verify.intrinsic_elemental.type_parameter",
                 "TypeParameter in IntrinsicElementalFunction is only allowed inside a template");
         }
-        ASRUtils::verify_function verify_ = ASRUtils::IntrinsicElementalFunctionRegistry
-            ::get_verify_function(x.m_intrinsic_id);
-        LCOMPILERS_ASSERT(verify_ != nullptr);
-        verify_(x, diagnostics);
-        if (x.m_intrinsic_id == static_cast<int64_t>(
-                ASRUtils::IntrinsicElementalFunctions::StorageSize)) {
-            verify_storage_size(x);
+        if (!(_inside_template && has_type_param)) {
+            ASRUtils::verify_function verify_ = ASRUtils::IntrinsicElementalFunctionRegistry
+                ::get_verify_function(x.m_intrinsic_id);
+            LCOMPILERS_ASSERT(verify_ != nullptr);
+            verify_(x, diagnostics);
+            if (x.m_intrinsic_id == static_cast<int64_t>(
+                    ASRUtils::IntrinsicElementalFunctions::StorageSize)) {
+                verify_storage_size(x);
+            }
         }
         bool _inside_call_copy = _inside_call;
         _inside_call = true;
@@ -10905,10 +10927,18 @@ public:
             BaseWalkVisitor<VerifyVisitor>::visit_IntrinsicArrayFunction(x);
             return ;
         }
-        ASRUtils::verify_array_function verify_ = ASRUtils::IntrinsicArrayFunctionRegistry
-            ::get_verify_function(x.m_arr_intrinsic_id);
-        LCOMPILERS_ASSERT(verify_ != nullptr);
-        verify_(x, diagnostics);
+        bool has_type_param = intrinsic_has_type_parameter(x.m_args, x.n_args, x.m_type);
+        if (check_external && !_inside_template) {
+            require_id(!has_type_param,
+                "asr.verify.intrinsic_array.type_parameter",
+                "TypeParameter in IntrinsicArrayFunction is only allowed inside a template");
+        }
+        if (!(_inside_template && has_type_param)) {
+            ASRUtils::verify_array_function verify_ = ASRUtils::IntrinsicArrayFunctionRegistry
+                ::get_verify_function(x.m_arr_intrinsic_id);
+            LCOMPILERS_ASSERT(verify_ != nullptr);
+            verify_(x, diagnostics);
+        }
         bool _inside_call_copy = _inside_call;
         _inside_call = true;
         BaseWalkVisitor<VerifyVisitor>::visit_IntrinsicArrayFunction(x);

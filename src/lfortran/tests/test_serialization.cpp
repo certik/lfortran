@@ -1642,9 +1642,8 @@ function unused{INumeric :: T}(x) result(r)
     type(T), intent(in) :: x
     type(T) :: r
     r = )";
-    for (const auto &expr : {"abs(x)", "abs(a=x)", "mod(x,x)", "sqrt(x)", "real(x)",
-                            "int(x)", "cmplx(x)", "kind(x)", "dble(x)", "dble(a=x)",
-                            "reshape([x],[1])", "-x", "x**x"}) {
+    for (const auto &expr : {"cmplx(x)", "dble(x)", "dble(a=x)",
+                            "reshape([x],[1])", "-x"}) {
         CAPTURE(expr);
         Allocator al(1024 * 1024);
         LCompilers::CompilerOptions options;
@@ -1787,17 +1786,87 @@ end module
         {R"(
 module m
 implicit none
+abstract interface :: IInt
+    integer(4)
+end interface
+contains
+function unused{IInt :: T}(x) result(r)
+    type(T), intent(in) :: x
+    type(T) :: r
+    r = max(x, 1.5d0)
+end function
+end module
+)", "all arguments of intrinsic 'max' must have the same type"},
+        {R"(
+module m
+implicit none
+abstract interface :: IInt
+    integer(4)
+end interface
+contains
+function unused{IInt :: T}(x) result(r)
+    type(T), intent(in) :: x
+    type(T) :: r
+    r = sqrt(x)
+end function
+end module
+)", "intrinsic 'sqrt' is not available for type-set member integer(4)"},
+        {R"(
+module m
+implicit none
+abstract interface :: IComplex
+    complex(8)
+end interface
+contains
+function unused{IComplex :: T}(x) result(r)
+    type(T), intent(in) :: x
+    type(T) :: r
+    r = log10(x)
+end function
+end module
+)", "intrinsic 'log10' is not available for type-set member complex(8)"},
+        {R"(
+module m
+implicit none
+abstract interface :: IInt
+    integer(4)
+end interface
+contains
+function unused{IInt :: T}(x) result(r)
+    type(T), intent(in) :: x
+    type(T) :: r
+    r = tiny(x)
+end function
+end module
+)", "intrinsic 'tiny' is not available for type-set member integer(4)"},
+        {R"(
+module m
+implicit none
 abstract interface :: IReal
     real(8)
 end interface
 contains
 function unused{IReal :: T}(x) result(r)
     type(T), intent(in) :: x
-    type(T) :: r
-    r = max(x, 1.0d0)
+    integer :: r
+    r = bit_size(x)
 end function
 end module
-)", "all arguments of intrinsic 'max' must have the same type"},
+)", "intrinsic 'bit_size' is not available for type-set member real(8)"},
+        {R"(
+module m
+implicit none
+abstract interface :: IInt
+    integer(4)
+end interface
+contains
+function unused{IInt :: T}(a) result(r)
+    type(T), intent(in) :: a(:)
+    type(T) :: r
+    r = norm2(a)
+end function
+end module
+)", "intrinsic 'norm2' is not available for type-set member integer(4)"},
         {R"(
 module m
 implicit none
