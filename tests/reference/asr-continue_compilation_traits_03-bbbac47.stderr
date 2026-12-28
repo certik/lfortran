@@ -215,9 +215,3 @@ semantic error: runtime generic trait implementations outside module scope are n
     |
 322 |     call consume(p)
     |                  ^ 
-
-semantic error: dispatching a generic trait subroutine with deferred type arguments is not implemented yet
-   --> tests/errors/continue_compilation_traits_03.f90:565:9
-    |
-565 |         call obj%integrate{R}()
-    |         ^^^^^^^^^^^^^^^^^^^^^^^ 

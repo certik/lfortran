@@ -5122,17 +5122,17 @@ public:
             "type arguments for its type parameters");
     }
 
-    void visit_TraitDeferredCall(const TraitDeferredCall_t &x) {
+    template <typename T>
+    void verify_trait_deferred_call_common(const T &x, bool is_function) {
         require_id(x.n_args > 0 && x.m_args && x.m_args[0].m_value &&
                 typed_expr_type(x.m_args[0].m_value) &&
                 ASR::is_a<TraitObjectType_t>(*typed_expr_type(x.m_args[0].m_value)) &&
-                x.n_type_arguments && x.m_type_arguments && x.m_type,
+                x.n_type_arguments && x.m_type_arguments,
             "asr.verify.trait_deferred_call.fields",
-            "A deferred member call requires a borrowed view, its type arguments and a result type");
+            "A deferred member call requires a borrowed view and its type arguments");
         require_id(_inside_template,
             "asr.verify.trait_deferred_call.scope",
             "A deferred member call may exist only within a checked generic definition");
-        BaseWalkVisitor<VerifyVisitor>::visit_TraitDeferredCall(x);
         if (!check_external) return;
         auto *contract = ASRUtils::trait_runtime_contract(typed_expr_type(x.m_args[0].m_value));
         require_id(x.m_family >= 0 && (size_t)x.m_family < contract->n_slots &&
@@ -5179,15 +5179,41 @@ public:
                 binder->second == ASR::down_cast<TypeParameter_t>(actual)->m_param;
         };
         for (size_t i = 0; i < message_args.size(); i++) {
+            auto *msg_arg_sym = ASR::down_cast<ASR::Variable_t>(
+                ASR::down_cast<ASR::Var_t>(message->m_args[message_args[i]])->m_v);
+            if (!x.m_args[i + 1].m_value &&
+                    msg_arg_sym->m_presence == ASR::presenceType::Optional) {
+                continue;
+            }
             require_id(x.m_args[i + 1].m_value && deferred(
                     typed_expr_type(message->m_args[message_args[i]]),
                     typed_expr_type(x.m_args[i + 1].m_value)),
                 "asr.verify.trait_deferred_call.signature",
                 "A deferred member argument must have its message type with deferred binders");
         }
-        require_id(deferred(typed_expr_type(message->m_return_var), x.m_type),
-            "asr.verify.trait_deferred_call.signature",
-            "A deferred member call's result must be its message result with deferred binders");
+        if constexpr (std::is_same_v<T, TraitDeferredCall_t>) {
+            require_id(is_function && x.m_type && message->m_return_var &&
+                    deferred(typed_expr_type(message->m_return_var), x.m_type),
+                "asr.verify.trait_deferred_call.signature",
+                "A deferred member call's result must be its message result with deferred binders");
+        } else {
+            require_id(!is_function && !message->m_return_var,
+                "asr.verify.trait_deferred_call.signature",
+                "A deferred member subroutine call must target a subroutine message");
+        }
+    }
+
+    void visit_TraitDeferredCall(const TraitDeferredCall_t &x) {
+        require_id(x.m_type != nullptr,
+            "asr.verify.trait_deferred_call.fields",
+            "A deferred member call requires a borrowed view, its type arguments and a result type");
+        BaseWalkVisitor<VerifyVisitor>::visit_TraitDeferredCall(x);
+        verify_trait_deferred_call_common(x, true);
+    }
+
+    void visit_TraitDeferredSubroutineCall(const TraitDeferredSubroutineCall_t &x) {
+        BaseWalkVisitor<VerifyVisitor>::visit_TraitDeferredSubroutineCall(x);
+        verify_trait_deferred_call_common(x, false);
     }
 
     void visit_TraitSubroutineCall(const TraitSubroutineCall_t &x) {

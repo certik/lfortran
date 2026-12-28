@@ -293,6 +293,10 @@ stmt
     | GpuKernelLaunch(symbol kernel, expr thread_count, expr block_size, call_arg* args, symbol? component_fit, gpu_scratch_buffer* scratch, expr? stop_status, stmt* stop_replay, expr* overwritten, expr* overwritten_if, gpu_launch_dimension* chunk_dimensions, int chunk_fixed_iterations, symbol? first_chunk_parameter)
     | GpuSync()
     | TraitSubroutineCall(symbol name, int slot, call_arg* args)
+    -- A subroutine call whose closed type arguments are still deferred binders.
+    -- family is the first slot of the message's member family in args[0]'s contract.
+    -- Template instantiation selects the member slot or forwards the call.
+    | TraitDeferredSubroutineCall(int family, ttype* type_arguments, call_arg* args)
     -- SOURCE initialize-copies; MOLD and typed allocation default-initialize.
     -- Concrete sources and typed allocation carry selected witness evidence;
     -- an already formed view carries its own witness.

@@ -43527,20 +43527,13 @@ public:
     ASR::asr_t *make_trait_deferred_call(ASR::TraitRuntimeContract_t &contract,
             int64_t family, const std::vector<ASR::ttype_t*> &members,
             ASR::expr_t *receiver, Vec<ASR::call_arg_t> &args,
-            ASR::Function_t &message, const Location &loc) {
+            ASR::Function_t &message, bool is_function, const Location &loc) {
         auto *method = ASRUtils::trait_method_template(message);
         LCOMPILERS_ASSERT(method && method->n_args == members.size());
         auto *head = ASRUtils::trait_method_function(contract.m_slots[family].m_procedure);
         args = prepend_call_arg(receiver, args);
         for (size_t i = 0; i < args.size(); i++) {
             if (args[i].m_value) adapt_runtime_trait_argument(args.p[i].m_value, head->m_args[i]);
-        }
-        ASR::ttype_t *type = ASRUtils::expr_type(message.m_return_var);
-        if (ASR::is_a<ASR::TypeParameter_t>(*type)) {
-            std::string binder = ASR::down_cast<ASR::TypeParameter_t>(type)->m_param;
-            for (size_t i = 0; i < method->n_args; i++) {
-                if (binder == method->m_args[i]) type = members[i];
-            }
         }
         Vec<ASR::ttype_t*> type_arguments;
         type_arguments.reserve(al, members.size());
@@ -43549,6 +43542,17 @@ public:
         }
         if (!head->m_deterministic) current_function_deterministic = false;
         if (!head->m_side_effect_free) current_function_side_effect_free = false;
+        if (!is_function) {
+            return ASR::make_TraitDeferredSubroutineCall_t(al, loc, family,
+                type_arguments.p, type_arguments.size(), args.p, args.size());
+        }
+        ASR::ttype_t *type = ASRUtils::expr_type(message.m_return_var);
+        if (ASR::is_a<ASR::TypeParameter_t>(*type)) {
+            std::string binder = ASR::down_cast<ASR::TypeParameter_t>(type)->m_param;
+            for (size_t i = 0; i < method->n_args; i++) {
+                if (binder == method->m_args[i]) type = members[i];
+            }
+        }
         return ASR::make_TraitDeferredCall_t(al, loc, family, type_arguments.p,
             type_arguments.size(), args.p, args.size(), ASRUtils::duplicate_type(al, type));
     }
@@ -44793,13 +44797,16 @@ public:
                     ASRUtils::trait_method_function(callee), closed ? &member_types : nullptr,
                     closed ? nullptr : &open_result);
             }
-            if (!member_types.empty() && ASR::is_a<ASR::TypeParameter_t>(*member_types[0])) {
-                if (!is_function) {
-                    trait_call_error("dispatching a generic trait subroutine with "
-                        "deferred type arguments is not implemented yet", loc);
+            bool has_deferred_member = false;
+            for (auto *mt : member_types) {
+                if (mt && ASR::is_a<ASR::TypeParameter_t>(*mt)) {
+                    has_deferred_member = true;
+                    break;
                 }
+            }
+            if (has_deferred_member) {
                 tmp = make_trait_deferred_call(*contract, runtime_slot, member_types,
-                    receiver, args, *signature, loc);
+                    receiver, args, *signature, is_function, loc);
                 return true;
             }
             ASR::ttype_t *result = signature->m_return_var
@@ -50311,6 +50318,18 @@ public:
         ASR::expr_t *operand = cast_assumed_rank_selector(ASRUtils::EXPR(tmp));
         ensure_not_assumed_rank(operand, "Arithmetic", x.base.base.loc);
         if (type_set_constraint(operand)) {
+            if (x.m_op == AST::unaryopType::UAdd || x.m_op == AST::unaryopType::USub) {
+                ASR::expr_t *zero = ASRUtils::EXPR(ASR::make_IntegerConstant_t(
+                    al, x.base.base.loc, 0,
+                    ASRUtils::TYPE(ASR::make_Integer_t(al, x.base.base.loc, 4))));
+                ASR::binopType bop = x.m_op == AST::unaryopType::USub
+                    ? ASR::binopType::Sub : ASR::binopType::Add;
+                auto *op = ASR::down_cast<ASR::type_set_operation_t>(
+                    ASR::make_TypeSetBinary_t(al, x.base.base.loc, bop));
+                if (type_set_binary(zero, operand, op, x.base.base.loc)) {
+                    return;
+                }
+            }
             trait_call_error("unary type-set operators are not implemented yet", x.base.base.loc);
         }
         CommonVisitorMethods::visit_UnaryOp(al, x, operand, tmp,

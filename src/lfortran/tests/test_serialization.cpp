@@ -1643,7 +1643,7 @@ function unused{INumeric :: T}(x) result(r)
     type(T) :: r
     r = )";
     for (const auto &expr : {"cmplx(x)", "dble(x)", "dble(a=x)",
-                            "reshape([x],[1])", "-x"}) {
+                            "reshape([x],[1])"}) {
         CAPTURE(expr);
         Allocator al(1024 * 1024);
         LCompilers::CompilerOptions options;

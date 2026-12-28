@@ -1822,6 +1822,24 @@ public:
         print_trait_call(x, true);
     }
 
+    void visit_TraitDeferredSubroutineCall(const ASR::TraitDeferredSubroutineCall_t &x) {
+        auto *contract = ASRUtils::trait_runtime_contract(
+            ASRUtils::expr_type(x.m_args[0].m_value));
+        visit_expr(*x.m_args[0].m_value);
+        std::string r = indent + "call " + src + "%" +
+            ASRUtils::symbol_name(ASRUtils::symbol_get_past_external(
+                contract->m_slots[x.m_family].m_origins[0])) +
+            trait_type_arguments(x.m_type_arguments, x.n_type_arguments) + "(";
+        for (size_t i = 1; i < x.n_args; i++) {
+            if (i > 1) r += ", ";
+            if (x.m_args[i].m_value) {
+                visit_expr(*x.m_args[i].m_value);
+                r += src;
+            }
+        }
+        src = r + ")\n";
+    }
+
     void visit_DeferredMethodCall(const ASR::DeferredMethodCall_t &x) {
         auto *binding = ASR::down_cast<ASR::StructMethodDeclaration_t>(
             ASRUtils::symbol_get_past_external(x.m_name));

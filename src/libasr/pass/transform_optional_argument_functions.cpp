@@ -1263,6 +1263,31 @@ class ReplaceSubroutineCallsWithOptionalArgumentsVisitor : public PassUtils::Pas
                     x.m_name, x.m_slot, new_args.p, new_args.size())));
         }
 
+        void visit_TraitDeferredSubroutineCall(const ASR::TraitDeferredSubroutineCall_t& x) {
+            if (!x.n_args || !x.m_args || !x.m_args[0].m_value) return;
+            auto *contract = ASRUtils::trait_runtime_contract(
+                ASRUtils::expr_type(x.m_args[0].m_value));
+            if (!contract || x.m_family < 0 ||
+                    static_cast<size_t>(x.m_family) >= contract->n_slots) return;
+            ASR::symbol_t *slot_proc = contract->m_slots[x.m_family].m_procedure;
+            if (!slot_proc || sym2optionalargidx.find(
+                    ASRUtils::symbol_get_past_external(slot_proc)) ==
+                    sym2optionalargidx.end()) return;
+            ASR::TraitSubroutineCall_t tmp_call{};
+            tmp_call.base.base.loc = x.base.base.loc;
+            tmp_call.m_name = slot_proc;
+            tmp_call.m_slot = x.m_family;
+            tmp_call.m_args = x.m_args;
+            tmp_call.n_args = x.n_args;
+            Vec<ASR::call_arg_t> new_args;
+            if (!fill_new_args(new_args, al, tmp_call, current_scope,
+                    sym2optionalargidx, pass_result)) return;
+            pass_result.push_back(al, ASRUtils::STMT(
+                ASR::make_TraitDeferredSubroutineCall_t(al, x.base.base.loc,
+                    x.m_family, x.m_type_arguments, x.n_type_arguments,
+                    new_args.p, new_args.size())));
+        }
+
         void visit_GpuKernelLaunch(const ASR::GpuKernelLaunch_t &x) {
             Vec<ASR::call_arg_t> args;
             if (!fill_new_args(args, al, x, current_scope,

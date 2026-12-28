@@ -38583,6 +38583,11 @@ public:
             "runtime trait lowering", x.base.base.loc);
     }
 
+    void visit_TraitDeferredSubroutineCall(const ASR::TraitDeferredSubroutineCall_t &x) {
+        throw CodeGenError("a deferred generic member call must be instantiated before "
+            "runtime trait lowering", x.base.base.loc);
+    }
+
     void visit_DeferredMethodCall(const ASR::DeferredMethodCall_t &x) {
         throw CodeGenError("a deferred generic type-bound call must be instantiated "
             "before code generation", x.base.base.loc);

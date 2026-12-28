@@ -4310,6 +4310,33 @@ public:
             selected->m_args, selected->n_args, selected->m_type);
     }
 
+    ASR::asr_t *duplicate_TraitDeferredSubroutineCall(ASR::TraitDeferredSubroutineCall_t *x) {
+        auto *call = ASR::down_cast2<ASR::TraitDeferredSubroutineCall_t>(
+            BaseExprStmtDuplicator<BodyInstantiator>::duplicate_TraitDeferredSubroutineCall(x));
+        for (size_t i = 0; i < call->n_type_arguments; i++) {
+            if (ASR::is_a<ASR::TypeParameter_t>(*call->m_type_arguments[i])) {
+                return &call->base.base;
+            }
+        }
+        auto *contract = ASRUtils::trait_runtime_contract(
+            ASRUtils::expr_type(call->m_args[0].m_value));
+        size_t slot = ASRUtils::trait_member_slot(*contract, call->m_family,
+            call->m_type_arguments, call->n_type_arguments);
+        LCOMPILERS_ASSERT(slot < contract->n_slots);
+        auto *origin = ASRUtils::symbol_get_past_external(
+            contract->m_slots[slot].m_origins[0]);
+        auto *callee = ASRUtils::import_trait_slot(al, *contract, slot, new_scope,
+            ASRUtils::symbol_name(origin), x->base.base.loc);
+        ADD_ASR_DEPENDENCIES(new_scope, callee, dependencies);
+        ASR::stmt_t *cast = nullptr;
+        auto *selected = ASR::down_cast2<ASR::SubroutineCall_t>(ASRUtils::make_SubroutineCall_t_util(
+            al, x->base.base.loc, callee, nullptr, call->m_args, call->n_args,
+            nullptr, &cast, false, new_scope, dependencies));
+        LCOMPILERS_ASSERT(!cast);
+        return ASR::make_TraitSubroutineCall_t(al, x->base.base.loc, callee, slot,
+            selected->m_args, selected->n_args);
+    }
+
     // A binding of a generic definition that a call names through an object
     // of an instance becomes the binding of the instance or of its nearest
     // ancestor that has one, such as the parent instance of an extension

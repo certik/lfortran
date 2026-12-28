@@ -55,7 +55,8 @@ inline std::string trait_slot_origin_name(symbol_t *name, int64_t slot) {
 
 // The interface of a deferred member call's family, if its view is resolved.
 // Every member slot of a family shares the message's effects.
-inline symbol_t *trait_deferred_call_interface(const TraitDeferredCall_t &x) {
+template <typename T>
+inline symbol_t *trait_deferred_call_interface(const T &x) {
     if (!x.n_args || !x.m_args || !x.m_args[0].m_value) return nullptr;
     ttype_t *type = ASRUtils::expr_type(x.m_args[0].m_value);
     if (!type || !is_a<TraitObjectType_t>(*ASRUtils::extract_type(type))) return nullptr;
@@ -309,6 +310,14 @@ public:
             return;
         }
         BaseWalkVisitor::visit_TraitDeferredCall(x);
+    }
+
+    void visit_TraitDeferredSubroutineCall(const TraitDeferredSubroutineCall_t &x) {
+        if (found) return;
+        if (check_trait_call(x.base.base.loc, trait_deferred_call_interface(x), x.m_family)) {
+            return;
+        }
+        BaseWalkVisitor::visit_TraitDeferredSubroutineCall(x);
     }
 
     // Whichever override the dynamic type selects is called.
@@ -596,6 +605,11 @@ private:
         void visit_TraitDeferredCall(const TraitDeferredCall_t &x) {
             add_trait_call(x.base.base.loc, trait_deferred_call_interface(x), x.m_family);
             BaseWalkVisitor::visit_TraitDeferredCall(x);
+        }
+
+        void visit_TraitDeferredSubroutineCall(const TraitDeferredSubroutineCall_t &x) {
+            add_trait_call(x.base.base.loc, trait_deferred_call_interface(x), x.m_family);
+            BaseWalkVisitor::visit_TraitDeferredSubroutineCall(x);
         }
 
         void visit_DeferredMethodCall(const DeferredMethodCall_t &x) {

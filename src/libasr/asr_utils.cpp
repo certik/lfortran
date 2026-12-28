@@ -9698,7 +9698,7 @@ static bool runtime_trait_concrete_signature(const ASR::Function_t &method,
             for (size_t j = 0; j < array->n_dims; j++) {
                 if (array->m_dims[j].m_length) assumed_shape = false;
             }
-            bool explicit_shape = !trait_method_template(method) &&
+            bool explicit_shape =
                 array->m_physical_type == ASR::array_physical_typeType::PointerArray &&
                 !is_dimension_empty(array->m_dims, array->n_dims);
             // A message that is not generic also takes arrays of derived

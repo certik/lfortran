@@ -14,12 +14,6 @@ semantic error: runtime dispatch for this trait method signature is not implemen
 34 |     class(IAssumedSize), allocatable :: assumed_size_argument
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
 
-semantic error: runtime dispatch for this trait method signature is not implemented yet
-  --> tests/errors/continue_compilation_traits_explicit_shape.f90:35:5
-   |
-35 |     class(IGenericShape), allocatable :: generic_shape_argument
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
-
 semantic error: Argument `a` with intent(in) passed to a dummy argument with modifying intent
   --> tests/errors/continue_compilation_traits_explicit_shape.f90:41:30
    |
