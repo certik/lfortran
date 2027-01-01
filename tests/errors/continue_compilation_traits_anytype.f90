@@ -18,7 +18,7 @@ module continue_compilation_traits_anytype_m3
     implicit none
     abstract interface :: AnyType
         integer function get(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function get
     end interface AnyType
 end module continue_compilation_traits_anytype_m3

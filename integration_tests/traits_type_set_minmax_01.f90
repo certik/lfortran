@@ -17,7 +17,7 @@ module traits_type_set_minmax_01_m
 
     abstract interface :: IClamp
         function clamp{IOrdered :: T}(self, x, lo, hi) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x, lo, hi
             type(T) :: r
         end function clamp

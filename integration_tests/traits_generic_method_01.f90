@@ -2,20 +2,20 @@ module traits_generic_method_01_m
     implicit none
     abstract interface :: IValue
         function value(self) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: r
         end function
     end interface
     abstract interface :: ILeft
         function apply{IValue :: T}(self, object) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: object
             integer :: r
         end function
     end interface
     abstract interface :: IRight
         function apply{IValue :: Renamed}(self, object) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(Renamed), intent(in) :: object
             integer :: r
         end function

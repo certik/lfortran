@@ -11,21 +11,21 @@ module traits_trait_param_runtime_02_m
 
     abstract interface :: IResolver
         function resolve{AnyTrait :: P}(self) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             class(P), allocatable :: res
         end function resolve
     end interface IResolver
 
     abstract interface :: ILogger
         integer function log(self, n)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: n
         end function log
     end interface ILogger
 
     abstract interface :: IUnused
         subroutine unused(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end subroutine unused
     end interface IUnused
 

@@ -2,10 +2,10 @@
  "schema": "traits-final-four-acceptance.split.v1",
  "example": "vector",
  "source": "integration_tests/traits_paper_associated/vector.f90",
- "source_sha256": "ee8558469dc85a8a6f7779d4c96baaaf7dbb9949d4ab3d750444e36b0fa8bce3",
+ "source_sha256": "db92a72ad5a8efee20e587e015e2d9739fb39d6763b064983e319e13646e19cd",
  "original_sha256": "88d11188ce85ed6c5c4067344eb2a432f39ec742730584310a2576143d671b40",
  "rule": "Split only at program-unit boundaries; each piece keeps its trailing blank separator line; the byte concatenation in order must reproduce source_sha256 before any compilation. Pieces are verbatim slices; no unit is renamed, reordered, simplified or completed.",
- "rejoined_sha256": "ee8558469dc85a8a6f7779d4c96baaaf7dbb9949d4ab3d750444e36b0fa8bce3",
+ "rejoined_sha256": "db92a72ad5a8efee20e587e015e2d9739fb39d6763b064983e319e13646e19cd",
  "frozen_before_main": [
   "traits",
   "vector_library"
@@ -18,8 +18,8 @@
    "first_line": 1,
    "end_statement_line": 13,
    "last_line": 14,
-   "bytes": 298,
-   "sha256": "35d3cde0365dd37c4297784cd7c63ee5580759f159acebaca6421ccf26b27487",
+   "bytes": 284,
+   "sha256": "8ec0052e1562b66c3ba6fb4ef44364c72e17f3e0a92225f05e31b299126d316b",
    "imports": [],
    "file": "vector_1_traits.f90",
    "compile_after": [],

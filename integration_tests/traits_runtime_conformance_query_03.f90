@@ -5,16 +5,16 @@ module traits_runtime_conformance_query_03_m
     implicit none
     abstract interface :: ICounter
         pure integer function get(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
         subroutine bump(self, by)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             integer, intent(in) :: by
         end subroutine
     end interface
     abstract interface :: IOther
         integer function other(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     type :: Base

@@ -17,30 +17,30 @@ module traits_runtime_array_inout_02_m
 
     abstract interface :: IArrays
         subroutine scale(self, x, contiguous)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(inout) :: x(:)
             logical, intent(out) :: contiguous
         end subroutine scale
         subroutine number(self, x, first)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(out) :: x(0:)
             integer, intent(out) :: first
         end subroutine number
         subroutine shift(self, m)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer :: m(:, :)
         end subroutine shift
         subroutine mark(self, tags, flags)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             character(len=2), intent(inout) :: tags(:)
             logical, intent(inout) :: flags(:)
         end subroutine mark
         subroutine drain(self, x)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             real(8), intent(inout) :: x(:)
         end subroutine drain
         integer function clear(self, x) result(n)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(inout) :: x(:)
         end function clear
     end interface IArrays

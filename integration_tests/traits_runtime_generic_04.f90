@@ -3,7 +3,7 @@ module traits_runtime_generic_04_m
     implicit none
     abstract interface :: IPair
         function combine{IValue :: Left, IValue :: Right}(self, first, second) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(Left), intent(in) :: first
             type(Right), intent(in) :: second
             integer(8) :: r
@@ -16,12 +16,12 @@ module traits_runtime_generic_04_m
         procedure, pass(self) :: combine
     end implements
 contains
-    function combine{IValue :: X, IValue :: Y}(a, self, b) result(r)
-        type(X), intent(in) :: a
+    function combine{IValue :: X, IValue :: Y}(self, first, second) result(r)
         class(PairAlgorithm), intent(in) :: self
-        type(Y), intent(in) :: b
+        type(X), intent(in) :: first
+        type(Y), intent(in) :: second
         integer(8) :: r
-        r = 1000_8*a%value() + b%value() + self%bias
+        r = 1000_8*first%value() + second%value() + self%bias
     end function
 end module
 

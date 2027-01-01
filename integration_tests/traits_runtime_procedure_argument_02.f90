@@ -13,7 +13,7 @@ module traits_runtime_procedure_argument_02_m
     implicit none
     abstract interface :: ISource
         integer function value(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function value
     end interface
 
@@ -37,32 +37,32 @@ module traits_runtime_procedure_argument_02_m
         ! A dummy procedure, called by the message.
         function make(self, factory) result(res)
             import; implicit none
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             procedure(imake) :: factory
             class(*), allocatable :: res
         end function make
         ! An optional dummy procedure.
         integer function transformed(self, f)
             import; implicit none
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             procedure(itransform), optional :: f
         end function transformed
         ! A dummy procedure of a subroutine interface.
         subroutine visit(self, v, total)
             import; implicit none
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             procedure(ivisit) :: v
             integer, intent(inout) :: total
         end subroutine visit
         ! Procedure pointers set and updated by the message.
         subroutine choose(self, f)
             import; implicit none
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             procedure(itransform), pointer, intent(out) :: f
         end subroutine choose
         subroutine swap(self, f)
             import; implicit none
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(itransform), pointer, intent(inout) :: f
         end subroutine swap
     end interface

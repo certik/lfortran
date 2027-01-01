@@ -15,32 +15,32 @@ module traits_receiver_intent_06_m
     implicit none
     abstract interface :: IGauge
         integer function level(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
         subroutine raise(self)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
         end subroutine
     end interface
     abstract interface, extends(IGauge) :: IDial
         subroutine turn(steps, dial)
             integer, intent(in) :: steps
-            type(itself), intent(inout), pass :: dial
+            intent(inout), pass :: dial
         end subroutine
     end interface
     abstract interface :: IReset
         subroutine zero(self)
-            type(itself), intent(out), pass :: self
+            intent(out), pass :: self
         end subroutine
     end interface
     abstract interface :: ILeft
         subroutine bump(self, by)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             integer, intent(in) :: by
         end subroutine
     end interface
     abstract interface :: IRight
         subroutine bump(self, by)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             integer, intent(in) :: by
         end subroutine
     end interface

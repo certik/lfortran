@@ -63,7 +63,7 @@ TEST_CASE("Fortran output separates trait inspection from compilation") {
 module trait_fortran_output_m
 abstract interface :: IValue
     function value(self) result(r)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         integer :: r
     end function
 end interface

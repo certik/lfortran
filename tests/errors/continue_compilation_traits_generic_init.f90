@@ -13,7 +13,7 @@ module continue_compilation_traits_generic_init_m
 
     abstract interface :: IPrinter
         integer function width(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function width
     end interface IPrinter
 

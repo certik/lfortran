@@ -4,14 +4,14 @@ module traits_composition_04_m
 
     abstract interface :: ILeft
         function count(self, a) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: a(:)
             integer :: r
         end function
     end interface
     abstract interface :: IRight
         function count(self, a) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: a(:)
             integer :: r
         end function

@@ -20,7 +20,7 @@ module traits_protocol_separate_01_contracts_m
 
     abstract interface :: ISum
         function sum{INumeric :: T}(self, x) result(s)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(T)             :: s
         end function sum
@@ -28,7 +28,7 @@ module traits_protocol_separate_01_contracts_m
 
     abstract interface :: IAverager
         function average{INumeric :: T}(self, x) result(a)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(T)             :: a
         end function average

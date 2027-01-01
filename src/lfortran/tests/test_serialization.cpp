@@ -1904,13 +1904,13 @@ module trait_serialization_m
 implicit none
 abstract interface :: IValue
     function get_value(self) result(value)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         integer :: value
     end function
 end interface
 abstract interface :: IOther
     function get_value(self) result(value)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         integer :: value
     end function
 end interface
@@ -1946,7 +1946,7 @@ module runtime_trait_serialization_m
 implicit none
 abstract interface :: IValue
     pure function value(self) result(r)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         integer :: r
     end function
     function tag(code) result(r)
@@ -2072,12 +2072,12 @@ module runtime_generic_evidence_m
     implicit none
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface :: IOther
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface :: IAlgorithm
@@ -2896,12 +2896,12 @@ module trait_view_argument_m
     implicit none
     abstract interface :: IEstimates
         subroutine some_method(self)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
         end subroutine some_method
     end interface
     abstract interface :: ICoeffs
         subroutine update(self, estimates)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             class(IEstimates), intent(inout) :: estimates
         end subroutine update
     end interface
@@ -3009,7 +3009,7 @@ module constant_view_m
 implicit none
 abstract interface :: IValue
     integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 type, sealed, implements(IValue) :: Cell
@@ -3128,7 +3128,7 @@ module constant_final_m
 implicit none
 abstract interface :: IValue
     integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 type :: Tracked
@@ -3162,7 +3162,7 @@ module constant_generic_m
 implicit none
 abstract interface :: IValue
     integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 abstract interface :: IAlgorithm
@@ -3255,7 +3255,7 @@ module constant_element_m
 implicit none
 abstract interface :: IValue
     integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 type, sealed, implements(IValue) :: Cell
@@ -3347,7 +3347,7 @@ TEST_CASE("Runtime trait pointer associations preserve target and intent proofs"
 module trait_pointer_proofs_m
 abstract interface :: IValue
     integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 abstract interface :: IOther
@@ -3547,7 +3547,7 @@ TEST_CASE("Named runtime projections preserve provider and storage proofs") {
 module trait_projection_proofs_m
 abstract interface :: IBase
     integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 abstract interface, extends(IBase) :: IChild
@@ -3556,14 +3556,14 @@ abstract interface, extends(IBase) :: IRight
 end interface
 abstract interface :: IAlias
     integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 abstract interface, extends(IChild + IRight + IAlias) :: ICombined
 end interface
 abstract interface :: IUnrelated
     integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 type :: Payload
@@ -3896,7 +3896,7 @@ TEST_CASE("Runtime trait ownership round trips and storage proofs") {
 module owned_trait_serialization_m
 abstract interface :: IValue
     function value(self) result(r)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         integer :: r
     end function
 end interface
@@ -4166,7 +4166,7 @@ TEST_CASE("Runtime trait allocation slots retain canonical association and lifet
 module trait_slot_serialization_m
 abstract interface :: IValue
     function value(self) result(r)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         integer :: r
     end function
 end interface
@@ -4379,7 +4379,7 @@ TEST_CASE("Runtime trait results retain scoped ownership through result lowering
 module trait_result_serialization_m
 abstract interface :: IValue
     function value(self) result(r)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         integer :: r
     end function
 end interface
@@ -4746,12 +4746,12 @@ TEST_CASE("Anonymous runtime combinations retain nominal and slot proofs") {
 module combination_proofs_m
 abstract interface :: A
     integer function first(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 abstract interface :: B
     integer function second(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 abstract interface :: D
@@ -4760,14 +4760,14 @@ abstract interface :: D
 end interface
 abstract interface :: Alias
     integer function first(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 abstract interface, extends(A + B + Alias) :: Child
 end interface
 abstract interface :: Unrelated
     integer function first(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 type :: Payload
@@ -5279,7 +5279,7 @@ module generic_binding_m
 implicit none
 abstract interface :: IValue
     integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 type :: Cell
@@ -5585,21 +5585,21 @@ module z_trait_contracts
 implicit none
 abstract interface :: IBase
     pure function get_value(self, step) result(value)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         integer, intent(in), optional :: step
         integer :: value
     end function
 end interface
 abstract interface :: IOther
     pure function get_value(self, step) result(other_value)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         integer, intent(in), optional :: step
         integer :: other_value
     end function
 end interface
 abstract interface :: IUnrelated
     pure function get_value(self, step) result(value)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         integer, intent(in), optional :: step
         integer :: value
     end function
@@ -6455,7 +6455,7 @@ module recursive_traits_m
 implicit none
 abstract interface :: IValue
     function value(self) result(r)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         integer :: r
     end function
 end interface
@@ -7297,12 +7297,12 @@ TEST_CASE("Trait conformance queries round-trip and verify their guards") {
 module conformance_query_serialization_m
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface :: ILabel
         integer function label(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     type, implements(IValue) :: Cell
@@ -7438,12 +7438,12 @@ module type_adoption
 implicit none
 abstract interface :: IValue
 integer function value(self)
-    type(itself), intent(in), pass :: self
+    intent(in), pass :: self
 end function
 end interface
 abstract interface :: IExtra
 real function extra(self)
-    type(itself), intent(in), pass :: self
+    intent(in), pass :: self
 end function
 end interface
 type, implements(IValue) :: Root
@@ -8050,7 +8050,7 @@ implicit none
 integer, parameter :: real64 = 8
 abstract interface :: IValue
     integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 implements IValue :: real(real64)
@@ -8167,7 +8167,7 @@ TEST_CASE("Intrinsic provider imports remain lexical and recoverable") {
 module intrinsic_import_contracts
 abstract interface :: IValue
     integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 end module
@@ -8262,7 +8262,7 @@ TEST_CASE("Generic trait array receivers fail before specialization") {
 module intrinsic_array_receiver_m
 abstract interface :: IValue
     integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 implements IValue :: real(8)
@@ -8455,7 +8455,7 @@ TEST_CASE("Trait component ownership retains declaration and expression scopes")
 module component_contracts_m
 abstract interface :: IValue
     pure integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 end module
@@ -8590,7 +8590,7 @@ TEST_CASE("Trait lifecycle summaries do not depend on procedure order") {
     const std::string types = R"(
 abstract interface :: IValue
     pure integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 type :: Payload
@@ -8802,7 +8802,7 @@ TEST_CASE("Trait lifecycle summaries follow the verifier on malformed calls") {
 module malformed_lifecycle_m
 abstract interface :: IValue
     integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 type :: Payload
@@ -8925,7 +8925,7 @@ TEST_CASE("Trait component effects and readonly storage fail semantically") {
 module trait_component_errors_m
 abstract interface :: IValue
     pure integer function value(self)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
     end function
 end interface
 type :: Payload
@@ -9073,7 +9073,7 @@ abstract interface :: INumeric
 end interface
 abstract interface :: ISum
     function sum{INumeric :: T}(self, x) result(s)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         type(T), intent(in) :: x(:)
         type(T) :: s
     end function
@@ -9300,19 +9300,19 @@ module evidence_contracts
 implicit none
 abstract interface :: IValue
     function value(self) result(r)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         integer :: r
     end function
 end interface
 abstract interface :: ILabel
     function label(self) result(r)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         integer :: r
     end function
 end interface
 abstract interface :: IApply
     function apply{IValue :: T}(self, object) result(r)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         type(T), intent(in) :: object
         integer :: r
     end function
@@ -9675,11 +9675,11 @@ module associated_constraints
     abstract interface :: ISubject
         type :: ObsType
         subroutine registerObserver(self, obs)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             type(ObsType), intent(in) :: obs
         end subroutine
         function observer(self) result(obs)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(ObsType) :: obs
         end function
     end interface
@@ -9765,7 +9765,7 @@ implicit none
 abstract interface :: ISubject
     type :: ObsType
     subroutine put(self, value)
-        type(itself), pass, intent(inout) :: self
+        pass, intent(inout) :: self
         type(ObsType), intent(in) :: value
     end subroutine
 end interface
@@ -9840,7 +9840,7 @@ implicit none
 abstract interface :: ISubject
     type :: ObsType
     subroutine put(self, value)
-        type(itself), pass, intent(inout) :: self
+        pass, intent(inout) :: self
         type(ObsType), intent(in) :: value
     end subroutine
 end interface
@@ -9956,7 +9956,7 @@ end type
 abstract interface :: ISubject
     type :: ObsType
     subroutine put(self, value)
-        type(itself), pass, intent(inout) :: self
+        pass, intent(inout) :: self
         type(ObsType), intent(in) :: value
     end subroutine
 end interface
@@ -10302,7 +10302,7 @@ module gt_contracts
     end interface ISum
     abstract interface :: IAverager
         function average{INumeric :: T}(self, x) result(a)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(T) :: a
         end function average
@@ -10679,14 +10679,14 @@ module gx_contracts
     end interface INumeric
     abstract interface :: ISum
         function sum{INumeric :: T}(self, x) result(s)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(T) :: s
         end function sum
     end interface ISum
     abstract interface :: IAverager
         function average{INumeric :: T}(self, x) result(a)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(T) :: a
         end function average
@@ -11033,18 +11033,18 @@ implicit none
 abstract interface :: IStore
     subroutine fill(n, self, x)
         integer, intent(in) :: n
-        type(itself), intent(inout), pass :: self
+        intent(inout), pass :: self
         real, intent(in) :: x(:)
     end subroutine
     subroutine reset(this)
-        type(itself), intent(out), pass :: this
+        intent(out), pass :: this
     end subroutine
     function peek(obj) result(r)
-        type(itself), pass :: obj
+        pass :: obj
         real :: r
     end function
     function total(self) result(r)
-        type(itself), intent(in), pass :: self
+        intent(in), pass :: self
         real :: r
     end function
     subroutine hello(k)
@@ -11054,7 +11054,7 @@ end interface
 abstract interface :: ISized
     subroutine resize(n, self, x)
         integer, intent(in) :: n
-        type(itself), intent(inout), pass :: self
+        intent(inout), pass :: self
         real, intent(in) :: x(n)
     end subroutine
 end interface
@@ -11304,7 +11304,7 @@ implicit none
 abstract interface :: ISized
     subroutine resize(n, self, x)
         integer, intent(in) :: n
-        type(itself), intent(inout), pass :: self
+        intent(inout), pass :: self
         real, intent(in) :: x(*)
     end subroutine
 end interface

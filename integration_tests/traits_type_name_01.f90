@@ -14,7 +14,7 @@ module Traits_Type_Name_01_Shapes
 
     abstract interface :: IShape
         real function area(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function area
     end interface IShape
 

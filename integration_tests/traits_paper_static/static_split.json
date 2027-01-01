@@ -1,17 +1,17 @@
 {
  "schema": "traits-paper-generic-types-prep.static-split.v1",
  "source": "paper/static.f90",
- "source_sha256": "fcf1939d232780a5cec5a9b727af724f5398e22bf546fbc64ce36b506474f78b",
+ "source_sha256": "017c4f21260421d6b4d4062f4a45d1961407eefefebc3fa55ae0566a19ac66b7",
  "rule": "Split only at program-unit boundaries; each piece keeps its trailing blank separator line; the byte concatenation in order must reproduce the source hash before any compilation.",
- "rejoined_sha256": "fcf1939d232780a5cec5a9b727af724f5398e22bf546fbc64ce36b506474f78b",
+ "rejoined_sha256": "017c4f21260421d6b4d4062f4a45d1961407eefefebc3fa55ae0566a19ac66b7",
  "units": [
   {
    "file": "static_1_interfaces.f90",
    "unit": "interfaces",
    "first_line": 1,
    "last_line": 31,
-   "bytes": 771,
-   "sha256": "3d825e4131d8a4a99ebce139dabf4b9ed6f55bde2380e1bb6245cbd95872c863",
+   "bytes": 743,
+   "sha256": "fe7a6d3e4593f23ac0106c1ce5faf9b4f58d5c4f24b9bbebd450a62774dca1da",
    "compile_after": [],
    "imports": [],
    "contains_adaptation": true,

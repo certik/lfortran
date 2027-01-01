@@ -2,7 +2,7 @@
     "basename": "asr-continue_compilation_traits_partial_type_args-30d8277",
     "cmd": "lfortran --semantics-only --continue-compilation --no-color {infile}",
     "infile": "tests/errors/continue_compilation_traits_partial_type_args.f90",
-    "infile_hash": "90f1672404be495bf86f78bb21bf1a7f72faaed548771b7712179651",
+    "infile_hash": "f0d449dbabbd83fdfa46002cff1a8a415106b896616f1a33c853bb82",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,

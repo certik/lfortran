@@ -11,18 +11,18 @@ module cc_traits_receiver_calls_contracts
     implicit none
     abstract interface :: ICounter
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
         subroutine bump(self, by)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             integer, intent(in) :: by
         end subroutine
         subroutine reset(seed, self)
             integer, intent(in) :: seed
-            type(itself), intent(out), pass :: self
+            intent(out), pass :: self
         end subroutine
         subroutine touch(self)
-            type(itself), pass :: self
+            pass :: self
         end subroutine
     end interface
     abstract interface :: IMember
@@ -30,7 +30,7 @@ module cc_traits_receiver_calls_contracts
     end interface
     abstract interface :: IMeter
         integer function record{IMember :: T}(self, x)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             type(T), intent(in) :: x(:)
         end function
     end interface
@@ -45,16 +45,16 @@ module cc_traits_receiver_calls_contracts
     end interface
     abstract interface :: IAccumulator
         integer function restart{INumeric :: T}(self, x)
-            type(itself), intent(out), pass :: self
+            intent(out), pass :: self
             type(T), intent(in) :: x(:)
         end function
     end interface
     abstract interface :: IStep
         pure integer function peek(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
         pure subroutine step(self)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
         end subroutine
     end interface
 end module cc_traits_receiver_calls_contracts
@@ -292,7 +292,7 @@ module cc_traits_receiver_pure_contracts
     implicit none
     abstract interface :: ITick
         pure subroutine tick(self)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
         end subroutine
     end interface
 end module cc_traits_receiver_pure_contracts
@@ -320,7 +320,7 @@ module cc_traits_receiver_bad_pure_function_inout
     implicit none
     abstract interface :: ITakeInout
         pure integer function take(self)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
         end function
     end interface
 end module cc_traits_receiver_bad_pure_function_inout
@@ -330,7 +330,7 @@ module cc_traits_receiver_bad_pure_function_out
     implicit none
     abstract interface :: ITakeOut
         pure integer function take(self)
-            type(itself), intent(out), pass :: self
+            intent(out), pass :: self
         end function
     end interface
 end module cc_traits_receiver_bad_pure_function_out
@@ -340,7 +340,7 @@ module cc_traits_receiver_bad_pure_function_no_intent
     implicit none
     abstract interface :: ITakeLoose
         pure integer function take(self)
-            type(itself), pass :: self
+            pass :: self
         end function
     end interface
 end module cc_traits_receiver_bad_pure_function_no_intent
@@ -351,7 +351,7 @@ module cc_traits_receiver_bad_pure_subroutine_no_intent
     implicit none
     abstract interface :: ITickLoose
         pure subroutine tick(self)
-            type(itself), pass :: self
+            pass :: self
         end subroutine
     end interface
 end module cc_traits_receiver_bad_pure_subroutine_no_intent
@@ -361,7 +361,7 @@ module cc_traits_receiver_bad_elemental_function_inout
     implicit none
     abstract interface :: IScaleInout
         elemental integer function scaled(self)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
         end function
     end interface
 end module cc_traits_receiver_bad_elemental_function_inout

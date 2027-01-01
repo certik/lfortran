@@ -4,7 +4,7 @@ module traits_target_receiver_01_m
     implicit none
     abstract interface :: ISomeTrait
         subroutine method(self)
-            type(itself), pass, target, intent(in) :: self
+            pass, target, intent(in) :: self
         end subroutine method
     end interface
 

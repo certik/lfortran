@@ -3,7 +3,7 @@ module traits_pointer_component_01_mod
 
    abstract interface :: ISomeTrait
       subroutine notify(self)
-         type(itself), pass, intent(inout) :: self
+         pass, intent(inout) :: self
       end subroutine notify
    end interface
 

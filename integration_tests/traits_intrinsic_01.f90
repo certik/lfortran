@@ -6,20 +6,20 @@ module traits_intrinsic_01_provider_m
 
     abstract interface :: IValue
         function value(self) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: res
         end function value
     end interface IValue
 
     abstract interface :: IPrintable
         subroutine output(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end subroutine output
     end interface IPrintable
 
     abstract interface :: IShift
         function shift(self, delta) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: delta
             integer :: res
         end function shift
@@ -27,7 +27,7 @@ module traits_intrinsic_01_provider_m
 
     abstract interface :: IAdjust
         function adjust(self, delta) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: delta
             real(real64) :: res
         end function adjust

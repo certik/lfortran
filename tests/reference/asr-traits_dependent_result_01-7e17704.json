@@ -2,7 +2,7 @@
     "basename": "asr-traits_dependent_result_01-7e17704",
     "cmd": "lfortran --show-asr --no-color {infile} -o {outfile}",
     "infile": "tests/../integration_tests/traits_dependent_result_01.f90",
-    "infile_hash": "1f57c984efb7c85361fb6cebb9090427bf8e1aa2adbd14b2cad51564",
+    "infile_hash": "64c8f13cdaaea7e9d7ea73830b86fb611f5ee43f3050edacd0f452a3",
     "outfile": null,
     "outfile_hash": null,
     "stdout": "asr-traits_dependent_result_01-7e17704.stdout",

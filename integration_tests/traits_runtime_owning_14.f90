@@ -9,7 +9,7 @@ module traits_runtime_owning_14_m
 
     abstract interface :: IValue
         function value(self) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: r
         end function value
     end interface IValue

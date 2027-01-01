@@ -31,7 +31,7 @@ module traits_type_sets_01_m
             type(T)             :: r
         end function fold
         function count_true{IAnyFlag :: T}(self, x) result(n)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             integer             :: n
         end function count_true

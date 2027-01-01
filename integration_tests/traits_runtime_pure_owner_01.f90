@@ -11,14 +11,14 @@ module traits_runtime_pure_owner_01_m
 
     abstract interface :: ISomeTrait
         pure function method(self) result(m)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer :: m
         end function method
     end interface
 
     abstract interface :: IOtherTrait
         pure function value(self) result(v)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer :: v
         end function value
     end interface

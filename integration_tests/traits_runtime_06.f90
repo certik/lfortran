@@ -3,24 +3,24 @@ module traits_runtime_06_m
     implicit none
     abstract interface :: IBase
         integer function value(self)
-            type(itself), intent(in), target, pass :: self
+            intent(in), target, pass :: self
         end function
     end interface
     abstract interface, extends(IBase) :: ILeft
         integer function left_value(self)
-            type(itself), intent(in), target, pass :: self
+            intent(in), target, pass :: self
         end function
     end interface
     abstract interface, extends(IBase) :: IRight
         integer function right_value(self)
-            type(itself), intent(in), target, pass :: self
+            intent(in), target, pass :: self
         end function
     end interface
     abstract interface, extends(ILeft + IRight) :: IDiamond
     end interface
     abstract interface :: IAlias
         integer function value(self)
-            type(itself), intent(in), target, pass :: self
+            intent(in), target, pass :: self
         end function
     end interface
     abstract interface, extends(IDiamond + IAlias) :: IAgreement

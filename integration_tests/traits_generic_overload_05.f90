@@ -14,7 +14,7 @@ module traits_generic_overload_05_m
 
     abstract interface :: IShow
         integer function tag(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function tag
     end interface IShow
 
@@ -28,45 +28,45 @@ module traits_generic_overload_05_m
 
     abstract interface :: IA
         integer function serve(self, x)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: x
         end function serve
     end interface IA
 
     abstract interface :: IB
         integer function serve{IShow :: T}(self, x)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x
         end function serve
     end interface IB
 
     abstract interface :: IC
         integer function serve(self, x)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: x(:)
         end function serve
     end interface IC
 
     abstract interface :: ID
         integer function serve(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function serve
     end interface ID
 
     abstract interface :: IE
         integer function serve(self, x)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             real, intent(in) :: x
         end function serve
     end interface IE
 
     abstract interface :: IF
         integer function serve(self, x)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             character, intent(in) :: x(4)
         end function serve
         integer function take(self, x)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             character, intent(in) :: x(*)
         end function take
     end interface IF

@@ -2,7 +2,7 @@
     "basename": "fortran-traits_static_declaration_01-5d66dd7",
     "cmd": "lfortran --show-fortran --no-color {infile} -o {outfile}",
     "infile": "tests/../integration_tests/traits_static_declaration_01.f90",
-    "infile_hash": "d34cf2e0fcf18bc6823ec000edc28362cd163a663fba83a46ea6bd27",
+    "infile_hash": "c7a0a2ce83b2c1ea07ff81aa4258e68397452403608fdb2606512ff9",
     "outfile": null,
     "outfile_hash": null,
     "stdout": "fortran-traits_static_declaration_01-5d66dd7.f90",

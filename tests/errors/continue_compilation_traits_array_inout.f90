@@ -10,22 +10,22 @@ module traits_array_inout_negative_m
     end interface
     abstract interface :: ICoeffs
         subroutine update(self, estimates, beta)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             class(IEstimates), intent(inout) :: estimates
             real(8), intent(inout) :: beta(:)
         end subroutine update
         subroutine fill(self, x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(out) :: x(0:)
         end subroutine fill
         integer function clear(self, k)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(inout) :: k(:)
         end function clear
     end interface
     abstract interface :: IScale
         subroutine scale(self, x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(inout) :: x(:)
         end subroutine scale
     end interface
@@ -130,20 +130,20 @@ module traits_array_definability_negative_m
     end interface
     abstract interface :: IArrays
         subroutine update(self, marker, beta)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             class(IMarker), intent(inout) :: marker
             real(8), intent(inout) :: beta(:)
         end subroutine update
         subroutine fill(self, x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(out) :: x(0:)
         end subroutine fill
         integer function clear(self, k)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(inout) :: k(:)
         end function clear
         real(8) function total(self, x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(in) :: x(:)
         end function total
     end interface

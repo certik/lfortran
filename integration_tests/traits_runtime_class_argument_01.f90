@@ -21,14 +21,14 @@ module traits_runtime_class_argument_01_m
     end type
     abstract interface :: IStep
         subroutine step(self, rhs, y, yp)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             class(IRhs), intent(in) :: rhs
             real, intent(in) :: y(:)
             real, intent(out) :: yp(:)
         end subroutine
         subroutine touch(rhs, self)
             class(IRhs), intent(inout) :: rhs
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end subroutine
     end interface
     type, implements(IStep) :: Stepper

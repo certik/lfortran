@@ -1,0 +1,13 @@
+{
+    "basename": "asr-continue_compilation_traits_itself_pass-5828e45",
+    "cmd": "lfortran --semantics-only --continue-compilation --no-color {infile}",
+    "infile": "tests/errors/continue_compilation_traits_itself_pass.f90",
+    "infile_hash": "81f7ad85dfc5d4baefd6585de10ee3fe33a7e0c49a5dda6430a14be8",
+    "outfile": null,
+    "outfile_hash": null,
+    "stdout": null,
+    "stdout_hash": null,
+    "stderr": "asr-continue_compilation_traits_itself_pass-5828e45.stderr",
+    "stderr_hash": "b3c89ca54c7c653da556b55fcded609e4f6bbc857c47c83286cae538",
+    "returncode": 1
+}

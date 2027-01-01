@@ -28,7 +28,7 @@ module traits_generic_requirement_02_m
 
     abstract interface :: ISum
         function sum{INumeric :: T}(self, x) result(s)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(T)             :: s
         end function sum
@@ -36,14 +36,14 @@ module traits_generic_requirement_02_m
 
     abstract interface :: IValue
         function value(self) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: r
         end function value
     end interface IValue
 
     abstract interface :: IApply
         function apply{IValue :: T}(self, object) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: object
             integer :: r
         end function apply
@@ -51,7 +51,7 @@ module traits_generic_requirement_02_m
 
     abstract interface :: IFold
         subroutine fold{INumeric :: T}(self, x, total)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(T), intent(inout) :: total
         end subroutine fold
@@ -60,7 +60,7 @@ module traits_generic_requirement_02_m
     ! Two method type parameters, and one used only by the result.
     abstract interface :: IPair
         function pair{INumeric :: T, INumeric :: U}(self, x, y) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x
             type(U), intent(in) :: y
             integer :: r
@@ -73,7 +73,7 @@ module traits_generic_requirement_02_m
     ! A method with an inline type set is copied with its own type set.
     abstract interface :: IInline
         function twice{integer | real(real64) :: T}(self, x) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x
             type(T) :: r
         end function twice

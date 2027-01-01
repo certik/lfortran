@@ -3,7 +3,7 @@ module traits_associated_10_contract
     abstract interface :: ISubject
         type :: ObsType
         subroutine registerObserver(self, obs)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             type(ObsType), intent(in) :: obs
         end subroutine
     end interface

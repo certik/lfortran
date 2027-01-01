@@ -9,14 +9,14 @@ module traits_overloaded_trait_object_04_interfaces
 
     abstract interface :: IResolver
         function resolve{AnyTrait :: P}(self) result(res)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(P), allocatable :: res
         end function resolve
     end interface
 
     abstract interface :: IFactory
         function create(self, c) result(res)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(IResolver), intent(in) :: c
             class(*), allocatable :: res
         end function create
@@ -30,21 +30,21 @@ module traits_overloaded_trait_object_04_interfaces
 
     abstract interface, extends(IResolver) :: IContainer
         subroutine register{AnyTrait :: P, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
     end interface
 
     abstract interface :: ISetup
         subroutine registration(self, c)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(IContainer), intent(inout) :: c
         end subroutine registration
     end interface
 
     abstract interface :: IValue
         integer function value(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function value
     end interface
 end module traits_overloaded_trait_object_04_interfaces

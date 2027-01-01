@@ -7,7 +7,7 @@ module traits_runtime_elemental_01_m
 
    abstract interface :: IFloors
       elemental function pfloor(self,p) result(res)
-         type(itself), pass, intent(in) :: self
+         pass, intent(in) :: self
          real(8),            intent(in) :: p
          real(8)                        :: res
       end function pfloor

@@ -14,7 +14,7 @@ module traits_initializers_05_contracts
 
     abstract interface :: IValued
         function value(self) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             real :: r
         end function value
     end interface IValued

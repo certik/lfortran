@@ -3,7 +3,7 @@ module traits_implements_character_01_m
 
     abstract interface :: IHashable
         function hash(self) result(h)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer(8) :: h
         end function
         elemental function operator(==)(lhs, rhs) result(res)
@@ -21,14 +21,14 @@ module traits_implements_character_01_m
 
     abstract interface :: ITag
         function tag(self) result(n)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer :: n
         end function
     end interface ITag
 
     abstract interface :: IDeferredTag
         function dtag(self) result(n)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer :: n
         end function
     end interface IDeferredTag

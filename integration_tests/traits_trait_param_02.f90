@@ -12,13 +12,13 @@ module traits_trait_param_02_m
 
     abstract interface :: IShow
         integer function code(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function code
     end interface IShow
 
     abstract interface :: INamed
         integer function name_length(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function name_length
     end interface INamed
 

@@ -7,15 +7,15 @@ module traits_runtime_constructor_component_02_m
     integer :: finals = 0
     abstract interface :: IA
         integer function geta(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface :: IB
         integer function getb(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
         subroutine setb(self, n)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             integer, intent(in) :: n
         end subroutine
     end interface

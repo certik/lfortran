@@ -15,9 +15,9 @@ import time
 
 
 SOURCE_HASHES = {
-    "extends_parent.f90": "f309085c7cfb53e308c17b6d9a9bc3d5184cbbb0846dd93921e883175a7e13c4",
-    "abstract_new.f90": "0ae1b5353a02a7bb588b06f904300f911d4744d7130c55e4417e359d38a9a4f4",
-    "simple_sum.f90": "7f1f76499ef81707e74505cc2580c4cf1683fea642ed6f94a6cc0c2a4a545658",
+    "extends_parent.f90": "98bc1a5565e085086f823c5a99fcdb43f0fbbd34e54692c922a245d3b304a14b",
+    "abstract_new.f90": "1579e7873e08fef43d212aa6abcec135054e5a0085a6b3369a77283f9e15724d",
+    "simple_sum.f90": "d14fa857e29a75539c447b23f7c3226a3d552463dbaf8b402defa5f67eb8e774",
 }
 # The paper's files (simple_sum.f90: the first 55 lines of mixed.f90).
 PAPER_HASHES = {

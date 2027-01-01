@@ -4,7 +4,7 @@ module real64_module
 
    abstract interface :: IPrintable
       subroutine output(self)
-         type(itself), intent(in), pass :: self
+         intent(in), pass :: self
       end subroutine output
    end interface IPrintable
 

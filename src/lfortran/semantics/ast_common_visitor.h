@@ -12104,15 +12104,19 @@ public:
                     break;
                 }
             }
-            bool any_already_declared = false;
+            bool any_already_typed = false;
             for (size_t i = 0; i < x.n_syms; i++) {
-                if (x.m_syms[i].m_name &&
-                        current_scope->get_symbol(to_lower(x.m_syms[i].m_name)) != nullptr) {
-                    any_already_declared = true;
-                    break;
+                if (x.m_syms[i].m_name) {
+                    std::string sym_name = to_lower(x.m_syms[i].m_name);
+                    if (current_scope->get_symbol(sym_name) != nullptr &&
+                            symbols_having_only_attributes_without_type.find(sym_name) ==
+                                symbols_having_only_attributes_without_type.end()) {
+                        any_already_typed = true;
+                        break;
+                    }
                 }
             }
-            if (has_pass && !any_already_declared) {
+            if (has_pass && !any_already_typed) {
                 AST::Declaration_t with_itself = x;
                 with_itself.m_vartype = AST::down_cast<AST::decl_attribute_t>(
                     AST::make_AttrType_t(al, x.base.base.loc,
@@ -14946,7 +14950,7 @@ public:
                         ? "the nopass attribute is allowed only on a procedure "
                           "pointer component"
                         : "the pass attribute is allowed only on a procedure pointer "
-                          "component, or as a bare pass on the type(itself) receiver "
+                          "component, or as a bare pass on the receiver "
                           "of a trait message",
                         Level::Error, Stage::Semantic, {
                             Label("", {pass_attribute->base.loc})

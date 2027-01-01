@@ -21,7 +21,7 @@ module cc_traits_protocols_contracts
 
     abstract interface :: IShow
         function code(self) result(c)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: c
         end function code
     end interface IShow
@@ -323,7 +323,7 @@ module cc_traits_protocols_declarations
     ! PASS receiver.
     abstract interface :: ICompare
         function same(self, other) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(itself), intent(in) :: other
             logical                  :: r
         end function same
@@ -549,13 +549,13 @@ module cc_traits_protocols_conflict_contracts
     end interface IAdd
     abstract interface, extends(IAdd) :: ILeft
         function left(self) result(c)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: c
         end function left
     end interface ILeft
     abstract interface, extends(IAdd) :: IRight
         function right(self) result(c)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: c
         end function right
     end interface IRight

@@ -7,7 +7,7 @@ module traits_protocol_static_02_contracts_m
 
     abstract interface :: IKey
         function key(self) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: r
         end function key
     end interface IKey
@@ -17,7 +17,7 @@ module traits_protocol_static_02_contracts_m
             integer, intent(in) :: n
         end initial
         function scaled{IKey :: U}(self, k) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(U), intent(in) :: k
             integer :: r
         end function scaled

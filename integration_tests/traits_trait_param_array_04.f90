@@ -17,7 +17,7 @@ module traits_trait_param_array_04_shapes_m
    implicit none
    abstract interface :: IShape
       function area(self) result(a)
-         type(itself), pass, intent(in) :: self
+         pass, intent(in) :: self
          integer :: a
       end function area
    end interface IShape

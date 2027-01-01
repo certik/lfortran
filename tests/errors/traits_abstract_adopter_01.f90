@@ -5,7 +5,7 @@ module traits_abstract_adopter_01_m
     implicit none
     abstract interface :: IDeferred
         subroutine bump(self)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
         end subroutine bump
     end interface
 

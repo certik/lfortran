@@ -12,7 +12,7 @@ module traits_di_container_05_iprinter
     implicit none
     abstract interface :: IPrinter
         subroutine printout(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end subroutine printout
     end interface
 end module traits_di_container_05_iprinter
@@ -21,7 +21,7 @@ module traits_di_container_05_iwriter
     implicit none
     abstract interface :: IWriter
         subroutine writeout(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end subroutine writeout
     end interface
 end module traits_di_container_05_iwriter
@@ -30,7 +30,7 @@ module traits_di_container_05_ilogger
     implicit none
     abstract interface :: ILogger
         subroutine log(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end subroutine log
     end interface
 end module traits_di_container_05_ilogger
@@ -46,7 +46,7 @@ module traits_di_container_05_iresolver
     implicit none
     abstract interface :: IResolver
         function resolve{AnyTrait :: P}(self) result(res)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(P), allocatable :: res
         end function resolve
     end interface
@@ -57,7 +57,7 @@ module traits_di_container_05_ifactory
     implicit none
     abstract interface :: IFactory
         function create(self, c) result(res)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(IResolver), intent(in) :: c
             class(*), allocatable :: res
         end function create
@@ -90,15 +90,15 @@ module traits_di_container_05_icontainer
     implicit none
     abstract interface, extends(IResolver) :: IContainer
         subroutine register{AnyTrait :: P, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
         subroutine register{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor1{T1, U}) :: ctor
         end subroutine register
         subroutine register{AnyTrait :: P, AnyTrait :: T1, AnyTrait :: T2, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor2{T1, T2, U}) :: ctor
         end subroutine register
     end interface
@@ -109,7 +109,7 @@ module traits_di_container_05_isetup
     implicit none
     abstract interface :: ISetup
         subroutine registration(self, c)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(IContainer), intent(inout) :: c
         end subroutine registration
     end interface

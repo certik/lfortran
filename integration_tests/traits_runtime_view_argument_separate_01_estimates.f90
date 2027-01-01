@@ -4,10 +4,10 @@ module traits_runtime_view_argument_separate_01_estimates_m
     implicit none
     abstract interface :: IEstimates
         subroutine some_method(self)
-            type(itself), pass, intent(inout) :: self
+            pass, target, intent(inout) :: self
         end subroutine some_method
         integer function total(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function total
     end interface
 end module traits_runtime_view_argument_separate_01_estimates_m

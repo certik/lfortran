@@ -15,10 +15,10 @@ module traits_runtime_associate_01_traits
 
     abstract interface :: IValue
         integer function get(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function get
         subroutine set(self, v)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             integer, intent(in) :: v
         end subroutine set
     end interface

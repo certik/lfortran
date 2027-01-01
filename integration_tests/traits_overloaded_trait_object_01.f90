@@ -18,24 +18,24 @@ module traits_overloaded_trait_object_01_m
 
     abstract interface :: IValue
         integer function value(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function value
     end interface IValue
 
     abstract interface :: IContainer
         subroutine register{AnyTrait :: P, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
         subroutine register{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor1{T1, U}) :: ctor
         end subroutine register
     end interface IContainer
 
     abstract interface :: ISetup
         subroutine registration(self, c)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(IContainer), intent(inout) :: c
         end subroutine registration
     end interface ISetup

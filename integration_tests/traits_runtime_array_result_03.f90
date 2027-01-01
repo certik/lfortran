@@ -8,39 +8,39 @@ module traits_runtime_array_result_03_m
     integer :: nvar = 2
     abstract interface :: IMap
         function fixed(self) result(x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8) :: x(3)
         end function fixed
         function first(self, n) result(x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: n
             real(8) :: x(n)
         end function first
         function scaled(self, v, k) result(x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(in) :: v(:)
             real(8), intent(in) :: k
             real(8) :: x(size(v))
         end function scaled
         function table(self, n, m) result(x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: n, m
             integer :: x(0:n-1, m)
         end function table
         function shifted(self, v, k) result(x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: v(:)
             integer, intent(in) :: k
             integer, allocatable :: x(:)
         end function shifted
         function back(n, self) result(x)
             integer, intent(in) :: n
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             integer :: x(n)
         end function back
         function cap(self) result(x)
             import :: nmax
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer :: x(nmax, 2)
         end function cap
         function made(n) result(x)
@@ -48,7 +48,7 @@ module traits_runtime_array_result_03_m
             real(8) :: x(n)
         end function made
         function swapped(self, a) result(x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real, intent(in) :: a(:, :)
             real :: x(size(a, 2), size(a, 1))
         end function swapped

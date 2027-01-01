@@ -1,0 +1,27 @@
+warning: traits are an experimental LFortran extension; use ordinary derived types and procedures for portable Fortran
+  --> tests/errors/continue_compilation_traits_itself_pass.f90:7:5 - 13:68
+   |
+ 7 |        abstract interface :: IBadPass
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+   |
+13 |        ! 2. Rejected: explicit type(itself) split from pass attribute.
+   | ...^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ LFortran extension
+
+semantic error: passed-object dummy argument 'self' of trait message 'get' must not have an explicit type declaration; omit 'type(itself)'
+ --> tests/errors/continue_compilation_traits_itself_pass.f90:9:13
+  |
+9 |             type(itself), pass, intent(in) :: self
+  |             ^^^^^^^^^^^^ 
+
+semantic error: Attribute declaration not supported
+  --> tests/errors/continue_compilation_traits_itself_pass.f90:17:13
+   |
+17 |             pass :: self
+   |             ^^^^^^^^^^^^ 
+
+semantic error: passed-object dummy argument 'self' of trait message 'get_split' must not have an explicit type declaration; omit 'type(itself)'
+  --> tests/errors/continue_compilation_traits_itself_pass.f90:16:13
+   |
+16 |             type(itself), intent(in) :: self
+   |             ^^^^^^^^^^^^ 

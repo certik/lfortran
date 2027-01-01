@@ -10,7 +10,7 @@ module solver_mod
  
    abstract interface :: ISolver
       subroutine integrate(self,rhs,neqn,y,t,tout,relerr,abserr,iflag)
-         type(itself), pass, intent(inout) :: self
+         pass, intent(inout) :: self
          class(IRhsFunc), intent(in)       :: rhs
          integer                           :: neqn, iflag
          real(8)                           :: t, tout, relerr, abserr

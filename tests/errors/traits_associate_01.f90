@@ -4,7 +4,7 @@ module traits_associate_01_m
     implicit none
     abstract interface :: IValue
         integer function get(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function get
     end interface
 

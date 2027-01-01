@@ -10,7 +10,7 @@ module traits_runtime_component_allocate_01_trait
 
     abstract interface :: ISomeTrait
         integer function get(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function get
     end interface
 

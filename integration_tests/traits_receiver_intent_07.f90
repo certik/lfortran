@@ -21,20 +21,20 @@ module traits_receiver_intent_07_contracts_m
     end interface IMember
     abstract interface :: IMeter
         integer function record{IMember :: T}(self, x)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             type(T), intent(in) :: x(:)
         end function
         function peak{IMember :: T}(x, self) result(s)
             type(T), intent(in) :: x(:)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T) :: s
         end function
         integer function forget{IMember :: T}(self, x)
-            type(itself), intent(out), pass :: self
+            intent(out), pass :: self
             type(T), intent(in) :: x
         end function
         integer function calls(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface IMeter
     abstract interface :: INumeric
@@ -48,20 +48,20 @@ module traits_receiver_intent_07_contracts_m
     end interface INumeric
     abstract interface :: IAccumulator
         integer function add_all{INumeric :: T}(self, x)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             type(T), intent(in) :: x(:)
         end function
         function sum_of{INumeric :: T}(self, x) result(s)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(T) :: s
         end function
         integer function restart{INumeric :: T}(self, x)
-            type(itself), intent(out), pass :: self
+            intent(out), pass :: self
             type(T), intent(in) :: x(:)
         end function
         integer function seen(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface IAccumulator
 end module traits_receiver_intent_07_contracts_m

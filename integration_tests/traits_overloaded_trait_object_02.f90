@@ -10,17 +10,17 @@ module traits_overloaded_trait_object_02_m
 
     abstract interface :: IMarker
         integer function tag(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function tag
     end interface IMarker
 
     abstract interface :: ICounter
         integer function bump{AnyTrait :: P}(self, x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: x
         end function bump
         integer function bump{AnyTrait :: P}(self, x, y)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: x, y
         end function bump
     end interface ICounter

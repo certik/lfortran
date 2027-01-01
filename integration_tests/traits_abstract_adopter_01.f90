@@ -13,15 +13,15 @@ module traits_abstract_adopter_01_m
 
     abstract interface :: IDeferred
         function method2(self) result(res)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real :: res
         end function method2
         subroutine bump(self, by)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             real, intent(in) :: by
         end subroutine bump
         integer function kind_of(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function kind_of
     end interface
 

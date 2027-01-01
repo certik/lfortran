@@ -4,7 +4,7 @@ module traits_runtime_inspection_01_m
     implicit none
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface, extends(IValue) :: IChild
@@ -35,19 +35,19 @@ module traits_runtime_inspection_01_m
     end implements
 contains
     integer function left_value(self)
-        type(LeftTwin), intent(in) :: self
+        class(LeftTwin), intent(in) :: self
         left_value = self%payload
     end function
     integer function right_value(self)
-        type(RightTwin), intent(in) :: self
+        class(RightTwin), intent(in) :: self
         right_value = self%payload
     end function
     integer function leaf_value(self)
-        type(Leaf), intent(in) :: self
+        class(Leaf), intent(in) :: self
         leaf_value = self%payload
     end function
     integer function unrelated_value(self)
-        type(Unrelated), intent(in) :: self
+        class(Unrelated), intent(in) :: self
         unrelated_value = self%payload
     end function
     integer function identity(object)

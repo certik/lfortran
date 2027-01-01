@@ -3,7 +3,7 @@ module traits_sealed_separate_01_my_type
 
     abstract interface :: ITrait
         function get_val(self) result(r)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer :: r
         end function get_val
     end interface

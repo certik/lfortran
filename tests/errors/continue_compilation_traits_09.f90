@@ -4,7 +4,7 @@ module traits_instance_extends_base
     implicit none
     abstract interface :: ISum
         integer function total(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     type, implements(ISum) :: Leaf

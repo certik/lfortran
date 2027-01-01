@@ -5,7 +5,7 @@ module traits_runtime_array_result_05_m
     implicit none
     abstract interface :: IMyTrait
         function method(self, n) result(a)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: n
             real(8), allocatable :: a(:)
         end function method

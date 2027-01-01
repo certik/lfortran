@@ -28,24 +28,24 @@ module traits_trait_param_03_m
 
     abstract interface :: IRegistry
         subroutine add{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor1{T1,U})            :: ctor
         end subroutine add
         subroutine add_plain{AnyTrait :: P, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor0{U})               :: ctor
         end subroutine add_plain
     end interface
 
     abstract interface :: IClient
         integer function serve(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function serve
     end interface IClient
 
     abstract interface :: ILogger
         integer function level(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function level
     end interface ILogger
 

@@ -1,7 +1,7 @@
 module traits_component_boundary_types
     abstract interface :: IValue
         pure integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     type :: Seed
@@ -57,7 +57,7 @@ module traits_numeric_runtime_boundary_contracts
     end interface IOtherNumeric
     abstract interface :: ISum
         function sum{INumeric :: T}(self, x) result(s)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(T)             :: s
         end function sum
@@ -91,12 +91,12 @@ module traits_numeric_runtime_boundary_mixed
     implicit none
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface IValue
     abstract interface :: IMixedBinders
         function apply{INumeric :: T, IValue :: V}(self, x, w) result(s)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(V), intent(in) :: w
             type(T)             :: s
@@ -104,13 +104,13 @@ module traits_numeric_runtime_boundary_mixed
     end interface IMixedBinders
     abstract interface :: ISubroutineMember
         subroutine total{INumeric :: T}(self, x)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
         end subroutine total
     end interface ISubroutineMember
     abstract interface :: IMutableMember
         function sum{INumeric :: T}(self, x) result(s)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(inout) :: x(:)
             type(T)                :: s
         end function sum
@@ -131,13 +131,13 @@ module traits_numeric_runtime_boundary_surface
     implicit none
     abstract interface :: IAllocatableArray
         integer function count(self, x)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, allocatable, intent(in) :: x(:)
         end function count
     end interface IAllocatableArray
     abstract interface :: ICharacterResult
         function name(self) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             character(len=:), allocatable :: r
         end function name
     end interface ICharacterResult
@@ -156,7 +156,7 @@ module traits_numeric_runtime_boundary_values
     implicit none
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface IValue
     type :: Unrelated
@@ -188,7 +188,7 @@ module traits_numeric_runtime_boundary_bounds
     abstract interface :: IBounded
         function count(self, n, a) result(r)
             import :: Bounds
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(Bounds), intent(in) :: n
             integer, intent(in) :: a(n%extent(1))
             integer :: r
@@ -417,7 +417,7 @@ module traits_generic_override_open
     implicit none
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     type :: Holder
@@ -447,14 +447,14 @@ module traits_generic_extends_base
     implicit none
     abstract interface :: ISum
         integer function total(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface, extends(ISum) :: IFastSum
     end interface
     abstract interface :: IOther
         integer function other(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     type, implements(ISum) :: Leaf
@@ -545,7 +545,7 @@ module traits_runtime_generic_subroutine_boundary
     implicit none
     abstract interface :: IOpenSub
         subroutine run{T}(self, x)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x
         end subroutine run
     end interface

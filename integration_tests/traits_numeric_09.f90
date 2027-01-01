@@ -30,7 +30,7 @@ module traits_numeric_09_shadow_m
     implicit none
     abstract interface :: integer
         function value(self) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: r
         end function
     end interface

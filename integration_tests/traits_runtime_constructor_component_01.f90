@@ -7,10 +7,10 @@ module traits_runtime_constructor_component_01_m
     integer :: finals = 0
     abstract interface :: ICount
         integer function get(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
         subroutine bump(self)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
         end subroutine
     end interface
     type :: Counter

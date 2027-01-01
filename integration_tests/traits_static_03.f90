@@ -3,7 +3,7 @@ module traits_static_03_m
 
     abstract interface :: IBoxOps
         subroutine report(self, label, out)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             character(*), intent(in) :: label
             integer, intent(out) :: out
         end subroutine report

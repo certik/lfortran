@@ -34,7 +34,7 @@ module traits_protocol_01_contracts_m
 
     abstract interface :: IShow
         function code(self) result(c)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: c
         end function code
     end interface IShow

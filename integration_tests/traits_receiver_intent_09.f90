@@ -23,10 +23,10 @@ module traits_receiver_intent_09_m
     type(c_ptr) :: expected = c_null_ptr
     abstract interface :: IReset
         integer function level(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
         subroutine reset(self, start)
-            type(itself), intent(out), target, pass :: self
+            intent(out), target, pass :: self
             integer, intent(in) :: start
         end subroutine
     end interface

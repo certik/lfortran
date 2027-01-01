@@ -13,10 +13,10 @@ module traits_runtime_array_component_01_mod
 
     abstract interface :: ITrait
         integer function get(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function get
         subroutine set(self, v)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             integer, intent(in) :: v
         end subroutine set
     end interface

@@ -3,7 +3,7 @@ module traits_runtime_combination_01_contracts_m
     implicit none
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), target, pass :: self
+            intent(in), target, pass :: self
         end function
     end interface
     abstract interface :: ILabel
@@ -12,7 +12,7 @@ module traits_runtime_combination_01_contracts_m
     end interface
     abstract interface :: IScale
         integer function scaled(self, factor)
-            type(itself), intent(in), target, pass :: self
+            intent(in), target, pass :: self
             integer, intent(in) :: factor
         end function
     end interface
@@ -22,7 +22,7 @@ module traits_runtime_combination_01_contracts_m
     end interface
     abstract interface :: IAlias
         integer function value(self)
-            type(itself), intent(in), target, pass :: self
+            intent(in), target, pass :: self
         end function
     end interface
     abstract interface, extends(IScale + ILeft + IRight + ILabel + IAlias) :: IRich

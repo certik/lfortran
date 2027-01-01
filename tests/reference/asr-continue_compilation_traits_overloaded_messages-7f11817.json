@@ -2,7 +2,7 @@
     "basename": "asr-continue_compilation_traits_overloaded_messages-7f11817",
     "cmd": "lfortran --semantics-only --continue-compilation --no-color {infile}",
     "infile": "tests/errors/continue_compilation_traits_overloaded_messages.f90",
-    "infile_hash": "4d52629fd96c0415a48ce9a5f5a689a29d7c482c087b49cd92f32860",
+    "infile_hash": "d29ca3448ee69e18bd98fd50748aab9590b3d302450b03061e7e9e67",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,

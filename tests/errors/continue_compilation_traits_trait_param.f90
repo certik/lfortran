@@ -6,19 +6,19 @@ module continue_compilation_traits_trait_param_m0
     implicit none
     abstract interface :: IShow
         integer function code(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function code
     end interface IShow
 
     abstract interface :: IOther
         subroutine other(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end subroutine other
     end interface IOther
 
     abstract interface :: IResolver
         function resolve{AnyTrait :: P}(self) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             class(P), allocatable :: res
         end function resolve
     end interface IResolver
@@ -173,7 +173,7 @@ module continue_compilation_traits_trait_param_m11
     ! numeric or logical other arguments, not with a class(P) argument.
     abstract interface :: IAccept
         logical function accept{AnyTrait :: P}(self, x)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             class(P), intent(in) :: x
         end function accept
     end interface IAccept
@@ -206,7 +206,7 @@ module continue_compilation_traits_trait_param_m14
     implicit none
     abstract interface :: IPair
         integer function pair{AnyTrait :: P, AnyTrait :: Q}(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function pair
     end interface IPair
 contains

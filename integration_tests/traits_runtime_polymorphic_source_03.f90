@@ -8,10 +8,10 @@ module traits_runtime_polymorphic_source_03_m
         end function
         subroutine put(k, self)
             integer, intent(in) :: k
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
         end subroutine
         character(len=3) function tag(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     type, implements(IOps) :: A

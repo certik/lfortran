@@ -26,18 +26,18 @@ module traits_runtime_generic_05_m
 
     abstract interface :: IOrbitStepper
         subroutine step{IRealMulti :: R}(self, dt, x)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             type(R), intent(in) :: dt
             type(R), intent(inout) :: x
         end subroutine step
         integer function get_count(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function get_count
     end interface
 
     abstract interface :: IArrayAccum
         subroutine sum_into{INumSub :: T}(self, arr, total)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: arr(:)
             type(T), intent(out) :: total
         end subroutine sum_into

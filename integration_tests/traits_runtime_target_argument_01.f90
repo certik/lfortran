@@ -16,12 +16,12 @@ module traits_runtime_target_argument_01_traits
     abstract interface :: ITargetTrait
         subroutine method(self, a)
             import :: Point
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             real(8), target, intent(in) :: a(:)
         end subroutine method
         subroutine points(self, p)
             import :: Point
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             type(Point), target, intent(inout) :: p(:)
         end subroutine points
     end interface

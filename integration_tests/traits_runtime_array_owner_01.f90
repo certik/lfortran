@@ -15,17 +15,17 @@ module traits_runtime_array_owner_01_traits
 
     abstract interface :: ITraitOne
         integer function get(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function get
         subroutine set(self, v)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             integer, intent(in) :: v
         end subroutine set
     end interface
 
     abstract interface :: ITraitTwo
         subroutine method(self, arr)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(ITraitOne), allocatable, intent(out) :: arr(:)
         end subroutine method
     end interface

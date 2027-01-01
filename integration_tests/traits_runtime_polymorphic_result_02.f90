@@ -22,54 +22,54 @@ module traits_runtime_polymorphic_result_02_m
 
     abstract interface :: IMake
         function count(self, n) result(r)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: n
             integer, allocatable :: r
         end function count
         function ratio(self) result(r)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), allocatable :: r
         end function ratio
         function word(self) result(r)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             character(:), allocatable :: r
         end function word
         function one(self) result(r)
             import :: Base
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             type(Base) :: r
         end function one
         function boxed(self) result(r)
             import :: Base
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             type(Base), allocatable :: r
         end function boxed
         function bag(self) result(r)
             import :: Bag
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             type(Bag) :: r
         end function bag
         function poly(self, n) result(r)
             import :: Base
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: n
             class(Base), allocatable :: r
         end function poly
         function many(self, n) result(r)
             import :: Base
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: n
             type(Base), allocatable :: r(:)
         end function many
         function fixed(self, n) result(r)
             import :: Base
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: n
             type(Base) :: r(n)
         end function fixed
         function polys(self, n) result(r)
             import :: Base
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: n
             class(Base), allocatable :: r(:)
         end function polys

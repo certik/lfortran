@@ -12,7 +12,7 @@ module traits_runtime_borrow_04_m
     integer :: finalized = 0
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), target, pass :: self
+            intent(in), target, pass :: self
         end function
     end interface
     type :: Cell

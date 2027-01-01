@@ -13,7 +13,7 @@ module traits_runtime_view_argument_separate_01_a_m
     end type Coeffs
     implements ICoeffs :: Coeffs
         procedure, pass :: update => a_update
-        procedure, pass :: blend => a_blend
+        procedure, pass(self) :: blend => a_blend
     end implements
 
     type :: Tally
@@ -34,10 +34,10 @@ contains
         end do
     end subroutine a_update
 
-    integer function a_blend(self, estimates, weight)
-        class(Coeffs), intent(in) :: self
+    integer function a_blend(estimates, weight, self)
         class(IEstimates), intent(inout) :: estimates
         integer, intent(in) :: weight
+        class(Coeffs), intent(in) :: self
         call estimates%some_method()
         a_blend = weight * estimates%total() + self%updates
     end function a_blend

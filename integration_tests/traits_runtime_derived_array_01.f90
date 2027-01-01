@@ -31,11 +31,11 @@ module traits_runtime_derived_array_01_traits
 
     abstract interface :: ITrait1
         subroutine method1(self, arr)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             class(AbsType), intent(inout) :: arr(:)
         end subroutine method1
         integer function total(self, arr, fixed, grown)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             type(Leaf), intent(in) :: arr(:)
             type(Leaf), intent(in) :: fixed(2)
             type(Leaf), allocatable, intent(inout) :: grown(:)
@@ -44,11 +44,11 @@ module traits_runtime_derived_array_01_traits
 
     abstract interface :: ITrait2
         subroutine method2(self, obj)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(ITrait1), allocatable, intent(out) :: obj
         end subroutine method2
         subroutine make_leaf(self, item)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(AbsType), allocatable, intent(out) :: item
         end subroutine make_leaf
     end interface

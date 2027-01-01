@@ -14,7 +14,7 @@ module traits_associated_02_traits_m
     abstract interface :: IAppendable
         type :: Element
         subroutine append(self, item)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             type(Element), intent(in) :: item
         end subroutine append
     end interface IAppendable

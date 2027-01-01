@@ -13,14 +13,14 @@ module continue_compilation_traits_procedure_argument_m
     abstract interface :: IApply
         integer function apply(self, f)
             import
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             procedure(iunary), pointer, intent(in) :: f
         end function
     end interface
     abstract interface :: ICall
         integer function call_with(self, f)
             import
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             procedure(iunary) :: f
         end function
     end interface

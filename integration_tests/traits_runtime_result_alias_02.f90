@@ -11,20 +11,20 @@ module traits_runtime_result_alias_02_m
     end type
     abstract interface :: IGet
         function get(self) result(r)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), allocatable :: r
         end function
         function tag(self) result(r)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             character(len=:), allocatable :: r
         end function
         function make_box(self) result(r)
             import :: Box
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             type(Box), allocatable :: r
         end function
         function grow(self) result(r)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), allocatable :: r(:)
         end function
     end interface

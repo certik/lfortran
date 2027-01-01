@@ -9,7 +9,7 @@ module traits_generic_type_extends_04_traits
    end interface INum
    abstract interface :: ISum
       function sum{INum :: T}(self, x) result(s)
-         type(itself), intent(in), pass :: self
+         intent(in), pass :: self
          type(T), intent(in) :: x(:)
          type(T) :: s
       end function sum

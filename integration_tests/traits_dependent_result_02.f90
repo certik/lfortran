@@ -3,12 +3,12 @@ module traits_dependent_result_02_m
 
     abstract interface :: IValues
         pure function values(self, n) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: n
             integer :: r(n)
         end function
         pure function shifted_values(self, offset, n, zinput) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: offset, n, zinput(n)
             integer :: r(n)
         end function

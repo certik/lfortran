@@ -5,12 +5,12 @@ module traits_runtime_conformance_query_04_contracts
     implicit none
     abstract interface :: ILabel
         integer function label(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface, extends(ILabel) :: IRich
         integer function rich(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
 end module

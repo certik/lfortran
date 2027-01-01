@@ -37,10 +37,10 @@ import traits_paper_functional as paper  # noqa: E402
 
 # The split maps beside the fixtures are pinned like the fixtures themselves.
 SPLIT_HASHES = {
-    "static": "8ab5c7a41eb95d311b88f1985417f653431765aeeb1b62102dce2f2d7549dad2",
-    "overloading": "080c71411041b18408c898ffb8715d8e946ccddd40da117953d22ef7b3273cc5",
-    "vector": "6bce3cc1bc1f51e4cc55325206972603f90c7af53c7b5b9fc531d1bf2d0dc80b",
-    "ocp": "bde6d3b82b01944a07ca2ba5792091bec0758d569f4a58dbce2eebdcc232160f",
+    "static": "b3d2c2302a26ea0e10b92e6456253739d63049e2fc64070e63bfe8435ba3367c",
+    "overloading": "d74a2dab890ca048908ca1e28c154196e3cb5bc37709f123a68445221d1e34f3",
+    "vector": "36518c30a7c20a9b63a6b62ec4df6383b5f427bef088cc8f1a31c4bfa78a6a20",
+    "ocp": "2e46bce8ad6ee2b07554ca5976a6acd7194732285f663054d5a7b6bd43c4a89d",
 }
 # Every library unit of a split has a role; see the module docstring.
 ROLES = {

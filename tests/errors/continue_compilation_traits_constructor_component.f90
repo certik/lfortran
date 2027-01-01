@@ -4,12 +4,12 @@ module traits_constructor_component_error_types
     implicit none
     abstract interface :: IA
         integer function geta(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface :: IB
         integer function getb(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     type :: A

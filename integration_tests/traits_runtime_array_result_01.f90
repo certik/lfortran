@@ -5,7 +5,7 @@ module traits_runtime_array_result_01_m
     implicit none
     abstract interface :: ISamples
         function samples(self) result(x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), allocatable :: x(:)
         end function samples
     end interface

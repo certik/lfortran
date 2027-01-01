@@ -1,7 +1,7 @@
 module traits_component_body_error_types
     abstract interface :: IValue
         pure integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     type :: Seed
@@ -102,7 +102,7 @@ module traits_component_body_error_pure_generic
     use traits_component_body_error_types
     abstract interface :: ITagged
         integer function tag(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     implements ITagged :: Holder
@@ -283,7 +283,7 @@ module traits_component_body_error_pure_generic_forward
     use traits_component_body_error_types
     abstract interface :: IHeld
         integer function held(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     implements IHeld :: Holder
@@ -365,7 +365,7 @@ module traits_conformance_query_error_m
     implicit none
     abstract interface :: ICounter
         subroutine bump(self)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
         end subroutine
     end interface
     abstract interface :: INumeric

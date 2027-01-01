@@ -14,29 +14,29 @@ module traits_runtime_elemental_03_m
 
     abstract interface :: IFloors
         elemental function pfloor(self, p) result(res)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(in) :: p
             real(8) :: res
         end function pfloor
         elemental function blend(self, a, b) result(res)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(in) :: a, b
             real(8) :: res
         end function blend
         elemental logical function above(self, p)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(in) :: p
         end function above
         elemental integer function bucket(self, p)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(in) :: p
         end function bucket
         elemental subroutine raise(self, x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(inout) :: x
         end subroutine raise
         elemental subroutine combine(self, a, b, c)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(in) :: a, b
             real(8), intent(out) :: c
         end subroutine combine

@@ -4,7 +4,7 @@ module traits_runtime_owning_08_m
     integer :: part_values = 0, leaf_values = 0, final_order = 0
     abstract interface :: IValue
         function value(self) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: r
         end function
     end interface

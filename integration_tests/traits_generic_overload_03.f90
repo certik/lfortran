@@ -29,11 +29,11 @@ module traits_generic_overload_03_m
     ! The two overloads in one order ...
     abstract interface :: IA
         subroutine register{AnyTrait :: P, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor0{U})               :: ctor
         end subroutine register
         subroutine register{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor1{T1,U})            :: ctor
         end subroutine register
     end interface
@@ -41,11 +41,11 @@ module traits_generic_overload_03_m
     ! ... and in the other, with other parameter names.
     abstract interface :: IB
         subroutine register{AnyTrait :: Q, AnyTrait :: S, Q :: V}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor1{S,V})             :: ctor
         end subroutine register
         subroutine register{AnyTrait :: Q, Q :: V}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor0{V})               :: ctor
         end subroutine register
     end interface
@@ -53,7 +53,7 @@ module traits_generic_overload_03_m
     ! One of them.
     abstract interface :: IOne
         subroutine register{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor1{T1,U})            :: ctor
         end subroutine register
     end interface
@@ -61,7 +61,7 @@ module traits_generic_overload_03_m
     ! An overload of an inherited message.
     abstract interface, extends(IOne) :: IBoth
         subroutine register{AnyTrait :: P, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor0{U})               :: ctor
         end subroutine register
     end interface
@@ -69,10 +69,10 @@ module traits_generic_overload_03_m
     ! Overloaded functions.
     abstract interface :: IGet
         integer function get{AnyTrait :: P}(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function get
         integer function get{AnyTrait :: P}(self, n)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in)            :: n
         end function get
     end interface
@@ -80,14 +80,14 @@ module traits_generic_overload_03_m
     ! A message that is not overloaded.
     abstract interface :: IAdd
         subroutine add{AnyTrait :: P, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor0{U})               :: ctor
         end subroutine add
     end interface
 
     abstract interface :: IClient
         integer function serve(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function serve
     end interface IClient
 

@@ -2,7 +2,7 @@ module traits_allocatable_interface_01_m
     implicit none
     abstract interface :: ISetup
         subroutine fill(self, data)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real, allocatable, intent(out) :: data(:,:)
         end subroutine
     end interface

@@ -44,13 +44,13 @@ module traits_generic_overload_04_m
 
     abstract interface :: IClient
         integer function serve(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function serve
     end interface IClient
 
     abstract interface :: IStore
         integer function put(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function put
     end interface IStore
 

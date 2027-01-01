@@ -30,25 +30,25 @@ module traits_runtime_constructor_component_separate_01_provider_m
     end implements
 contains
     real function circle_area(self)
-        type(Circle), intent(in) :: self
+        class(Circle), intent(in) :: self
         circle_area = 3 * self%r**2
     end function
     subroutine circle_scale(self, f)
-        type(Circle), intent(inout) :: self
+        class(Circle), intent(inout) :: self
         real, intent(in) :: f
         self%r = self%r * f
     end subroutine
     real function square_area(self)
-        type(Square), intent(in) :: self
+        class(Square), intent(in) :: self
         square_area = self%side**2
     end function
     subroutine square_scale(self, f)
-        type(Square), intent(inout) :: self
+        class(Square), intent(inout) :: self
         real, intent(in) :: f
         self%side = self%side * f
     end subroutine
     function square_name(self) result(res)
-        type(Square), intent(in) :: self
+        class(Square), intent(in) :: self
         character(len=:), allocatable :: res
         res = self%label
     end function

@@ -5,36 +5,36 @@ module traits_runtime_array_result_02_m
     implicit none
     abstract interface :: IShapes
         function grid(self, m) result(x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: m
             integer(8), allocatable :: x(:,:)
         end function
         function waves(self) result(z)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             complex(4), allocatable :: z(:)
         end function
         function flags(self) result(b)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             logical, allocatable :: b(:)
         end function
         function names(self) result(c)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             character(len=3), allocatable :: c(:)
         end function
         function cube(self) result(r)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(4), allocatable :: r(:,:,:)
         end function
         function bytes(self) result(b)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer(1), allocatable :: b(:)
         end function
         function pairs(self) result(z)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             complex(8), allocatable :: z(:,:)
         end function
         function bits(self) result(l)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             logical(1), allocatable :: l(:)
         end function
     end interface

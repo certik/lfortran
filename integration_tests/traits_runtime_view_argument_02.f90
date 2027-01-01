@@ -11,27 +11,27 @@ module traits_runtime_view_argument_02_m
 
     abstract interface :: IEstimates
         subroutine some_method(self)
-            type(itself), pass, target, intent(inout) :: self
+            pass, target, intent(inout) :: self
         end subroutine some_method
         integer function total(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function total
     end interface
 
     abstract interface :: ICoeffs
         subroutine update(self, estimates)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             class(IEstimates), intent(inout) :: estimates
         end subroutine update
         subroutine feed(estimates, self)
             class(IEstimates), intent(inout) :: estimates
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end subroutine feed
     end interface
 
     abstract interface :: IRunner
         integer function run{ICoeffs :: T}(self, coeffs, x) result(r)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             type(T), intent(in) :: coeffs
             integer, intent(in) :: x
         end function run

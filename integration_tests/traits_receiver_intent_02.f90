@@ -15,14 +15,14 @@ module traits_receiver_intent_02_m
     abstract interface :: IScale
         subroutine scale(factor, this)
             integer, intent(in) :: factor
-            type(itself), intent(inout), pass :: this
+            intent(inout), pass :: this
         end subroutine
         integer function weighted(weight, offset, obj)
             integer, intent(in) :: weight, offset
-            type(itself), intent(in), pass :: obj
+            intent(in), pass :: obj
         end function
         subroutine shift(self, by, total)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             integer, intent(in) :: by
             integer, intent(out) :: total
         end subroutine
@@ -30,7 +30,7 @@ module traits_receiver_intent_02_m
             integer, intent(in) :: base
         end function
         integer function current(at)
-            type(itself), intent(in), pass :: at
+            intent(in), pass :: at
         end function
     end interface
     type :: Linear

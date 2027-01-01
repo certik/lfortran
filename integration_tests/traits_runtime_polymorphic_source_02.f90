@@ -9,11 +9,11 @@ module traits_runtime_polymorphic_source_02_m
     integer :: euler_finals = 0, traced_finals = 0
     abstract interface :: IStep
         subroutine step(self, y)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             real(8), intent(inout) :: y
         end subroutine
         integer function count(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
 

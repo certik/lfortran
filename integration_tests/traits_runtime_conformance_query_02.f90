@@ -5,22 +5,22 @@ module traits_runtime_conformance_query_02_m
     implicit none
     abstract interface :: IParent
         integer function p(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface, extends(IParent) :: IChild
         integer function c(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface :: IOther
         integer function o(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface :: IUnrelated
         integer function u(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     type, implements(IChild) :: TChild

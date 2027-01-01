@@ -2,7 +2,7 @@
     "basename": "asr-traits_numeric_09-c25650a",
     "cmd": "lfortran --show-asr --no-color {infile} -o {outfile}",
     "infile": "tests/../integration_tests/traits_numeric_09.f90",
-    "infile_hash": "1d50f4ad8862fae6765d7793962aebc12123246f65b69d02e43c20a3",
+    "infile_hash": "e9fbd7e247f934cf7bea3a2bcaf01d03ed128e554b73ff9f2f824fec",
     "outfile": null,
     "outfile_hash": null,
     "stdout": "asr-traits_numeric_09-c25650a.stdout",

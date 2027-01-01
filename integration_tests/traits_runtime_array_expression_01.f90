@@ -5,7 +5,7 @@ module traits_runtime_array_expression_01_m
     implicit none
     abstract interface :: ITotal
         function total(self, z) result(r)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(in) :: z(:)
             real(8) :: r
         end function total

@@ -18,11 +18,11 @@ module traits_overloaded_trait_object_03_interfaces
 
     abstract interface :: IContainer
         subroutine register{AnyTrait :: P, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
         subroutine register{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor1{T1, U}) :: ctor
         end subroutine register
     end interface

@@ -5,10 +5,10 @@ module traits_submodule_binding_01_m
     implicit none
     abstract interface :: IAccount
         integer function balance(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
         subroutine deposit(self, amount)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             integer, intent(in) :: amount
         end subroutine
     end interface

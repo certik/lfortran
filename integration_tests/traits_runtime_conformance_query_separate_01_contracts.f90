@@ -5,21 +5,21 @@ module traits_runtime_conformance_query_separate_01_contracts
     implicit none
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface :: ILabel
         integer function label(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface, extends(IValue) :: IScaled
         integer function scaled(self, k)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: k
         end function
         subroutine grow(self, by)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             integer, intent(in) :: by
         end subroutine
     end interface

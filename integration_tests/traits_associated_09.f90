@@ -3,11 +3,11 @@ module traits_associated_09_m
     abstract interface :: ISubject
         type :: ObsType
         subroutine registerObserver(self, obs)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             type(ObsType), intent(in) :: obs
         end subroutine
         function observer(self) result(obs)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             type(ObsType) :: obs
         end function
     end interface

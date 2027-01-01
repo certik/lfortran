@@ -3,12 +3,12 @@ module traits_runtime_component_13_m
     integer :: finals = 0, final_sum = 0
     abstract interface :: IValue
         pure integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface :: ITagged
         integer function tag(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     type :: Payload

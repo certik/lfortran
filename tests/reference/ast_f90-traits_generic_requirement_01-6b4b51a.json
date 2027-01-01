@@ -2,11 +2,11 @@
     "basename": "ast_f90-traits_generic_requirement_01-6b4b51a",
     "cmd": "lfortran --show-ast-f90 --no-indent --no-color {infile}",
     "infile": "tests/../integration_tests/traits_generic_requirement_01.f90",
-    "infile_hash": "278319a7885518c654afba8c425d820f4b63db9d5344160b8549695f",
+    "infile_hash": "d8271c29519e5b634e44e212a93751e63ef14e4b48dba51aebf0e876",
     "outfile": null,
     "outfile_hash": null,
     "stdout": "ast_f90-traits_generic_requirement_01-6b4b51a.stdout",
-    "stdout_hash": "85b2e11c7ffa06eb294b1007bc1a608646a9a471537596a56ccbf51d",
+    "stdout_hash": "7e9ac6642b9a05661e9ad007f281560a1e64b5d183197d4f79aed2f8",
     "stderr": null,
     "stderr_hash": null,
     "returncode": 0

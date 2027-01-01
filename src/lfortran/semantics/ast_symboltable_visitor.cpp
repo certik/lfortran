@@ -5925,8 +5925,30 @@ public:
         std::string description = "the receiver '" + std::string(receiver->m_name) +
             "' of trait message '" + requirement + "'";
         const Location &loc = receiver->base.base.loc;
+        // Passed-object dummy arguments in abstract trait procedures must not
+        // carry an explicit type declaration; they are declared with `pass`.
+        for (size_t i = 0; i < n_items; i++) {
+            if (!AST::is_a<AST::Declaration_t>(*items[i])) continue;
+            auto *declaration = AST::down_cast<AST::Declaration_t>(items[i]);
+            if (!declaration->m_vartype) continue;
+            for (size_t j = 0; j < declaration->n_syms; j++) {
+                const AST::var_sym_t &symbol = declaration->m_syms[j];
+                if (!symbol.m_name || to_lower(symbol.m_name) != receiver->m_name) continue;
+                if (ASRUtils::contains_trait_itself(receiver->m_type)) {
+                    trait_error("passed-object dummy argument '" + std::string(receiver->m_name) +
+                        "' of trait message '" + requirement +
+                        "' must not have an explicit type declaration; omit 'type(itself)'",
+                        declaration->m_vartype->base.loc);
+                } else {
+                    trait_error("passed-object dummy argument '" + std::string(receiver->m_name) +
+                        "' of trait message '" + requirement +
+                        "' must not have an explicit type declaration; declare it with 'pass' only",
+                        declaration->m_vartype->base.loc);
+                }
+            }
+        }
         if (!ASRUtils::contains_trait_itself(receiver->m_type)) {
-            trait_error(description + " must be declared type(itself)", loc);
+            trait_error(description + " must not have an explicit type declaration", loc);
         }
         // Every statement of the message that names the receiver gives it
         // attributes, the PASS declaration as well as separate attribute
@@ -6444,7 +6466,7 @@ public:
                         trait_error("type(itself) dummy argument '" +
                             std::string(unmarked->m_name) + "' of trait message '" +
                             message + "' is not its receiver: the receiver "
-                            "is declared with the pass attribute, `type(itself), pass :: " +
+                            "is declared with the pass attribute, `pass :: " +
                             std::string(unmarked->m_name) + "`; other uses of type(itself) "
                             "in a message are not implemented yet", item->base.loc);
                     }
@@ -7637,7 +7659,7 @@ public:
         if (!required_receiver && !binding.m_is_nopass) {
             trait_error("trait message '" + required_name +
                 "' has no receiver, so its binding must be nopass; a receiver is "
-                "declared in the message as `type(itself), pass :: object`", loc);
+                "declared in the message as `pass :: object`", loc);
         }
         if (!binding.m_is_nopass) {
             if (!binding.m_self_argument && procedure->n_args > 0) {

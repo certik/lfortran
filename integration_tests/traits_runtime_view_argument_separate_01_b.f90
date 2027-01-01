@@ -11,41 +11,41 @@ module traits_runtime_view_argument_separate_01_b_m
         integer :: updates = 0
     end type Coeffs
     implements ICoeffs :: Coeffs
-        procedure, pass(me) :: blend => b_blend
-        procedure, pass(me) :: update => b_update
+        procedure, pass(self) :: blend => b_blend
+        procedure, pass(self) :: update => b_update
     end implements
 
     type :: Tally
         integer :: n = 0
     end type Tally
     implements IEstimates :: Tally
-        procedure, pass(it) :: total => b_total
-        procedure, pass(it) :: some_method => b_step
+        procedure, pass(self) :: total => b_total
+        procedure, pass(self) :: some_method => b_step
     end implements
 contains
-    subroutine b_update(estimates, me)
+    subroutine b_update(self, estimates)
+        class(Coeffs), intent(inout) :: self
         class(IEstimates), intent(inout) :: estimates
-        class(Coeffs), intent(inout) :: me
-        me%updates = me%updates + 1
+        self%updates = self%updates + 1
         call estimates%some_method()
     end subroutine b_update
 
-    integer function b_blend(estimates, weight, me)
+    integer function b_blend(estimates, weight, self)
         class(IEstimates), intent(inout) :: estimates
         integer, intent(in) :: weight
-        class(Coeffs), intent(in) :: me
-        b_blend = weight + estimates%total() + 1000 * me%updates
+        class(Coeffs), intent(in) :: self
+        b_blend = weight + estimates%total() + 1000 * self%updates
         call estimates%some_method()
     end function b_blend
 
-    subroutine b_step(it)
-        class(Tally), target, intent(inout) :: it
-        b_seen = c_loc(it%n)
-        it%n = it%n + 10
+    subroutine b_step(self)
+        class(Tally), target, intent(inout) :: self
+        b_seen = c_loc(self%n)
+        self%n = self%n + 10
     end subroutine b_step
 
-    integer function b_total(it)
-        class(Tally), intent(in) :: it
-        b_total = it%n
+    integer function b_total(self)
+        class(Tally), intent(in) :: self
+        b_total = self%n
     end function b_total
 end module traits_runtime_view_argument_separate_01_b_m

@@ -9,42 +9,42 @@ module traits_pointer_component_02_interfaces
 
    abstract interface :: IPrinter
       subroutine printout(self, count)
-         type(itself), pass, intent(in) :: self
+         pass, intent(in) :: self
          integer, intent(inout) :: count
       end subroutine printout
    end interface
 
    abstract interface :: IWriter
       subroutine writeout(self, count)
-         type(itself), pass, intent(in) :: self
+         pass, intent(in) :: self
          integer, intent(inout) :: count
       end subroutine writeout
    end interface
 
    abstract interface :: ILogger
       subroutine log(self, count)
-         type(itself), pass, intent(in) :: self
+         pass, intent(in) :: self
          integer, intent(inout) :: count
       end subroutine log
    end interface
 
    abstract interface :: IClient
       subroutine log(self, count)
-         type(itself), pass, intent(in) :: self
+         pass, intent(in) :: self
          integer, intent(inout) :: count
       end subroutine log
    end interface
 
    abstract interface :: IResolver
       function resolve{AnyTrait::P}(self) result(res)
-         type(itself), pass, intent(in)  :: self
+         pass, intent(in)  :: self
          class(P),           allocatable :: res
       end function resolve
    end interface
 
    abstract interface :: IFactory
       function create(self, c) result(res)
-         type(itself),     pass, intent(in)  :: self
+         pass, intent(in)  :: self
          class(IResolver),       intent(in)  :: c
          class(*),               allocatable :: res
       end function create
@@ -69,17 +69,17 @@ module traits_pointer_component_02_interfaces
 
    abstract interface, extends(IResolver) :: IContainer
       subroutine register{AnyTrait::P, P::U}(self, ctor)
-         type(itself), pass, intent(inout) :: self
+         pass, intent(inout) :: self
          procedure(ctor0{U})               :: ctor
       end subroutine register
 
       subroutine register{AnyTrait::P, AnyTrait::T1, P::U}(self, ctor)
-         type(itself), pass, intent(inout) :: self
+         pass, intent(inout) :: self
          procedure(ctor1{T1,U})            :: ctor
       end subroutine register
 
       subroutine register{AnyTrait::P, AnyTrait::T1, AnyTrait::T2, P::U}(self, ctor)
-         type(itself), pass, intent(inout) :: self
+         pass, intent(inout) :: self
          procedure(ctor2{T1,T2,U})         :: ctor
       end subroutine register
    end interface

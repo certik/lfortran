@@ -11,16 +11,16 @@ module traits_runtime_result_alias_01_m
     implicit none
     abstract interface :: IRhs
         real(8) function rate(self, n, y)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: n
             real(8), intent(in) :: y(n)
         end function
         real(8) function total(self, x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), intent(in) :: x(:)
         end function
         real(8) function gsum(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function
     end interface
     type :: Decay

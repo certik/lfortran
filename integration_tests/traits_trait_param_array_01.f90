@@ -16,17 +16,17 @@ module traits_trait_param_array_01_traits
 
     abstract interface :: IShape
         integer function area(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function area
         subroutine scale(self, k)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             integer, intent(in) :: k
         end subroutine scale
     end interface IShape
 
     abstract interface :: ILogger
         integer function log(self, n)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: n
         end function log
     end interface ILogger

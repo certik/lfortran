@@ -2,7 +2,7 @@
     "basename": "obj-traits_runtime_solver_mod-26dec01",
     "cmd": "lfortran --no-color -c {infile} -o output.o",
     "infile": "tests/traits_runtime_solver_mod.F90",
-    "infile_hash": "4577932bcb1afc886c704516d4504ed831be28cf4bc326b1a566557d",
+    "infile_hash": "e1fb3f6cac9976316e9f186fd29a871030a6911b009d998731419334",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,

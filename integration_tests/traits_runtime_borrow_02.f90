@@ -5,7 +5,7 @@ module traits_runtime_borrow_02_m
     type(c_ptr) :: expected
     abstract interface :: IValue
         function value(self) result(r)
-            type(itself), intent(in), target, pass :: self
+            intent(in), target, pass :: self
             integer :: r
         end function
     end interface

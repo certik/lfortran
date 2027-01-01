@@ -6,18 +6,18 @@ module traits_receiver_intent_separate_01_contracts_m
     implicit none
     abstract interface :: ICounter
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function value
         subroutine bump(self, by)
-            type(itself), intent(inout), target, pass :: self
+            intent(inout), target, pass :: self
             integer, intent(in) :: by
         end subroutine bump
         integer function take(self)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
         end function take
         subroutine reset(seed, self)
             integer, intent(in) :: seed
-            type(itself), intent(out), target, pass :: self
+            intent(out), target, pass :: self
         end subroutine reset
     end interface ICounter
 end module traits_receiver_intent_separate_01_contracts_m

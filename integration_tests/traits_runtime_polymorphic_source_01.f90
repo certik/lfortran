@@ -9,16 +9,16 @@ module traits_runtime_polymorphic_source_01_m
     implicit none
     abstract interface :: IStep
         subroutine step(self, y)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             real(8), intent(inout) :: y
         end subroutine
         integer function count(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface :: ILabel
         integer function label(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
 

@@ -5,7 +5,7 @@ module mytype_mod
    
    abstract interface :: ICoeffs
       subroutine update(self,estimates,beta)
-         type(itself), pass, intent(inout) :: self
+         pass, intent(inout) :: self
          class(IEstimates),  intent(inout) :: estimates
          real(8),            intent(inout) :: beta(:)
       end subroutine update

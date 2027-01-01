@@ -7,13 +7,13 @@ module mytype_mod
 
    abstract interface :: IEstimates
       subroutine some_method(self)
-         type(itself), pass, intent(inout) :: self
+         pass, intent(inout) :: self
       end subroutine some_method
    end interface
    
    abstract interface :: ICoeffs
       subroutine update(self,estimates)
-         type(itself), pass, intent(inout) :: self
+         pass, intent(inout) :: self
          class(IEstimates),  intent(inout) :: estimates
       end subroutine update
    end interface

@@ -19,13 +19,13 @@ module traits_explicit_shape_negative_m
     end interface
     abstract interface :: IAssumedSize
         subroutine fill(self, y)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8) :: y(*)
         end subroutine fill
     end interface
     abstract interface :: IGenericShape
         function total{INumeric :: T}(self, n, x) result(s)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: n
             type(T), intent(in) :: x(n)
             type(T) :: s

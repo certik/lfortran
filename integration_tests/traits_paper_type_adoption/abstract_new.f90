@@ -2,7 +2,7 @@ module abstract_new
 
    abstract interface :: IDeferred
       subroutine method2(self,res)
-         type(itself), intent(in), pass :: self
+         intent(in), pass :: self
          real, intent(out) :: res
       end subroutine method2
    end interface IDeferred

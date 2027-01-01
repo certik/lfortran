@@ -4,7 +4,7 @@ module traits_runtime_component_08_m
     integer :: finals = 0
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     type :: Payload

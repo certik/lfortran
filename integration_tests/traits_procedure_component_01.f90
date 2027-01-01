@@ -2,10 +2,10 @@ module traits_procedure_component_01_m
     implicit none
     abstract interface :: IVal
         integer function get(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
         subroutine add(self, n)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             integer, intent(in) :: n
         end subroutine
     end interface

@@ -5,7 +5,7 @@ module traits_runtime_generic_02_m
     integer :: argument_finals = 0
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), target, pass :: self
+            intent(in), target, pass :: self
         end function
     end interface
     abstract interface, extends(IValue) :: IMore
@@ -14,7 +14,7 @@ module traits_runtime_generic_02_m
     end interface
     abstract interface :: IAlgorithm
         function apply{IValue :: Element}(self, object, increment) result(r)
-            type(itself), intent(in), target, pass :: self
+            intent(in), target, pass :: self
             type(Element), intent(in) :: object
             integer, intent(in) :: increment
             integer :: r

@@ -7,7 +7,7 @@ module traits_associated_07_m
 
     abstract interface :: IValue
         function value(self) result(v)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: v
         end function value
     end interface IValue
@@ -15,11 +15,11 @@ module traits_associated_07_m
     abstract interface :: IBox
         type :: Element
         subroutine put(self, x)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             type(Element), intent(in) :: x
         end subroutine put
         function pick{IValue :: T}(self, key) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: key
             type(Element) :: r
         end function pick

@@ -6,13 +6,13 @@ module traits_runtime_view_argument_separate_01_contracts_m
     implicit none
     abstract interface :: ICoeffs
         subroutine update(self, estimates)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             class(IEstimates), intent(inout) :: estimates
         end subroutine update
         integer function blend(estimates, weight, self)
             class(IEstimates), intent(inout) :: estimates
             integer, intent(in) :: weight
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function blend
     end interface
 end module traits_runtime_view_argument_separate_01_contracts_m

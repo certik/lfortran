@@ -13,7 +13,7 @@ module traits_conf_basic_display_pos_m
     implicit none
     abstract interface :: IObserver
         subroutine update(self, temperature, humidity, pressure)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             real, intent(in) :: temperature, humidity, pressure
         end subroutine update
     end interface IObserver
@@ -38,7 +38,7 @@ module traits_conf_arg_name_m
     implicit none
     abstract interface :: IObserver
         subroutine update(self, temperature, humidity, pressure)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             real, intent(in) :: temperature, humidity, pressure
         end subroutine update
     end interface IObserver
@@ -62,7 +62,7 @@ module traits_conf_receiver_name_m
     implicit none
     abstract interface :: IValue
         integer function value(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function value
     end interface IValue
 
@@ -85,7 +85,7 @@ module traits_conf_elemental_m
     implicit none
     abstract interface :: IScalarOp
         pure integer function eval(self, x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: x
         end function eval
     end interface IScalarOp
@@ -108,13 +108,13 @@ module traits_conf_target_m
     implicit none
     abstract interface :: INoTarget
         integer function get(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function get
     end interface INoTarget
 
     abstract interface :: IWithTarget
         integer function get_t(self)
-            type(itself), pass, target, intent(in) :: self
+            pass, target, intent(in) :: self
         end function get_t
     end interface IWithTarget
 
@@ -153,7 +153,7 @@ module traits_conf_public_m
 
     abstract interface :: IShow
         integer function show(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function show
     end interface IShow
 
@@ -189,7 +189,7 @@ module traits_conf_poly_m
 
     abstract interface :: IVal
         integer function val(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function val
     end interface IVal
 

@@ -11,17 +11,17 @@ module traits_runtime_optional_view_01_m
 
     abstract interface :: ISomeTrait
         integer function get(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function get
         subroutine set(self, v)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             integer, intent(in) :: v
         end subroutine set
     end interface
 
     abstract interface :: IUser
         integer function use_it(self, obj)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(ISomeTrait), optional, intent(in) :: obj
         end function use_it
     end interface

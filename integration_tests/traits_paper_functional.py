@@ -25,11 +25,11 @@ import time
 SOURCE_HASHES = {
     "functional1": "51a5c11e8b77624dd7cd653c0f1ded7fccee860b22e8d3668b3f2c09008eca25",
     "functional2": "808b71c5393ee9dfc19e192cbe7eb689dedd5a9f25fecd0e4018b30ec0cbbeb1",
-    "mixed": "878bdb0ee08ee2df281863e98a3d83b11310287f785cf74f1f54c0622c48877d",
-    "static": "fcf1939d232780a5cec5a9b727af724f5398e22bf546fbc64ce36b506474f78b",
-    "overloading": "ef9f4eba9d8933ecb64c4c0da5c58c60680c7d529bcff4d585d7d9eec4ff35e4",
-    "vector": "ee8558469dc85a8a6f7779d4c96baaaf7dbb9949d4ab3d750444e36b0fa8bce3",
-    "ocp": "713cdbb4bc26b37c40df7bd2df55aa7e5eff504eba38f07a8049a80e88a2cd0f",
+    "mixed": "1451d856ef96b1f17bc5def0f67f5d709de66ee99d54f348e109f4c3821c0dd2",
+    "static": "017c4f21260421d6b4d4062f4a45d1961407eefefebc3fa55ae0566a19ac66b7",
+    "overloading": "d7056a7ade4c3b24dfd96a3e34327a62c23a59b24f6d410fcdcf7e5775ea7e86",
+    "vector": "db92a72ad5a8efee20e587e015e2d9739fb39d6763b064983e319e13646e19cd",
+    "ocp": "de8c42125ea78eb483f16686e2774298d8b25f3819a42c3a8d93c2598c6ec552",
 }
 # The paper programs, as the companion repository has them.
 PAPER_HASHES = {

@@ -2,11 +2,11 @@
     "basename": "ast_f90-traits_inheritance_03-45691ac",
     "cmd": "lfortran --show-ast-f90 --no-indent --no-color {infile}",
     "infile": "tests/../integration_tests/traits_inheritance_03.f90",
-    "infile_hash": "ff4acd184d803b7bab826fce02be54a2b18ac9289db89c7c9c53762e",
+    "infile_hash": "dfcb87f7986654c89ba9b6b4c49a254aeffc964434e8723b4af4f6cd",
     "outfile": null,
     "outfile_hash": null,
     "stdout": "ast_f90-traits_inheritance_03-45691ac.stdout",
-    "stdout_hash": "42d3f9a6f5630538c66eb5392d0e87ab709be0eca085e3de29bf3e3a",
+    "stdout_hash": "84164396fc88da9cd2d8ad288e3ea3c46b0684d86173dee691a8fb4d",
     "stderr": null,
     "stderr_hash": null,
     "returncode": 0

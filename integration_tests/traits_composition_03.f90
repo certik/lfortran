@@ -3,7 +3,7 @@ module traits_composition_03_left_m
 
     abstract interface :: IValue
         function value(self) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: res
         end function value
     end interface IValue
@@ -14,7 +14,7 @@ module traits_composition_03_right_m
 
     abstract interface :: IValue
         function value(self) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: res
         end function value
     end interface IValue

@@ -12,35 +12,35 @@ module traits_view_argument_negative_m
     implicit none
     abstract interface :: IEstimates
         subroutine some_method(self)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
         end subroutine some_method
     end interface
     abstract interface :: IOther
         subroutine other(self)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
         end subroutine other
     end interface
     abstract interface :: ICoeffs
         subroutine update(self, estimates)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             class(IEstimates), intent(inout) :: estimates
         end subroutine update
     end interface
     abstract interface :: IOwning
         subroutine take(self, estimates)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             class(IEstimates), allocatable, intent(inout) :: estimates
         end subroutine take
     end interface
     abstract interface :: IPointing
         subroutine point(self, estimates)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             class(IEstimates), pointer, intent(in) :: estimates
         end subroutine point
     end interface
     abstract interface :: ITargeting
         subroutine aim(self, estimates)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             class(IEstimates), target, intent(inout) :: estimates
         end subroutine aim
     end interface
@@ -49,7 +49,7 @@ module traits_view_argument_negative_m
     end interface INumber
     abstract interface :: IFeeding
         function feed{INumber :: T}(self, x, estimates) result(s)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             type(T), intent(in) :: x
             class(IEstimates), intent(inout) :: estimates
             type(T) :: s

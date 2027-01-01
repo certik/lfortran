@@ -20,7 +20,7 @@ module traits_type_set_intrinsics_01_mod
 
     abstract interface :: IResidual
         subroutine residual{IReal :: R}(self, x, y, norm_out, max_out)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(R), intent(in) :: x(:), y(:)
             type(R), intent(out) :: norm_out, max_out
         end subroutine

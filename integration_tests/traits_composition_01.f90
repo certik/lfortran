@@ -3,14 +3,14 @@ module traits_composition_01_m
 
     abstract interface :: IValue
         function value(self) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: res
         end function value
     end interface IValue
 
     abstract interface :: IShift
         function shift(self, delta) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: delta
             integer :: res
         end function shift

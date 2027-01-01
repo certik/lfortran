@@ -2,11 +2,11 @@
     "basename": "ast_f90-traits_static_01-fc0c736",
     "cmd": "lfortran --show-ast-f90 --no-indent --no-color {infile}",
     "infile": "tests/../integration_tests/traits_static_01.f90",
-    "infile_hash": "467bfbd20f03cffe344232237d2bb0a25a1f5a70efd208cf6c5d22bd",
+    "infile_hash": "1fc0b565ce0ff74016f43c07f152f49e048f08130a1d0600c17e7e92",
     "outfile": null,
     "outfile_hash": null,
     "stdout": "ast_f90-traits_static_01-fc0c736.stdout",
-    "stdout_hash": "944eb78a25aa257021b4e453cfd8161d54f0d76298006a2acff66a17",
+    "stdout_hash": "24b4b0da17f68d2d678e6a9b3400ba78318ac78491c494b94527b310",
     "stderr": null,
     "stderr_hash": null,
     "returncode": 0

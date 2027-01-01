@@ -6,12 +6,12 @@ module cc_traits_associated_contracts
     abstract interface :: IPeek
         type :: Element
         function count_after(self, item) result(n)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(Element), intent(in) :: item
             integer                   :: n
         end function count_after
         function first_or(self, item) result(e)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(Element), intent(in) :: item
             type(Element)             :: e
         end function first_or
@@ -20,14 +20,14 @@ module cc_traits_associated_contracts
     abstract interface :: IAppendable
         type :: Element
         subroutine append(self, item)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             type(Element), intent(in) :: item
         end subroutine append
     end interface IAppendable
 
     abstract interface :: ICounter
         subroutine bump(self)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
         end subroutine bump
     end interface ICounter
 end module cc_traits_associated_contracts
@@ -38,7 +38,7 @@ module cc_traits_associated_unused
     abstract interface :: IUnused
         type :: Thing
         subroutine reset(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end subroutine reset
     end interface IUnused
 end module cc_traits_associated_unused
@@ -49,7 +49,7 @@ module cc_traits_associated_itself
     abstract interface :: ISelf
         type :: itself
         subroutine take(self, item)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(itself), intent(in) :: item
         end subroutine take
     end interface ISelf
@@ -423,14 +423,14 @@ module cc_traits_associated_echo
     implicit none
     abstract interface :: IKeyed
         function key(self) result(k)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: k
         end function key
     end interface IKeyed
     abstract interface :: IEcho
         type :: Element
         function echo{IKeyed :: T}(self, item) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: item
             type(Element) :: r
         end function echo
@@ -457,7 +457,7 @@ module cc_traits_associated_generic_constraint
     abstract interface :: IResult
         type :: Element
         function make{integer :: T}(self, item) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: item
             type(Element) :: r
         end function

@@ -3,7 +3,7 @@ module traits_inheritance_04_contracts_m
 
     abstract interface :: IBase
         function shift(self, delta) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: delta
             integer :: res
         end function shift

@@ -12,14 +12,14 @@ module traits_receiver_intent_05_m
     implicit none
     abstract interface :: ITally
         pure integer function total(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
         pure subroutine record(x, self)
             integer, intent(in) :: x
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
         end subroutine
         pure subroutine clear(self)
-            type(itself), intent(out), pass :: self
+            intent(out), pass :: self
         end subroutine
     end interface
     type, sealed :: Tally

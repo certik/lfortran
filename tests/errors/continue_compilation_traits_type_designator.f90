@@ -16,7 +16,7 @@ module continue_compilation_traits_type_designator_m
 
     abstract interface :: ILogger
         integer function level(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function level
     end interface ILogger
 

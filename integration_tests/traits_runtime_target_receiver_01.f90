@@ -10,7 +10,7 @@ module traits_runtime_target_receiver_01_m
 
     abstract interface :: ISomeTrait
         subroutine method(self, arr, s)
-            type(itself), pass, target, intent(in) :: self
+            pass, target, intent(in) :: self
             real(8), optional, target, intent(in) :: arr(:,:)
             real(8), intent(out) :: s
         end subroutine method

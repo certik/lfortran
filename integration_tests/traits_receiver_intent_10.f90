@@ -23,19 +23,19 @@ module traits_receiver_intent_10_m
     abstract interface :: ITally
         integer function total(self)
             intent(in) :: self
-            type(itself), pass :: self
+            pass :: self
         end function
         subroutine add(by, self)
             integer, intent(in) :: by
-            type(itself), pass :: self
+            pass :: self
             intent(inout) :: self
         end subroutine
         subroutine clear(self)
             intent(out) :: self
-            type(itself), pass :: self
+            pass :: self
         end subroutine
         integer function peek(self)
-            type(itself), pass :: self
+            pass :: self
         end function
     end interface
     type :: Tally

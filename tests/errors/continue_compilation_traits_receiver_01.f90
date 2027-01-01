@@ -25,8 +25,8 @@ module cc_traits_receiver_bad_r02
     implicit none
     abstract interface :: IR02
         subroutine s(a, b)
-            type(itself), intent(in), pass :: a
-            type(itself), intent(inout), pass :: b
+            intent(in), pass :: a
+            intent(inout), pass :: b
         end subroutine
     end interface
 end module cc_traits_receiver_bad_r02
@@ -36,7 +36,7 @@ module cc_traits_receiver_bad_r03
     implicit none
     abstract interface :: IR03
         function f(self) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, pass :: r
         end function
     end interface
@@ -47,7 +47,7 @@ module cc_traits_receiver_bad_r04
     implicit none
     abstract interface :: IR04
         integer function f(self)
-            type(itself), intent(in), pass :: self(:)
+            intent(in), pass :: self(:)
         end function
     end interface
 end module cc_traits_receiver_bad_r04
@@ -57,7 +57,7 @@ module cc_traits_receiver_bad_r05
     implicit none
     abstract interface :: IR05
         integer function f(self)
-            type(itself), pointer, intent(in), pass :: self
+            pointer, intent(in), pass :: self
         end function
     end interface
 end module cc_traits_receiver_bad_r05
@@ -67,7 +67,7 @@ module cc_traits_receiver_bad_r06
     implicit none
     abstract interface :: IR06
         subroutine s(self)
-            type(itself), allocatable, intent(inout), pass :: self
+            allocatable, intent(inout), pass :: self
         end subroutine
     end interface
 end module cc_traits_receiver_bad_r06
@@ -77,7 +77,7 @@ module cc_traits_receiver_bad_r07
     implicit none
     abstract interface :: IR07
         integer function f(self)
-            type(itself), value, pass :: self
+            value, pass :: self
         end function
     end interface
 end module cc_traits_receiver_bad_r07
@@ -87,7 +87,7 @@ module cc_traits_receiver_bad_r08
     implicit none
     abstract interface :: IR08
         integer function f(self)
-            type(itself), optional, intent(in), pass :: self
+            optional, intent(in), pass :: self
         end function
     end interface
 end module cc_traits_receiver_bad_r08
@@ -97,7 +97,7 @@ module cc_traits_receiver_bad_r09
     implicit none
     abstract interface :: IR09
         integer function f(self)
-            type(itself), target, intent(in), pass :: self
+            target, intent(in), pass :: self
         end function
     end interface
 end module cc_traits_receiver_bad_r09
@@ -107,7 +107,7 @@ module cc_traits_receiver_bad_r10
     implicit none
     abstract interface :: IR10
         subroutine s(self)
-            type(itself), volatile, intent(inout), pass :: self
+            volatile, intent(inout), pass :: self
         end subroutine
     end interface
 end module cc_traits_receiver_bad_r10
@@ -117,7 +117,7 @@ module cc_traits_receiver_bad_r11
     implicit none
     abstract interface :: IR11
         integer function f(self)
-            type(itself), intent(in), pass(self) :: self
+            intent(in), pass(self) :: self
         end function
     end interface
 end module cc_traits_receiver_bad_r11
@@ -137,7 +137,7 @@ module cc_traits_receiver_bad_r13
     implicit none
     abstract interface :: IR13
         function operator(+)(lhs, rhs) result(res)
-            type(itself), intent(in), pass :: lhs
+            intent(in), pass :: lhs
             type(itself), intent(in) :: rhs
             type(itself) :: res
         end function
@@ -149,7 +149,7 @@ module cc_traits_receiver_bad_r14
     implicit none
     abstract interface :: IR14
         initial(x)
-            type(itself), intent(in), pass :: x
+            intent(in), pass :: x
         end initial
     end interface
 end module cc_traits_receiver_bad_r14
@@ -194,23 +194,23 @@ module cc_traits_receiver_contracts
     implicit none
     abstract interface :: IRead
         integer function get(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     abstract interface :: IWrite
         subroutine put(v, self)
             integer, intent(in) :: v
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
         end subroutine
     end interface
     abstract interface :: IClear
         subroutine clear(self)
-            type(itself), intent(out), pass :: self
+            intent(out), pass :: self
         end subroutine
     end interface
     abstract interface :: ITouch
         subroutine touch(self)
-            type(itself), pass :: self
+            pass :: self
         end subroutine
     end interface
     abstract interface :: IMake
@@ -220,7 +220,7 @@ module cc_traits_receiver_contracts
     end interface
     abstract interface :: ILeft
         subroutine bump(self, by)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             integer, intent(in) :: by
         end subroutine
     end interface
@@ -232,7 +232,7 @@ module cc_traits_receiver_contracts
     abstract interface :: IRightIn
         subroutine bump(by, it)
             integer, intent(in) :: by
-            type(itself), intent(in), pass :: it
+            intent(in), pass :: it
         end subroutine
     end interface
 end module cc_traits_receiver_contracts
@@ -417,7 +417,7 @@ module cc_traits_receiver_bad_r28
     implicit none
     abstract interface :: IR28
         integer function f(self)
-            type(itself), intent(in), pass, pass :: self
+            intent(in), pass, pass :: self
         end function
     end interface
 end module cc_traits_receiver_bad_r28
@@ -428,7 +428,7 @@ module cc_traits_receiver_bad_r29
     implicit none
     abstract interface :: IR29
         integer function f(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             dimension :: self(2)
         end function
     end interface
@@ -440,7 +440,7 @@ module cc_traits_receiver_bad_r30
     abstract interface :: IR30
         integer function f(self)
             dimension :: self(2)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
 end module cc_traits_receiver_bad_r30
@@ -450,7 +450,7 @@ module cc_traits_receiver_bad_r31
     implicit none
     abstract interface :: IR31
         subroutine s(self)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             volatile :: self
         end subroutine
     end interface
@@ -461,7 +461,7 @@ module cc_traits_receiver_bad_r32
     implicit none
     abstract interface :: IR32
         subroutine s(self)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             asynchronous :: self
         end subroutine
     end interface
@@ -472,7 +472,7 @@ module cc_traits_receiver_bad_r33
     implicit none
     abstract interface :: IR33
         integer function f(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             contiguous :: self
         end function
     end interface
@@ -484,7 +484,7 @@ module cc_traits_receiver_bad_r34
     abstract interface :: IR34
         integer function f(self)
             intent(in) :: self
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
 end module cc_traits_receiver_bad_r34
@@ -536,11 +536,11 @@ module cc_traits_receiver_valid_split
     abstract interface :: ISplit
         integer function get(self)
             intent(in) :: self
-            type(itself), pass :: self
+            pass :: self
         end function
         subroutine put(v, self)
             integer, intent(in) :: v
-            type(itself), pass :: self
+            pass :: self
             intent(inout) :: self
         end subroutine
     end interface

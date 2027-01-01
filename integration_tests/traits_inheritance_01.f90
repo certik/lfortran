@@ -3,14 +3,14 @@ module traits_inheritance_01_m
 
     abstract interface :: IValue
         function get_value(self) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: res
         end function get_value
     end interface IValue
 
     abstract interface, extends(IValue) :: IShift
         function shift(self, delta) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: delta
             integer :: res
         end function shift
@@ -18,7 +18,7 @@ module traits_inheritance_01_m
 
     abstract interface, extends(IShift) :: IReport
         subroutine report(self, out)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(out) :: out
         end subroutine report
     end interface IReport

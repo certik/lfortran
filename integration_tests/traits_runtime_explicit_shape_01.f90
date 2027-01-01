@@ -25,14 +25,14 @@ module traits_runtime_explicit_shape_01_m
 
     abstract interface :: IBounds
         subroutine fill(self, n, x, y, z)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: n
             real(8), intent(in) :: x(:)
             integer, intent(inout) :: y(2*n+1)
             real(8), intent(out) :: z(size(x))
         end subroutine fill
         logical function flags(self, n, b, c)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: n
             logical :: b(n)
             complex(8), intent(inout) :: c(n:2*n-1)

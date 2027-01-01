@@ -13,7 +13,7 @@ module continue_compilation_traits_di_container_m
 
     abstract interface :: ILogger
         subroutine log(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end subroutine log
     end interface
 

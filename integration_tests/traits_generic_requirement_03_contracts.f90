@@ -11,7 +11,7 @@ module traits_generic_requirement_03_contracts
 
     abstract interface :: ISum
         function sum{INumeric :: T}(self, x) result(s)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(T)             :: s
         end function sum
@@ -19,14 +19,14 @@ module traits_generic_requirement_03_contracts
 
     abstract interface :: IValue
         function value(self) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: r
         end function value
     end interface IValue
 
     abstract interface :: IApply
         function apply{IValue :: T}(self, object) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: object
             integer :: r
         end function apply

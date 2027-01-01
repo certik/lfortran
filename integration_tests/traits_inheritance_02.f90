@@ -3,7 +3,7 @@ module traits_inheritance_02_m
 
     abstract interface :: IShift
         function shift(self, delta) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: delta
             integer :: res
         end function shift
@@ -11,7 +11,7 @@ module traits_inheritance_02_m
 
     abstract interface :: IReport
         subroutine report(self, delta, out)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: delta
             integer, intent(out) :: out
         end subroutine report

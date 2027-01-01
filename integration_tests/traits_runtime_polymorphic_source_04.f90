@@ -6,10 +6,10 @@ module traits_runtime_polymorphic_source_04_m
     implicit none
     abstract interface :: ICount
         integer function get(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
         subroutine bump(self)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
         end subroutine
     end interface
     type, implements(ICount) :: A

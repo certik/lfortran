@@ -12,11 +12,11 @@ module traits_receiver_intent_04_m
     integer :: finals = 0
     abstract interface :: IOpen
         integer function peek(self)
-            type(itself), pass :: self
+            pass :: self
         end function
         subroutine touch(by, self)
             integer, intent(in) :: by
-            type(itself), pass :: self
+            pass :: self
         end subroutine
     end interface
     type :: Cell

@@ -11,7 +11,7 @@ program traits_program_scope_01
 
     abstract interface :: IValue
         function get_val(self) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: r
         end function get_val
     end interface IValue

@@ -14,7 +14,7 @@ module traits_generic_factory_05_resolver
 
     abstract interface :: IResolver
         function resolve{AnyTrait :: P}(self) result(res)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(P), allocatable :: res
         end function resolve
     end interface
@@ -28,7 +28,7 @@ module traits_generic_factory_05_ifactory
 
     abstract interface :: IFactory
         function create(self, c) result(res)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(IResolver), intent(in) :: c
             class(*), allocatable :: res
         end function create
@@ -65,7 +65,7 @@ module traits_generic_factory_05_traits
 
     abstract interface :: ILogger
         integer function level(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function level
     end interface
 
@@ -74,13 +74,13 @@ module traits_generic_factory_05_traits
 
     abstract interface :: IPrinter
         integer function printout(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function printout
     end interface
 
     abstract interface :: IWriter
         integer function writeout(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function writeout
     end interface
 end module traits_generic_factory_05_traits

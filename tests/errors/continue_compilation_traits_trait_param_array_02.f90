@@ -6,7 +6,7 @@ module continue_compilation_traits_trait_param_array_02_m0
     implicit none
     abstract interface :: IShow
         integer function code(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function code
     end interface IShow
 
@@ -30,7 +30,7 @@ module continue_compilation_traits_trait_param_array_02_m1
 
     abstract interface :: ILookup
         function lookup{AnyTrait :: P}(self) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             class(P), allocatable :: res
         end function lookup
     end interface ILookup

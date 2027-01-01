@@ -2,7 +2,7 @@
     "basename": "asr-traits_target_receiver_01-ac31d6f",
     "cmd": "lfortran --semantics-only --continue-compilation --no-color {infile}",
     "infile": "tests/errors/traits_target_receiver_01.f90",
-    "infile_hash": "10bf235a0fa1411040a390e9f2662dade6750358c5715058397609fd",
+    "infile_hash": "f8fc3ed7b85e9098d0700caa8f4056bcc56a77b57635f14d948c4651",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,

@@ -2,7 +2,7 @@
     "basename": "asr-continue_compilation_traits_procedure_argument-859ae0e",
     "cmd": "lfortran --semantics-only --continue-compilation --no-color {infile}",
     "infile": "tests/errors/continue_compilation_traits_procedure_argument.f90",
-    "infile_hash": "8c11df92e404f0e18b3759acba6d2e774f3e8fa524db98ea8e7c8c8b",
+    "infile_hash": "7c5517e8fc495e7c599cc42bfc8254197e3ea3bcc1e5683b7123131a",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,

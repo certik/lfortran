@@ -4,14 +4,14 @@ module traits_runtime_array_02_traits
 
    abstract interface :: ISomeTrait
       subroutine method(self,a,b)
-         type(itself), pass, intent(in)  :: self
+         pass, intent(in)  :: self
          real(8),            intent(in)  :: a, b
       end subroutine method
    end interface
 
    abstract interface :: IClient
       subroutine user(self,arr)
-         type(itself), pass,   intent(inout) :: self
+         pass,   intent(inout) :: self
          class(ISomeTrait),    intent(inout) :: arr(:)
       end subroutine user
    end interface

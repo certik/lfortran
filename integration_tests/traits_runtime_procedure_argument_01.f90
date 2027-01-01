@@ -14,7 +14,7 @@ module traits_runtime_procedure_argument_01_contracts
     implicit none
     abstract interface :: IResolver
         function resolve(self, key) result(res)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             character(*), intent(in) :: key
             class(*), allocatable :: res
         end function resolve
@@ -30,7 +30,7 @@ module traits_runtime_procedure_argument_01_contracts
 
     abstract interface, extends(IResolver) :: IContainer
         subroutine register(self, key, factory)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             character(*), intent(in) :: key
             procedure(ifactory), pointer, intent(in) :: factory
         end subroutine register
@@ -38,7 +38,7 @@ module traits_runtime_procedure_argument_01_contracts
 
     abstract interface :: IProblem
         subroutine registration(self, c)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(IContainer), intent(inout) :: c
         end subroutine registration
     end interface

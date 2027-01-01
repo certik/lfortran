@@ -3,7 +3,7 @@ module traits_runtime_owning_06_m
     integer :: parent_finals = 0, child_finals = 0, final_order = 0
     abstract interface :: IValue
         function value(self) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: r
         end function
     end interface

@@ -18,16 +18,16 @@ module traits_trait_param_runtime_01_m
 
     abstract interface :: IResolver
         function resolve{AnyTrait :: P}(self) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             class(P), allocatable :: res
         end function resolve
         ! Whether a factory is registered for P whose objects conform to P.
         logical function registered{AnyTrait :: P}(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function registered
         ! A code for the name of P, checked by value in the erased copy.
         integer function name_code{AnyTrait :: P}(self, offset)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: offset
         end function name_code
     end interface IResolver
@@ -35,7 +35,7 @@ module traits_trait_param_runtime_01_m
     ! One message.
     abstract interface :: ILogger
         integer function log(self, n)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: n
         end function log
     end interface ILogger
@@ -43,20 +43,20 @@ module traits_trait_param_runtime_01_m
     ! Three messages: its trait objects have a larger header.
     abstract interface :: IClient
         integer function serve(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function serve
         integer function level(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function level
         integer function logged(self, n)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: n
         end function logged
     end interface IClient
 
     abstract interface :: IUnused
         subroutine unused(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end subroutine unused
     end interface IUnused
 
@@ -64,7 +64,7 @@ module traits_trait_param_runtime_01_m
     ! container make, per concrete type.
     abstract interface :: IFactory
         function create(self, c) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             class(IResolver), intent(in) :: c
             class(*), allocatable :: res
         end function create

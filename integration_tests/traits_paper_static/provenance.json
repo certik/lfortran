@@ -12,18 +12,18 @@
       "source_path": "Code/Fortran/static.f90",
       "file": "static.f90",
       "original_sha256": "7c07edea1d8a5c75b39e682f864e814f1e106ff7bfd31baf45ff0abaf560dfbf",
-      "sha256": "fcf1939d232780a5cec5a9b727af724f5398e22bf546fbc64ce36b506474f78b",
+      "sha256": "017c4f21260421d6b4d4062f4a45d1961407eefefebc3fa55ae0566a19ac66b7",
       "receiver_migration": {
         "decision": "TD-36 explicit receivers, approved by the maintainer on 2026-10-14 (explicit_pass_dummy, require_explicit, exact_pass); see doc/src/asr/traits-decisions.md",
         "replacements": [
           {
             "paper": "      function sum{INumeric :: T}(x) result(s)\n         type(T), intent(in) :: x(:)\n",
-            "fixture": "      function sum{INumeric :: T}(self,x) result(s)\n         type(itself), intent(in), pass :: self\n         type(T), intent(in) :: x(:)\n",
+            "fixture": "      function sum{INumeric :: T}(self,x) result(s)\n         intent(in), pass :: self\n         type(T), intent(in) :: x(:)\n",
             "reason": "TD-36: ISum's sum declares the intent(in) receiver that PairwiseSum's implementation uses"
           },
           {
             "paper": "      function average{INumeric :: T}(x) result(a)\n         type(T), intent(in) :: x(:)\n",
-            "fixture": "      function average{INumeric :: T}(self,x) result(a)\n         type(itself), intent(in), pass :: self\n         type(T), intent(in) :: x(:)\n",
+            "fixture": "      function average{INumeric :: T}(self,x) result(a)\n         intent(in), pass :: self\n         type(T), intent(in) :: x(:)\n",
             "reason": "TD-36: IAverager's average declares the intent(in) receiver that Averager's implementation uses"
           },
           {
@@ -43,10 +43,22 @@
   "preservation": "Copy of the companion file, including the original module names, whitespace, the generic PairwiseSum{ISum :: U} and Averager{ISum :: U} definitions, type(U) allocatable fields, initial :: constructors that use U without redeclaring it, methods with independent T binders, inferred constructor chaining and the program's READ/SELECT CASE driver with the runtime class(IAverager) variable. The only changes are the TD-36 explicit-receiver migration recorded in receiver_migration; reverting its replacements, in reverse order, reproduces original_sha256.",
   "acceptance": {
     "driver": "traits_paper_functional.py",
-    "stdin_choices": [1, 2],
-    "expected": ["integer 3", "real 3.0"],
-    "modes": ["normal", "fast"],
-    "flags": ["--no-color", "--verify-all-passes"]
+    "stdin_choices": [
+      1,
+      2
+    ],
+    "expected": [
+      "integer 3",
+      "real 3.0"
+    ],
+    "modes": [
+      "normal",
+      "fast"
+    ],
+    "flags": [
+      "--no-color",
+      "--verify-all-passes"
+    ]
   },
   "status": "registered: integration test traits_paper_static and CTests test_paper_functional_{normal,fast} for both inputs, and CTests test_paper_separate_static_{normal,fast} for frozen separate compilation along static_split.json; the standard-Fortran model static_oracle.f90 is traits_paper_static_oracle"
 }

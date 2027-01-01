@@ -10,7 +10,7 @@ module traits_trait_param_array_02_mod
 
     abstract interface :: IShape
         integer function area(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function area
     end interface IShape
 

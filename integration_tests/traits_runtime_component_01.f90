@@ -9,7 +9,7 @@ module traits_runtime_component_01_extension_mod
 
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function value
     end interface
 

@@ -4,12 +4,12 @@ module traits_arrayitem_01_m
 
     abstract interface :: ILeft
         function count(self, n, a) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: n(1), a(n(1))
             integer :: r
         end function
         function matrix(self, n, k, a) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: n(2, 2), k(2)
             integer, intent(in) :: a(n(k(1), 2), k(2))
             integer :: r
@@ -17,12 +17,12 @@ module traits_arrayitem_01_m
     end interface
     abstract interface :: IRight
         function count(self, n, a) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: n(1), a(n(1))
             integer :: r
         end function
         function matrix(self, n, k, a) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: n(2, 2), k(2)
             integer, intent(in) :: a(n(k(1), 2), k(2))
             integer :: r

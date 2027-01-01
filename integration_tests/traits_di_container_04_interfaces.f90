@@ -46,7 +46,7 @@ module ILoggerMod
 
    abstract interface :: ILogger
       subroutine log(self)
-         type(itself), pass, intent(in) :: self
+         pass, intent(in) :: self
       end subroutine log
    end interface
 
@@ -74,7 +74,7 @@ module IResolverMod
 
    abstract interface :: IResolver
       function resolve{AnyTrait::P}(self) result(res)
-         type(itself), pass, intent(in)  :: self
+         pass, intent(in)  :: self
          class(P),           allocatable :: res
       end function resolve
    end interface
@@ -90,7 +90,7 @@ module IFactoryMod
 
    abstract interface :: IFactory
       function create(self,c) result(res)
-         type(itself), pass, intent(in)  :: self
+         pass, intent(in)  :: self
          class(IResolver),   intent(in)  :: c
          class(*),           allocatable :: res
       end function create

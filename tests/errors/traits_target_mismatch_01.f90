@@ -4,7 +4,7 @@ module traits_target_mismatch_01_array
     implicit none
     abstract interface :: ITargetTrait
         subroutine method(self, a)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             real(8), target, intent(in) :: a(:)
         end subroutine method
     end interface
@@ -24,7 +24,7 @@ module traits_target_mismatch_01_scalar
     implicit none
     abstract interface :: IScalar
         subroutine method(self, n)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             integer, intent(in) :: n
         end subroutine method
     end interface

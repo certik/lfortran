@@ -28,7 +28,7 @@
       "gate": "declaration",
       "status": "ready",
       "fixture": "inline_01.f90",
-      "sha256": "33f5145102cc6c649f37fddec98816e4238becdef436266e16153e8b7c662aef",
+      "sha256": "e86ca2da04fad0f7dcc3b90b8073db046a55c202eba9c74418cf281328a29e1a",
       "wrapper": "traits_paper_inline_01.f90",
       "expected": {
         "result": "verified ASR and object; not executed"
@@ -43,13 +43,13 @@
         {
           "kind": "approved language change TD-36 (explicit receivers)",
           "listing": "     function saxpy(a,x,y) result(res)\n        real, intent(in) :: a, x(:), y(:)\n",
-          "fixture": "     function saxpy(self,a,x,y) result(res)\n        type(itself), intent(in), pass :: self\n        real, intent(in) :: a, x(:), y(:)\n",
+          "fixture": "     function saxpy(self,a,x,y) result(res)\n        intent(in), pass :: self\n        real, intent(in) :: a, x(:), y(:)\n",
           "reason": "TD-36: ICalculable's saxpy declares an explicit intent(in) receiver, the meaning of the paper's receiver-free message"
         },
         {
           "kind": "approved language change TD-36 (explicit receivers)",
           "listing": "     subroutine output()\n     end subroutine output\n",
-          "fixture": "     subroutine output(self)\n        type(itself), intent(in), pass :: self\n     end subroutine output\n",
+          "fixture": "     subroutine output(self)\n        intent(in), pass :: self\n     end subroutine output\n",
           "reason": "TD-36: IPrintable's output declares the intent(in) receiver that the implementations of inline-05 to inline-09 read"
         }
       ]
@@ -102,7 +102,7 @@
       "gate": "declaration",
       "status": "ready",
       "fixture": "inline_04.f90",
-      "sha256": "4fbcbe7373616ede521262dbf8210fefd9603bc45c4b65d54e2deb58ca26c670",
+      "sha256": "6bd1da3c3f5322d9d93977e6bbdfd406c31f1dee36d85b099e95190534283fd8",
       "wrapper": "traits_paper_inline_04.f90",
       "context": [
         "core.f90"
@@ -114,7 +114,7 @@
         {
           "kind": "approved language change TD-36 (explicit receivers)",
           "listing": "     subroutine input(filename)\n        character(*), intent(in) :: filename\n",
-          "fixture": "     subroutine input(self,filename)\n        type(itself), intent(in), pass :: self\n        character(*), intent(in) :: filename\n",
+          "fixture": "     subroutine input(self,filename)\n        intent(in), pass :: self\n        character(*), intent(in) :: filename\n",
           "reason": "TD-36: IAdmissible's input declares an explicit intent(in) receiver, the meaning of the paper's receiver-free message"
         }
       ]
@@ -396,7 +396,7 @@
       "gate": "declaration",
       "status": "ready",
       "fixture": "inline_14.f90",
-      "sha256": "fb9dfe13b318179ed3f2c0765dc3d91294b894cebc29b6b3ffd1d2db131357db",
+      "sha256": "13a6b514933c79cf6f6dcbfe6476fb84b0366a4e9b07773b33c1175c14b8f8c4",
       "wrapper": "traits_paper_inline_14.f90",
       "context": [
         "core.f90"
@@ -408,7 +408,7 @@
         {
           "kind": "approved language change TD-36 (explicit receivers)",
           "listing": "     function sum{INumeric :: T}(x) result(s)\n        type(T), intent(in) :: x(:)\n",
-          "fixture": "     function sum{INumeric :: T}(self,x) result(s)\n        type(itself), intent(in), pass :: self\n        type(T), intent(in) :: x(:)\n",
+          "fixture": "     function sum{INumeric :: T}(self,x) result(s)\n        intent(in), pass :: self\n        type(T), intent(in) :: x(:)\n",
           "reason": "TD-36: ISum's sum declares the intent(in) receiver that PairwiseSum's implementation (inline-32) uses"
         }
       ]
@@ -492,7 +492,7 @@
       "gate": "declaration",
       "status": "ready",
       "fixture": "inline_19.f90",
-      "sha256": "1b6926b3ea4f1556d02c7b2ad87a6c42bde981176ea8568f462b1ccec0a04d8d",
+      "sha256": "9b76a828af76d78a1cb2a053cbc0216c88911b184aab175df5002f6d636ab933",
       "wrapper": "traits_paper_inline_19.f90",
       "expected": {
         "result": "verified ASR and object; not executed"
@@ -501,7 +501,7 @@
         {
           "kind": "approved language change TD-36 (explicit receivers)",
           "listing": "     function sum{integer | real(real64) :: T}(x) result(s)\n        type(T), intent(in) :: x(:)\n",
-          "fixture": "     function sum{integer | real(real64) :: T}(self,x) result(s)\n        type(itself), intent(in), pass :: self\n        type(T), intent(in) :: x(:)\n",
+          "fixture": "     function sum{integer | real(real64) :: T}(self,x) result(s)\n        intent(in), pass :: self\n        type(T), intent(in) :: x(:)\n",
           "reason": "TD-36: ISum's sum declares an explicit intent(in) receiver, as in inline-14"
         }
       ]
@@ -517,7 +517,7 @@
       "gate": "declaration",
       "status": "ready",
       "fixture": "inline_20.f90",
-      "sha256": "d0583acd457bc5d96dc19fc42089b2cb779db85809811452ddc117870fcf8d7b",
+      "sha256": "1e636193ceddf590df848ccb512ad764feb2cff8d3445f20cf4aa0cb7c179ccd",
       "wrapper": "traits_paper_inline_20.f90",
       "expected": {
         "result": "verified ASR and object; not executed"
@@ -532,7 +532,7 @@
         {
           "kind": "approved language change TD-36 (explicit receivers) and #19352 (generics::Numeric)",
           "listing": "      function sum{INumeric :: T}(x) result(s)\n         type(T), intent(in) :: x(:)\n",
-          "fixture": "      function sum{Numeric :: T}(self,x) result(s)\n         type(itself), intent(in), pass :: self\n         type(T), intent(in) :: x(:)\n",
+          "fixture": "      function sum{Numeric :: T}(self,x) result(s)\n         intent(in), pass :: self\n         type(T), intent(in) :: x(:)\n",
           "reason": "TD-36: ISum's sum declares an explicit intent(in) receiver; #19352: generics::INumeric renamed to Numeric"
         }
       ]

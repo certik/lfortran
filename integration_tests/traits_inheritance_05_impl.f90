@@ -16,9 +16,9 @@ contains
         res = self%data
     end function payload_value
 
-    function payload_scaled(factor, self) result(res)
-        integer, intent(in) :: factor
+    function payload_scaled(self, factor) result(res)
         class(RenamedPayload), intent(in) :: self
+        integer, intent(in) :: factor
         integer :: res
         res = factor * self%data
     end function payload_scaled

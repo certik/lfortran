@@ -12,14 +12,14 @@ module traits_associated_03_contracts
 
     abstract interface :: ICounter
         subroutine bump(self, by)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
             integer, intent(in) :: by
         end subroutine bump
     end interface ICounter
 
     abstract interface :: IValue
         function value(self) result(v)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: v
         end function value
     end interface IValue

@@ -11,7 +11,7 @@ module traits_submodule_binding_01_local
     implicit none
     abstract interface :: IVal
         integer function get(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     type, implements(IVal) :: Cell

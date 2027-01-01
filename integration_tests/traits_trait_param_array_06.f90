@@ -8,7 +8,7 @@ module traits_trait_param_array_06_types
 
     abstract interface :: IPrintable
         subroutine print_item(self, out_val)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(out) :: out_val
         end subroutine print_item
     end interface

@@ -3,26 +3,26 @@ module traits_runtime_allocatable_01_m
     integer :: orbits = 0
     abstract interface :: ISetup
         subroutine fill(self, data)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), allocatable, intent(out) :: data(:,:)
         end subroutine
         subroutine orbit(self, data)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), optional, allocatable, intent(out) :: data(:,:)
         end subroutine
         subroutine amend(self, data)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), allocatable, intent(inout) :: data(:,:)
         end subroutine
         subroutine reference(data)
             real(8), allocatable, intent(out) :: data(:,:)
         end subroutine
         integer function scaled(factor, self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, optional, intent(in) :: factor
         end function
         integer function count(self, data)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), allocatable, intent(in) :: data(:,:)
         end function
     end interface

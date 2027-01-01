@@ -9,7 +9,7 @@ module traits_runtime_polymorphic_result_01_m
     implicit none
     abstract interface :: ISomeTrait
         function method(self, string) result(res)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             character(*), intent(in) :: string
             class(*), allocatable :: res
         end function method

@@ -3,7 +3,7 @@ module traits_static_02_m
 
     abstract interface :: IShift
         function shift_value(self, delta, scale) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: delta
             integer, intent(in) :: scale
             integer :: res

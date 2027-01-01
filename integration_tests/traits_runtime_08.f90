@@ -3,7 +3,7 @@ module traits_runtime_08_m
     implicit none
     abstract interface :: IValue
         function value(self) result(r)
-            type(itself), intent(in), target, pass :: self
+            intent(in), target, pass :: self
             integer :: r
         end function value
     end interface IValue

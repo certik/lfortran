@@ -10,13 +10,13 @@ module traits_runtime_binding_function_01_m
 
     abstract interface :: ITrait
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function value
     end interface
 
     abstract interface :: IResultTrait
         integer function code(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function code
     end interface
 

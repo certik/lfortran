@@ -7,7 +7,7 @@ module continue_compilation_traits_trait_param_array_m0
     implicit none
     abstract interface :: IShow
         integer function code(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function code
     end interface IShow
 
@@ -73,7 +73,7 @@ module continue_compilation_traits_trait_param_array_m1
 
     abstract interface :: IResolver
         function resolve{AnyTrait :: P}(self) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             class(P), allocatable :: res
         end function resolve
     end interface IResolver
@@ -100,7 +100,7 @@ module continue_compilation_traits_trait_param_array_m2
 
     abstract interface :: IFinder
         function find{AnyTrait :: P}(self) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             class(P), allocatable :: res
         end function find
     end interface IFinder
@@ -193,7 +193,7 @@ module continue_compilation_traits_trait_param_array_m4
 
     abstract interface :: ILookup
         function lookup{AnyTrait :: P}(self) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             class(P), allocatable :: res
         end function lookup
     end interface ILookup

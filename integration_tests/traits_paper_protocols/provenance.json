@@ -11,7 +11,7 @@
       "source_path": "Code/Fortran/ocp.f90",
       "file": "ocp.f90",
       "original_sha256": "7852f86195a9d44721baf930929f8704b49750d10b8dd255744d4d1e1dba7c4c",
-      "sha256": "713cdbb4bc26b37c40df7bd2df55aa7e5eff504eba38f07a8049a80e88a2cd0f",
+      "sha256": "de8c42125ea78eb483f16686e2774298d8b25f3819a42c3a8d93c2598c6ec552",
       "listing": "lst:OCPFortran (sect:ocp_conformance) lines 1-49 of the companion file, plus lines 8-21 in sect:tats",
       "expected": {
         "stdin_choices": [
@@ -37,12 +37,12 @@
         "replacements": [
           {
             "paper": "      function sum{INumeric :: T}(x) result(s)\n         type(T), intent(in) :: x(:)\n",
-            "fixture": "      function sum{INumeric :: T}(self,x) result(s)\n         type(itself), intent(in), pass :: self\n         type(T), intent(in) :: x(:)\n",
+            "fixture": "      function sum{INumeric :: T}(self,x) result(s)\n         intent(in), pass :: self\n         type(T), intent(in) :: x(:)\n",
             "reason": "TD-36: ISum's sum declares the intent(in) receiver that PairwiseSum's implementation uses"
           },
           {
             "paper": "      function average{INumeric :: T}(x) result(a)\n         type(T), intent(in) :: x(:)\n",
-            "fixture": "      function average{INumeric :: T}(self,x) result(a)\n         type(itself), intent(in), pass :: self\n         type(T), intent(in) :: x(:)\n",
+            "fixture": "      function average{INumeric :: T}(self,x) result(a)\n         intent(in), pass :: self\n         type(T), intent(in) :: x(:)\n",
             "reason": "TD-36: IAverager's average declares the intent(in) receiver that Averager's implementation uses"
           },
           {
@@ -63,7 +63,7 @@
       "source_path": "Code/Fortran/overloading.f90",
       "file": "overloading.f90",
       "original_sha256": "9697a242ce03a441460b340660b52ade97357fdf2bb94389286ae977bd070e92",
-      "sha256": "ef9f4eba9d8933ecb64c4c0da5c58c60680c7d529bcff4d585d7d9eec4ff35e4",
+      "sha256": "d7056a7ade4c3b24dfd96a3e34327a62c23a59b24f6d410fcdcf7e5775ea7e86",
       "listing": "lst:types (sect:overloading) lines 1-136 of the companion file",
       "expected": {
         "stdin_choices": [],
@@ -86,7 +86,7 @@
         "replacements": [
           {
             "paper": "      subroutine output()\n      end subroutine output\n",
-            "fixture": "      subroutine output(self)\n         type(itself), intent(in), pass :: self\n      end subroutine output\n",
+            "fixture": "      subroutine output(self)\n         intent(in), pass :: self\n      end subroutine output\n",
             "reason": "TD-36: IPrintable's output declares the intent(in) receiver that every implementation reads"
           }
         ]

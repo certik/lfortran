@@ -19,34 +19,34 @@ semantic error: procedure attributes do not match trait method 'tick'
     | ...^^^^^^^^^^^^^^^^^^^ 
 
 semantic error: dummy argument 'self' of pure function 'take' must be intent(in) or have the value attribute
-   --> tests/errors/continue_compilation_traits_receiver_02.f90:323:50
+   --> tests/errors/continue_compilation_traits_receiver_02.f90:323:36
     |
-323 |             type(itself), intent(inout), pass :: self
-    |                                                  ^^^^ 
+323 |             intent(inout), pass :: self
+    |                                    ^^^^ 
 
 semantic error: dummy argument 'self' of pure function 'take' must be intent(in) or have the value attribute
-   --> tests/errors/continue_compilation_traits_receiver_02.f90:333:48
+   --> tests/errors/continue_compilation_traits_receiver_02.f90:333:34
     |
-333 |             type(itself), intent(out), pass :: self
-    |                                                ^^^^ 
+333 |             intent(out), pass :: self
+    |                                  ^^^^ 
 
 semantic error: dummy argument 'self' of pure function 'take' must be intent(in) or have the value attribute
-   --> tests/errors/continue_compilation_traits_receiver_02.f90:343:35
+   --> tests/errors/continue_compilation_traits_receiver_02.f90:343:21
     |
-343 |             type(itself), pass :: self
-    |                                   ^^^^ 
+343 |             pass :: self
+    |                     ^^^^ 
 
 semantic error: dummy argument 'self' of pure subroutine 'tick' must have an explicit intent or the value attribute
-   --> tests/errors/continue_compilation_traits_receiver_02.f90:354:35
+   --> tests/errors/continue_compilation_traits_receiver_02.f90:354:21
     |
-354 |             type(itself), pass :: self
-    |                                   ^^^^ 
+354 |             pass :: self
+    |                     ^^^^ 
 
 semantic error: dummy argument 'self' of pure function 'scaled' must be intent(in) or have the value attribute
-   --> tests/errors/continue_compilation_traits_receiver_02.f90:364:50
+   --> tests/errors/continue_compilation_traits_receiver_02.f90:364:36
     |
-364 |             type(itself), intent(inout), pass :: self
-    |                                                  ^^^^ 
+364 |             intent(inout), pass :: self
+    |                                    ^^^^ 
 
 semantic error: Argument `v` with intent(in) passed to a dummy argument with modifying intent
    --> tests/errors/continue_compilation_traits_receiver_02.f90:151:9

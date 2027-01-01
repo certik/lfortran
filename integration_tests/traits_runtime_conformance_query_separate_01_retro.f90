@@ -8,7 +8,7 @@ module traits_runtime_conformance_query_separate_01_retro
     end implements
 contains
     integer function shared_label(self)
-        type(Shared), intent(in) :: self
+        class(Shared), intent(in) :: self
         shared_label = 40 + self%n
     end function
 end module

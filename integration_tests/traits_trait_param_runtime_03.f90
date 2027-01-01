@@ -13,14 +13,14 @@ module traits_trait_param_runtime_03_m
 
     abstract interface :: IResolver
         function resolve{AnyTrait :: P}(self) result(res)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             class(P), allocatable :: res
         end function resolve
     end interface IResolver
 
     abstract interface :: ILogger
         integer function level(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function level
     end interface ILogger
 

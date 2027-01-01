@@ -4,7 +4,7 @@ module continue_compilation_traits_type_name_m
     implicit none
     abstract interface :: IShow
         integer function code(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function code
     end interface IShow
 

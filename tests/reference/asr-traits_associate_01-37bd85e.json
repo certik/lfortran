@@ -2,7 +2,7 @@
     "basename": "asr-traits_associate_01-37bd85e",
     "cmd": "lfortran --semantics-only --continue-compilation --no-color {infile}",
     "infile": "tests/errors/traits_associate_01.f90",
-    "infile_hash": "9478912d96ad086dec0b9b6afd385d15574d14f5dc25da98551d22f5",
+    "infile_hash": "750ed4a656ed96631dcd70b6dd39d3e5e2f01f6de9df3cb8ef9ff143",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,

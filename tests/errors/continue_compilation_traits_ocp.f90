@@ -246,7 +246,7 @@ module cc_traits_ocp_static_protocols
     end interface IWeigh
     abstract interface :: IReduce
         function reduce{IWeigh :: T}(self, x) result(s)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(T)             :: s
         end function reduce
@@ -273,7 +273,7 @@ module cc_traits_ocp_field
     end interface IField
     abstract interface :: IScale
         function scaled{IField :: T}(self, x) result(s)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(T)             :: s
         end function scaled

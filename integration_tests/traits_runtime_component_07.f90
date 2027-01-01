@@ -3,10 +3,10 @@ module traits_runtime_component_07_m
     integer :: calls = 0, finals = 0, final_sum = 0
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
         subroutine fetch(self, n)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(out) :: n
         end subroutine
     end interface

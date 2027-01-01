@@ -2,7 +2,7 @@ module traits_runtime_component_18_m
     implicit none
     abstract interface :: IUpdate
         subroutine update(self)
-            type(itself), intent(inout), pass :: self
+            intent(inout), pass :: self
         end subroutine
     end interface
     type, implements(IUpdate) :: Coeffs

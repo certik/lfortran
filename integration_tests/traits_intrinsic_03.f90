@@ -3,7 +3,7 @@ module traits_intrinsic_03_m
     implicit none
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     implements IValue :: integer(int64)

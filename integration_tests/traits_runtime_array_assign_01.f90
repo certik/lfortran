@@ -12,7 +12,7 @@ module traits_runtime_array_assign_01_m
 
     abstract interface :: ISomeTrait
         integer function get(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function get
     end interface
 

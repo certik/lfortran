@@ -52,7 +52,7 @@ def main():
     # The approved explicit receiver of TD-36: (paper text, fixture text).
     receiver = (b"      subroutine output()\n      end subroutine output\n",
                 b"      subroutine output(self)\n"
-                b"         type(itself), intent(in), pass :: self\n"
+                b"         intent(in), pass :: self\n"
                 b"      end subroutine output\n")
     if content.count(addition) != 1 or content.count(receiver[1]) != 1 or hashlib.sha256(
             content.replace(receiver[1], receiver[0], 1).replace(addition, b"", 1)

@@ -12,18 +12,18 @@ module traits_owning_array_01_m
 
     abstract interface :: IShape
         function area(self) result(r)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer :: r
         end function
         subroutine scale(self, factor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             integer, intent(in) :: factor
         end subroutine
     end interface
 
     abstract interface :: ILabel
         function label_id(self) result(id)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer :: id
         end function
     end interface

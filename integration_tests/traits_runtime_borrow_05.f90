@@ -9,7 +9,7 @@ module traits_runtime_borrow_05_m
     implicit none
     abstract interface :: IValue
         integer function value(self, scale)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: scale
         end function
     end interface
@@ -19,7 +19,7 @@ module traits_runtime_borrow_05_m
     end interface
     abstract interface, extends(IValue) :: IChild
         integer function twice(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
     type :: Cell

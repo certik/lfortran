@@ -13,7 +13,7 @@ module traits_generic_type_extends_03_values
 
     abstract interface :: IVal
         function val(self) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: r
         end function val
     end interface IVal

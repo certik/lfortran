@@ -7,7 +7,7 @@ module traits_trait_param_array_05_m
 
     abstract interface :: IValue
         integer function get(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function get
     end interface IValue
 

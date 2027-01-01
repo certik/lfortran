@@ -14,20 +14,20 @@ module traits_trait_param_01_m
 
     abstract interface :: IClient
         integer function serve(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function serve
     end interface IClient
 
     abstract interface :: ILogger
         integer function log(self, n)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: n
         end function log
     end interface ILogger
 
     abstract interface :: IOther
         subroutine other(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end subroutine other
     end interface IOther
 

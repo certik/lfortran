@@ -2,7 +2,7 @@
     "basename": "asr-traits_abstract_adopter_01-62b8699",
     "cmd": "lfortran --semantics-only --continue-compilation --no-color {infile}",
     "infile": "tests/errors/traits_abstract_adopter_01.f90",
-    "infile_hash": "4289a8168f6626ce642312d8a8f3e075699ba67bd4f87bcfddd2b504",
+    "infile_hash": "e9981a57f4f408544a98ef6b4c230c90b1860ff284ba4d828ce60f8d",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,

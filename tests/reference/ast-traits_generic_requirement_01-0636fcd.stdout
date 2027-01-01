@@ -112,13 +112,7 @@
                         ()
                         ()
                         [(Declaration
-                            (AttrType
-                                TypeType
-                                []
-                                ()
-                                itself
-                                None
-                            )
+                            ()
                             [(AttrIntent
                                 In
                             )

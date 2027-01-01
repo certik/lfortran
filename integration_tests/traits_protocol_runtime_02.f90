@@ -19,7 +19,7 @@ module traits_protocol_runtime_02_contracts_m
 
     abstract interface :: ILabelled
         function total{INumeric :: T}(self, label, x, suffix) result(s)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             character(len=*), intent(in) :: label
             type(T),          intent(in) :: x(:)
             character(len=*), intent(in) :: suffix

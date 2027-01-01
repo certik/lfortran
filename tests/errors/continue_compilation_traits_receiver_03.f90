@@ -11,7 +11,7 @@ module cc_traits_receiver_bad_r35
     abstract interface :: IR35
         integer function f(self)
             pointer :: self
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
 end module cc_traits_receiver_bad_r35
@@ -21,7 +21,7 @@ module cc_traits_receiver_bad_r36
     implicit none
     abstract interface :: IR36
         integer function f(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             pointer :: self
         end function
     end interface

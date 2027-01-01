@@ -5,7 +5,7 @@ module traits_type_adoption_04_provider
 
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function
     end interface
 

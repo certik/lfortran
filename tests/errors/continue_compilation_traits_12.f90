@@ -8,13 +8,13 @@ module continue_compilation_traits_12_m
 
     abstract interface :: ISomeTrait
         integer function value(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function value
     end interface
 
     abstract interface :: IOther
         integer function other(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function other
     end interface
 

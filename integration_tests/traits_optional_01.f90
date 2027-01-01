@@ -2,7 +2,7 @@ module traits_optional_01_m
     implicit none
     abstract interface :: ICounter
         subroutine add(self, increment)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             integer, optional, intent(in) :: increment
         end subroutine
     end interface

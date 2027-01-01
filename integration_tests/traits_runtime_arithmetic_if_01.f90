@@ -4,7 +4,7 @@ module traits_runtime_arithmetic_if_01_m
     implicit none
     abstract interface :: IV
         integer function v(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function
     end interface
     type :: A

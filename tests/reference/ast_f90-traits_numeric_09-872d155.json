@@ -2,11 +2,11 @@
     "basename": "ast_f90-traits_numeric_09-872d155",
     "cmd": "lfortran --show-ast-f90 --no-indent --no-color {infile}",
     "infile": "tests/../integration_tests/traits_numeric_09.f90",
-    "infile_hash": "1d50f4ad8862fae6765d7793962aebc12123246f65b69d02e43c20a3",
+    "infile_hash": "e9fbd7e247f934cf7bea3a2bcaf01d03ed128e554b73ff9f2f824fec",
     "outfile": null,
     "outfile_hash": null,
     "stdout": "ast_f90-traits_numeric_09-872d155.stdout",
-    "stdout_hash": "5bbe46cf602086e2a57f6b7419eb44f297e37306fa423597eedcb1c9",
+    "stdout_hash": "15e079519a6e4b0e8251a328f55d1ee46524c523dd5239992d5e3fc4",
     "stderr": null,
     "stderr_hash": null,
     "returncode": 0

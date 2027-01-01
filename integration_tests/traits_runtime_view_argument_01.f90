@@ -19,19 +19,19 @@ module traits_runtime_view_argument_01_m
 
     abstract interface :: IEstimates
         subroutine some_method(self)
-            type(itself), pass, target, intent(inout) :: self
+            pass, target, intent(inout) :: self
         end subroutine some_method
     end interface
 
     abstract interface, extends(IEstimates) :: IMeasured
         integer function measure(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function measure
     end interface
 
     abstract interface :: ICoeffs
         subroutine update(self,estimates)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             class(IEstimates),  intent(inout) :: estimates
         end subroutine update
     end interface
@@ -39,10 +39,10 @@ module traits_runtime_view_argument_01_m
     abstract interface :: IReporter
         subroutine report(sink, self)
             class(IEstimates), intent(inout) :: sink
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end subroutine report
         integer function weigh(self, estimates)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             class(IMeasured), intent(in) :: estimates
         end function weigh
         subroutine transfer(from, to)

@@ -19,25 +19,25 @@ module traits_generic_overload_01_di
 
     abstract interface :: ILogger
         integer function level(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function level
     end interface ILogger
 
     abstract interface :: IPrinter
         integer function width(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function width
     end interface IPrinter
 
     abstract interface :: IWriter
         integer function lines(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function lines
     end interface IWriter
 
     abstract interface :: IClient
         integer function serve(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function serve
     end interface IClient
 
@@ -278,7 +278,7 @@ module traits_generic_overload_01_box
 
     abstract interface :: IShow
         integer function show(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function show
     end interface IShow
 

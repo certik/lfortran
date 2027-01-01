@@ -31,18 +31,18 @@ module continue_compilation_traits_overloaded_messages_m0
 
     abstract interface :: IContainer
         subroutine register{AnyTrait :: P, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
         subroutine register{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor1{T1,U}) :: ctor
         end subroutine register
     end interface
 
     abstract interface :: IClient
         integer function serve(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function serve
     end interface IClient
 
@@ -78,11 +78,11 @@ module continue_compilation_traits_overloaded_messages_m1
 
     abstract interface :: ISame
         subroutine register{AnyTrait :: P, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
         subroutine register{AnyTrait :: Q, Q :: V}(self, make)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor0{V}) :: make
         end subroutine register
     end interface
@@ -94,10 +94,10 @@ module continue_compilation_traits_overloaded_messages_m2
 
     abstract interface :: IRun
         subroutine run(self)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
         end subroutine run
         subroutine run(self, n)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             integer, intent(in) :: n
         end subroutine run
     end interface
@@ -185,10 +185,10 @@ module continue_compilation_traits_overloaded_messages_m7
 
     abstract interface :: IRun
         subroutine run{AnyTrait :: P}(self)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
         end subroutine run
         subroutine run(self, n)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             integer, intent(in) :: n
         end subroutine run
     end interface
@@ -200,10 +200,10 @@ module continue_compilation_traits_overloaded_messages_m8
 
     abstract interface :: IMix
         subroutine run{AnyTrait :: P}(self)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
         end subroutine run
         integer function run{AnyTrait :: P}(self, n)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             integer, intent(in) :: n
         end function run
     end interface
@@ -279,14 +279,14 @@ module continue_compilation_traits_overloaded_messages_m11
 
     abstract interface :: IIn
         subroutine register{AnyTrait :: P, P :: U}(self, ctor)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
     end interface
 
     abstract interface :: IInOut
         subroutine register{AnyTrait :: P, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
     end interface
@@ -314,11 +314,11 @@ module continue_compilation_traits_overloaded_messages_m12
 
     abstract interface :: IPair
         subroutine register{AnyTrait :: P, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor0{U}) :: ctor
         end subroutine register
         subroutine register{AnyTrait :: P, AnyTrait :: T1, AnyTrait :: T2, P :: U}(self, ctor)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             procedure(ctor2{T1,T2,U}) :: ctor
         end subroutine register
     end interface
@@ -351,7 +351,7 @@ module continue_compilation_traits_overloaded_messages_m13
 
     abstract interface :: IServe
         integer function serve(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function serve
     end interface IServe
 
@@ -390,7 +390,7 @@ module continue_compilation_traits_overloaded_messages_m14
 
     abstract interface :: IServe
         integer function serve(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function serve
     end interface IServe
 
@@ -423,16 +423,16 @@ module continue_compilation_traits_overloaded_messages_m15
 
     abstract interface :: IServe
         integer function serve(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function serve
     end interface IServe
 
     abstract interface :: IGet
         integer function get{AnyTrait :: P}(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function get
         integer function get{AnyTrait :: P}(self, n)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: n
         end function get
     end interface
@@ -451,7 +451,7 @@ module continue_compilation_traits_overloaded_messages_m16
 
     abstract interface :: IServe
         integer function serve(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function serve
     end interface IServe
 
@@ -487,13 +487,13 @@ module continue_compilation_traits_overloaded_messages_m17
 
     abstract interface :: IShow
         integer function tag(self)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
         end function tag
     end interface IShow
 
     abstract interface :: IServe
         integer function serve{IShow :: T}(self, x)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x
         end function serve
     end interface IServe
@@ -531,7 +531,7 @@ module continue_compilation_traits_overloaded_messages_m18
 
     abstract interface :: IServe
         integer function serve(self, x)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             real, intent(in) :: x
         end function serve
     end interface IServe
@@ -574,7 +574,7 @@ module continue_compilation_traits_overloaded_messages_m19
 
     abstract interface :: IServe
         integer function serve(self, x)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer, intent(in) :: x(:)
         end function serve
     end interface IServe

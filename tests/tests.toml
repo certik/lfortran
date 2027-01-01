@@ -8281,6 +8281,10 @@ filename = "errors/continue_compilation_traits_conformance_rules.f90"
 semantics_only_cc = true
 
 [[test]]
+filename = "errors/continue_compilation_traits_itself_pass.f90"
+semantics_only_cc = true
+
+[[test]]
 filename = "errors/continue_compilation_traits_kind_sets.f90"
 semantics_only_cc = true
 

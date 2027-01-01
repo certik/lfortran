@@ -24,7 +24,7 @@ module traits_generic_binding_04_m
 
     abstract interface :: ISum
         function sum{INumeric :: T}(self, x) result(s)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(T)             :: s
         end function sum
@@ -32,14 +32,14 @@ module traits_generic_binding_04_m
 
     abstract interface :: IValue
         function value(self) result(r)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             integer :: r
         end function value
     end interface IValue
 
     abstract interface :: IFold
         subroutine fold{INumeric :: T}(self, x, total)
-            type(itself), intent(in), pass :: self
+            intent(in), pass :: self
             type(T), intent(in) :: x(:)
             type(T), intent(inout) :: total
         end subroutine fold

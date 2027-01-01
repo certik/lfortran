@@ -7,7 +7,7 @@ module traits_runtime_array_borrow_01_m
     implicit none
     abstract interface :: IShape
         integer function area(self)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
         end function area
     end interface
 

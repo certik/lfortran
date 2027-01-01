@@ -7,22 +7,22 @@ module traits_runtime_array_result_04_m
     implicit none
     abstract interface :: ISeries
         function terms(self) result(x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), allocatable :: x(:)
         end function
         function weighted(w, self) result(x)
             real(8), intent(in) :: w(:)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), allocatable :: x(:)
         end function
         function drain(self) result(x)
-            type(itself), pass, intent(inout) :: self
+            pass, intent(inout) :: self
             integer, allocatable :: x(:)
         end function
     end interface
     abstract interface, extends(ISeries) :: INamed
         function label(self) result(c)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             character(len=4) :: c
         end function
     end interface
@@ -126,11 +126,11 @@ module traits_runtime_array_result_04_shapes_m
     implicit none
     abstract interface :: ISamples
         function samples(self) result(x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             real(8), allocatable :: x(:)
         end function
         function window(self, n) result(x)
-            type(itself), pass, intent(in) :: self
+            pass, intent(in) :: self
             integer, intent(in) :: n
             integer :: x(n)
         end function

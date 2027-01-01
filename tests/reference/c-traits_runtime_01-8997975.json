@@ -2,7 +2,7 @@
     "basename": "c-traits_runtime_01-8997975",
     "cmd": "lfortran --no-color --show-c {infile}",
     "infile": "tests/../integration_tests/traits_runtime_01.f90",
-    "infile_hash": "9acee5c67dd39edecf2e50174d8fbd65eb2ad4b7cdd585765efc47f6",
+    "infile_hash": "531e78ac423da001e1e483959231b883beb55e54dc24c7e6e0448831",
     "outfile": null,
     "outfile_hash": null,
     "stdout": null,

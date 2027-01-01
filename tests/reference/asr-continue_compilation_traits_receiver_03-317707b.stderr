@@ -9,13 +9,13 @@ warning: traits are an experimental LFortran extension; use ordinary derived typ
    | ...^^^^^^^^^^^^^^^^^^ LFortran extension
 
 semantic error: the receiver 'self' of trait message 'f' must be a scalar without the pointer, allocatable or value attribute
-  --> tests/errors/continue_compilation_traits_receiver_03.f90:14:47
+  --> tests/errors/continue_compilation_traits_receiver_03.f90:14:33
    |
-14 |             type(itself), intent(in), pass :: self
-   |                                               ^^^^ 
+14 |             intent(in), pass :: self
+   |                                 ^^^^ 
 
 semantic error: the receiver 'self' of trait message 'f' must be a scalar without the pointer, allocatable or value attribute
-  --> tests/errors/continue_compilation_traits_receiver_03.f90:24:47
+  --> tests/errors/continue_compilation_traits_receiver_03.f90:24:33
    |
-24 |             type(itself), intent(in), pass :: self
-   |                                               ^^^^ 
+24 |             intent(in), pass :: self
+   |                                 ^^^^ 
