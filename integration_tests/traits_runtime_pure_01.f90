@@ -20,7 +20,7 @@ module traits_runtime_pure_01_m
     end implements
 contains
     pure function read_value(self, n) result(r)
-        type(Payload), intent(in) :: self
+        class(Payload), intent(in) :: self
         integer, intent(in) :: n
         integer :: r
         r = self%n + n

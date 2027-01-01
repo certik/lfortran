@@ -92,7 +92,7 @@ module traits_runtime_generic_07_m
 contains
 
     subroutine linear_rhs_func(self, x, y, yp)
-        type(LinearRhs), intent(in)  :: self
+        class(LinearRhs), intent(in)  :: self
         real(8),         intent(in)  :: x
         real(8),         intent(in)  :: y(:)
         real(8),         intent(out) :: yp(:)
@@ -103,7 +103,7 @@ contains
     end subroutine linear_rhs_func
 
     subroutine euler_integrate{IReal::R}(self, rhs, nout, y, ti, tf, relerr, abserr, yout)
-        type(EulerOrb),                 intent(in)    :: self
+        class(EulerOrb),                 intent(in)    :: self
         class(IOdeRhsFunc),             intent(in)    :: rhs
         integer,                        intent(in)    :: nout
         type(R),                        intent(inout) :: ti, tf
@@ -144,7 +144,7 @@ contains
     end subroutine euler_integrate
 
     subroutine euler_step{IRealMulti::R}(self, rhs, nout, y, ti, tf, scale, yout)
-        type(EulerOrb),                 intent(in)    :: self
+        class(EulerOrb),                 intent(in)    :: self
         class(IOdeRhsFunc),             intent(in)    :: rhs
         integer,                        intent(in)    :: nout
         type(R),                        intent(inout) :: y(:)
@@ -189,7 +189,7 @@ contains
     end subroutine euler_step
 
     subroutine double_step{IRealMulti::R}(self, rhs, nout, y, ti, tf, scale, yout)
-        type(DoubleStepOrb),            intent(in)    :: self
+        class(DoubleStepOrb),            intent(in)    :: self
         class(IOdeRhsFunc),             intent(in)    :: rhs
         integer,                        intent(in)    :: nout
         type(R),                        intent(inout) :: y(:)
@@ -234,7 +234,7 @@ contains
     end subroutine double_step
 
     subroutine euler_update_alloc{IRealMulti::R}(self, src, buf)
-        type(EulerOrb),       intent(in)    :: self
+        class(EulerOrb),       intent(in)    :: self
         type(R), allocatable, intent(in)    :: src(:)
         type(R), allocatable, intent(inout) :: buf(:)
         integer :: i
@@ -246,7 +246,7 @@ contains
     end subroutine euler_update_alloc
 
     subroutine double_update_alloc{IRealMulti::R}(self, src, buf)
-        type(DoubleStepOrb),  intent(in)    :: self
+        class(DoubleStepOrb),  intent(in)    :: self
         type(R), allocatable, intent(in)    :: src(:)
         type(R), allocatable, intent(inout) :: buf(:)
         integer :: i

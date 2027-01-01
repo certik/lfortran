@@ -49,9 +49,9 @@ contains
             n = n + self%bonus
         end select
     end function
-    integer function child_extra(n, self) result(v)
-        integer, intent(in) :: n
+    integer function child_extra(self, n) result(v)
         class(Child), intent(in) :: self
+        integer, intent(in) :: n
         v = self%seed + self%bonus + n
     end function
     integer function leaf_value_impl(self) result(n)

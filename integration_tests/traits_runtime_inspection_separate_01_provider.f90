@@ -21,11 +21,11 @@ module traits_runtime_inspection_provider_m
     end implements
 contains
     integer function public_value(self)
-        type(PublicCell), intent(in) :: self
+        class(PublicCell), intent(in) :: self
         public_value = self%n
     end function
     integer function hidden_value(self)
-        type(HiddenLeaf), intent(in) :: self
+        class(HiddenLeaf), intent(in) :: self
         hidden_value = self%n
     end function
     integer function public_label()

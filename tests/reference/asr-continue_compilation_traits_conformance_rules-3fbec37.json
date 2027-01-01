@@ -1,0 +1,13 @@
+{
+    "basename": "asr-continue_compilation_traits_conformance_rules-3fbec37",
+    "cmd": "lfortran --semantics-only --continue-compilation --no-color {infile}",
+    "infile": "tests/errors/continue_compilation_traits_conformance_rules.f90",
+    "infile_hash": "12d70cc0c4126fb7e3961508888732f8c5364c01aac1d64f4ecf07b6",
+    "outfile": null,
+    "outfile_hash": null,
+    "stdout": null,
+    "stdout_hash": null,
+    "stderr": "asr-continue_compilation_traits_conformance_rules-3fbec37.stderr",
+    "stderr_hash": "3f7d975a89dc21c6ff239a8b74cb28ba192bb6bd53e98068e84d36ef",
+    "returncode": 1
+}

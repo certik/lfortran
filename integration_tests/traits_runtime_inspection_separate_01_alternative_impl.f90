@@ -7,7 +7,7 @@ module traits_runtime_inspection_alternative_m
     end implements
 contains
     integer function alternative_value(self)
-        type(PublicCell), intent(in) :: self
+        class(PublicCell), intent(in) :: self
         alternative_value = self%n + 1000
     end function
     integer function alternative_label()

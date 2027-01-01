@@ -40,59 +40,58 @@ module traits_receiver_intent_02_m
         integer :: v = 1
     end type
     implements IScale :: Linear
-        procedure, pass :: scale => linear_scale
-        procedure, pass(me) :: weighted => linear_weighted
-        procedure, pass(it) :: shift => linear_shift
+        procedure, pass(this) :: scale => linear_scale
+        procedure, pass(obj) :: weighted => linear_weighted
+        procedure, pass(self) :: shift => linear_shift
         procedure, nopass :: kind_code => linear_code
-        procedure, pass :: current => linear_current
+        procedure, pass(at) :: current => linear_current
     end implements
     implements IScale :: Doubling
         procedure, pass(this) :: scale => doubling_scale
-        procedure, pass :: weighted => doubling_weighted
+        procedure, pass(obj) :: weighted => doubling_weighted
         procedure, pass(self) :: shift => doubling_shift
         procedure, nopass :: kind_code => doubling_code
-        procedure, pass(x) :: current => doubling_current
+        procedure, pass(at) :: current => doubling_current
     end implements
 contains
-    subroutine linear_scale(self, f)
+    subroutine linear_scale(factor, this)
+        integer, intent(in) :: factor
+        class(Linear), intent(inout) :: this
+        this%v = this%v * factor
+    end subroutine
+    integer function linear_weighted(weight, offset, obj)
+        integer, intent(in) :: weight, offset
+        class(Linear), intent(in) :: obj
+        linear_weighted = weight * obj%v + offset
+    end function
+    subroutine linear_shift(self, by, total)
         class(Linear), intent(inout) :: self
-        integer, intent(in) :: f
-        self%v = self%v * f
+        integer, intent(in) :: by
+        integer, intent(out) :: total
+        self%v = self%v + by
+        total = self%v
     end subroutine
-    integer function linear_weighted(w, me, o)
-        integer, intent(in) :: w
-        class(Linear), intent(in) :: me
-        integer, intent(in) :: o
-        linear_weighted = w * me%v + o
+    integer function linear_code(base)
+        integer, intent(in) :: base
+        linear_code = base + 1
     end function
-    subroutine linear_shift(b, t, it)
-        integer, intent(in) :: b
-        integer, intent(out) :: t
-        class(Linear), intent(inout) :: it
-        it%v = it%v + b
-        t = it%v
-    end subroutine
-    integer function linear_code(b)
-        integer, intent(in) :: b
-        linear_code = b + 1
-    end function
-    integer function linear_current(self)
-        class(Linear), intent(in) :: self
-        linear_current = self%v
+    integer function linear_current(at)
+        class(Linear), intent(in) :: at
+        linear_current = at%v
     end function
     subroutine doubling_scale(factor, this)
         integer, intent(in) :: factor
         class(Doubling), intent(inout) :: this
         this%v = this%v * factor * 2
     end subroutine
-    integer function doubling_weighted(obj, weight, offset)
-        class(Doubling), intent(in) :: obj
+    integer function doubling_weighted(weight, offset, obj)
         integer, intent(in) :: weight, offset
+        class(Doubling), intent(in) :: obj
         doubling_weighted = weight * obj%v * 2 + offset
     end function
-    subroutine doubling_shift(by, self, total)
-        integer, intent(in) :: by
+    subroutine doubling_shift(self, by, total)
         class(Doubling), intent(inout) :: self
+        integer, intent(in) :: by
         integer, intent(out) :: total
         self%v = self%v + 2 * by
         total = self%v
@@ -101,9 +100,9 @@ contains
         integer, intent(in) :: base
         doubling_code = base + 2
     end function
-    integer function doubling_current(x)
-        class(Doubling), intent(in) :: x
-        doubling_current = x%v
+    integer function doubling_current(at)
+        class(Doubling), intent(in) :: at
+        doubling_current = at%v
     end function
     ! expected: v after scale, weighted, v and total after shift, kind_code.
     subroutine exercise(x, expected)

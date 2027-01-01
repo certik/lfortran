@@ -15,7 +15,7 @@ module traits_runtime_attributes_01_m
     end implements
 contains
     function read_value(self) result(r)
-        type(Payload), intent(in) :: self
+        class(Payload), intent(in) :: self
         integer :: r
         r = self%n
     end function

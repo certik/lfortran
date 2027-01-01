@@ -3,7 +3,7 @@ module traits_runtime_08_m
     implicit none
     abstract interface :: IValue
         function value(self) result(r)
-            type(itself), intent(in), pass :: self
+            type(itself), intent(in), target, pass :: self
             integer :: r
         end function value
     end interface IValue
@@ -22,7 +22,7 @@ module traits_runtime_08_m
     end implements Box
 contains
     function box_value(self) result(r)
-        type(Box), target, intent(in) :: self
+        class(Box), target, intent(in) :: self
         type(c_ptr) :: actual_address
         integer :: r
         actual_address = c_loc(self%payload)

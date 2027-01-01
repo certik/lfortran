@@ -93,7 +93,7 @@ contains
     end subroutine nopass_integrate
 
     subroutine scaled_step{IRealMulti :: R}(self, dt, x)
-        type(ScaledOrb), intent(inout) :: self
+        class(ScaledOrb), intent(inout) :: self
         type(R), intent(in) :: dt
         type(R), intent(inout) :: x
         self%calls = self%calls + 1
@@ -101,12 +101,12 @@ contains
     end subroutine scaled_step
 
     integer function scaled_count(self)
-        type(ScaledOrb), intent(in) :: self
+        class(ScaledOrb), intent(in) :: self
         scaled_count = self%calls
     end function scaled_count
 
     subroutine offset_step{IRealMulti :: R}(self, dt, x)
-        type(OffsetOrb), intent(inout) :: self
+        class(OffsetOrb), intent(inout) :: self
         type(R), intent(in) :: dt
         type(R), intent(inout) :: x
         self%calls = self%calls + 1
@@ -114,12 +114,12 @@ contains
     end subroutine offset_step
 
     integer function offset_count(self)
-        type(OffsetOrb), intent(in) :: self
+        class(OffsetOrb), intent(in) :: self
         offset_count = self%calls
     end function offset_count
 
     subroutine bias_sum_into{INumSub :: T}(self, arr, total)
-        type(BiasAccum), intent(in) :: self
+        class(BiasAccum), intent(in) :: self
         type(T), intent(in) :: arr(:)
         type(T), intent(out) :: total
         integer :: i

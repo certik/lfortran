@@ -26,7 +26,7 @@ module traits_receiver_intent_09_m
             type(itself), intent(in), pass :: self
         end function
         subroutine reset(self, start)
-            type(itself), intent(out), pass :: self
+            type(itself), intent(out), target, pass :: self
             integer, intent(in) :: start
         end subroutine
     end interface

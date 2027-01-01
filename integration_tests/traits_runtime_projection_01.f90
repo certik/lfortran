@@ -25,12 +25,12 @@ module traits_runtime_projection_01_m
     integer :: finals = 0, total = 0
 contains
     integer function box_value(self)
-        type(Box), intent(in) :: self
+        class(Box), intent(in) :: self
         box_value = self%n
         if (allocated(self%data)) box_value = box_value + sum(self%data)
     end function
     integer function box_twice(self)
-        type(Box), intent(in) :: self
+        class(Box), intent(in) :: self
         box_twice = 2 * box_value(self)
     end function
     subroutine finish(self)

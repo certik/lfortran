@@ -100,9 +100,9 @@ module traits_generic_binding_04_m
 
 contains
 
-    function adder_sum{INumeric :: T}(x, self) result(s)
-        type(T), intent(in) :: x(:)
+    function adder_sum{INumeric :: T}(self, x) result(s)
         type(Adder), intent(in) :: self
+        type(T), intent(in) :: x(:)
         type(T)             :: s
         integer             :: i
         s = T(self%bias)

@@ -28,16 +28,16 @@ module traits_runtime_03_m
         procedure, pass(self) :: affine => second_affine
     end implements Second
 contains
-    function first_affine(left, self, right) result(r)
-        integer, intent(in) :: left, right
+    function first_affine(self, left, right) result(r)
         class(First), intent(in) :: self
+        integer, intent(in) :: left, right
         integer :: r
         r = self%payload + 10 * left + right
     end function first_affine
 
-    function second_affine(left, self, right) result(r)
-        integer, intent(in) :: left, right
+    function second_affine(self, left, right) result(r)
         class(Second), intent(in) :: self
+        integer, intent(in) :: left, right
         integer :: r
         r = self%payload + 100 * left + right
     end function second_affine

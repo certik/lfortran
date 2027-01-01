@@ -28,16 +28,16 @@ module traits_receiver_intent_04_m
     end type
     implements IOpen :: Cell
         procedure, pass :: peek => cell_peek
-        procedure, pass :: touch => cell_touch
+        procedure, pass(self) :: touch => cell_touch
     end implements
 contains
     integer function cell_peek(self)
         class(Cell) :: self
         cell_peek = self%n
     end function
-    subroutine cell_touch(self, by)
-        class(Cell) :: self
+    subroutine cell_touch(by, self)
         integer, intent(in) :: by
+        class(Cell) :: self
         if (self%tag /= 9 .or. .not. allocated(self%data)) error stop 90
         self%n = self%n + by
         self%data(1) = self%n

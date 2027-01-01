@@ -4197,9 +4197,9 @@ public:
             "A runtime witness binding requires the ordinary source calling convention", loc);
         require_with_loc_id(
                 (!required_signature->m_pure || actual_signature->m_pure) &&
-                (!required_signature->m_elemental || actual_signature->m_elemental),
+                (required_signature->m_elemental == actual_signature->m_elemental),
             "asr.verify.trait_witness.procedure_attributes",
-            "A witness binding must preserve required pure and elemental attributes", loc);
+            "A witness binding must preserve required pure and match elemental attributes", loc);
         // Hidden character lengths follow the explicit arguments; an
         // associated type bound to a character type gives the binding one
         // that its message does not have. The message's explicit receiver
@@ -4236,15 +4236,29 @@ public:
                 "asr.verify.trait_witness.receiver",
                 "A passed-object witness requires its declared receiver", loc);
             auto *self = ASRUtils::EXPR2VAR(procedure->m_args[receiver]);
-            require_with_loc_id((!explicit_receiver || self->m_intent ==
-                        ASRUtils::EXPR2VAR(required->m_args[required_receiver])->m_intent) &&
-                    (ASRUtils::trait_receiver_type_matches(*self, type_declaration, implementing_type) ||
+            auto *req_self = explicit_receiver
+                ? ASRUtils::EXPR2VAR(required->m_args[required_receiver]) : nullptr;
+            require_with_loc_id(!explicit_receiver || (
+                    receiver == required_receiver &&
+                    std::string(self->m_name) == std::string(req_self->m_name) &&
+                    self->m_intent == req_self->m_intent &&
+                    self->m_target_attr == req_self->m_target_attr &&
+                    self->m_presence == req_self->m_presence &&
+                    self->m_value_attr == req_self->m_value_attr &&
+                    self->m_is_volatile == req_self->m_is_volatile &&
+                    self->m_is_asynchronous == req_self->m_is_asynchronous &&
+                    self->m_contiguous_attr == req_self->m_contiguous_attr &&
+                    self->n_codims == req_self->n_codims),
+                "asr.verify.trait_witness.receiver_attributes",
+                "A witness receiver must match its message receiver in position, name, intent, and attributes", loc);
+            require_with_loc_id(
+                    ASRUtils::trait_receiver_type_matches(*self, type_declaration, implementing_type) ||
                         (!type_declaration && !self->m_type_declaration &&
                             check_string_length_arguments &&
-                            length_wildcard_dummy_type(*procedure, self->m_type, implementing_type))),
+                            length_wildcard_dummy_type(*procedure, self->m_type, implementing_type)),
                 "asr.verify.trait_witness.receiver_type",
                 "A witness receiver must have its nominal implementing type, or a polymorphic "
-                "ancestor, and exactly the intent of its message's receiver", loc);
+                "ancestor, with polymorphism matching extensibility", loc);
         }
         require_with_loc_id(n_procedure == ordinary,
             "asr.verify.trait_witness.binding_signature",
@@ -4287,11 +4301,17 @@ public:
             require_with_loc_id(ASRUtils::trait_implemented_types_equal(
                         required_arg, procedure->m_args[i], type_declaration,
                         implementing_type, parameters, associated, lowered_wildcard) &&
+                    std::string(actual->m_name) == std::string(formal->m_name) &&
                     actual->m_intent == formal->m_intent &&
                     actual->m_presence == formal->m_presence &&
-                    actual->m_value_attr == formal->m_value_attr,
+                    actual->m_value_attr == formal->m_value_attr &&
+                    actual->m_target_attr == formal->m_target_attr &&
+                    actual->m_contiguous_attr == formal->m_contiguous_attr &&
+                    actual->m_is_volatile == formal->m_is_volatile &&
+                    actual->m_is_asynchronous == formal->m_is_asynchronous &&
+                    actual->n_codims == formal->n_codims,
                 "asr.verify.trait_witness.binding_signature",
-                "A witness binding must preserve ordinary argument types and association attributes", loc);
+                "A witness binding must preserve ordinary argument names, types, and association attributes", loc);
             j++;
         }
         require_with_loc_id(!required->m_return_var || !result ||
@@ -4300,7 +4320,17 @@ public:
             "asr.verify.trait_witness.associated_type",
             "An associated type must be one type for each conformance, not a type "
             "parameter of its binding's generic procedure", loc);
+        bool result_attrs_ok = true;
+        if (!lowered_result && required->m_return_var && procedure->m_return_var) {
+            auto *req_res = ASRUtils::expr_to_variable_or_null(required->m_return_var);
+            auto *act_res = ASRUtils::expr_to_variable_or_null(procedure->m_return_var);
+            if (req_res && act_res) {
+                result_attrs_ok = req_res->m_contiguous_attr == act_res->m_contiguous_attr &&
+                    req_res->m_target_attr == act_res->m_target_attr;
+            }
+        }
         require_with_loc_id(bool(required->m_return_var) == bool(result) &&
+                result_attrs_ok &&
                 (!lowered_result || ASRUtils::EXPR2VAR(lowered_result)->m_intent ==
                     intentType::Out || ASRUtils::EXPR2VAR(lowered_result)->m_intent ==
                     intentType::InOut) &&

@@ -54,10 +54,10 @@ contains
         res%other = other
     end function hidden_pairwise_init
 
-    function hidden_pairwise_pick{ICode :: T}(x, floor, self) result(r)
+    function hidden_pairwise_pick{ICode :: T}(self, x, floor) result(r)
+        type(HiddenPairwise), intent(in) :: self
         type(T),              intent(in) :: x(:)
         type(T),              intent(in) :: floor
-        type(HiddenPairwise), intent(in) :: self
         type(T)                          :: r, a, b
         integer                          :: m
         if (size(x) <= 2) then
@@ -86,9 +86,9 @@ contains
         if (m >= floor) r = m
     end function hidden_reverse_pick
 
-    function hidden_label(code, self, width) result(s)
-        character(len=*),  intent(in) :: code
+    function hidden_label(self, code, width) result(s)
         type(HiddenLabel), intent(in) :: self
+        character(len=*),  intent(in) :: code
         integer,           intent(in) :: width
         character(len=5)              :: s
         s = self%tag // code(1:min(width, len(code)))

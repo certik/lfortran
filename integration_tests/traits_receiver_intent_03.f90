@@ -25,12 +25,12 @@ module traits_receiver_intent_03_m
             type(itself), intent(in), pass :: self
         end function
         subroutine reset(self, start)
-            type(itself), intent(out), pass :: self
+            type(itself), intent(out), target, pass :: self
             integer, intent(in) :: start
         end subroutine
         integer function restart(start, self)
             integer, intent(in) :: start
-            type(itself), intent(out), pass :: self
+            type(itself), intent(out), target, pass :: self
         end function
     end interface
     type, implements(IReset) :: Gauge
@@ -105,7 +105,7 @@ contains
         seal_level = self%n
     end function
     subroutine seal_reset(self, start)
-        type(Seal), intent(out) :: self
+        type(Seal), target, intent(out) :: self
         integer, intent(in) :: start
         if (self%n /= 3 .or. allocated(self%data)) error stop 93
         entries = entries + 1
@@ -114,7 +114,7 @@ contains
     end subroutine
     integer function seal_restart(start, self)
         integer, intent(in) :: start
-        type(Seal), intent(out) :: self
+        type(Seal), target, intent(out) :: self
         if (self%n /= 3 .or. allocated(self%data)) error stop 94
         entries = entries + 1
         self%n = start + 100

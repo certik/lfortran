@@ -35,16 +35,16 @@ module traits_inheritance_02_m
 
 contains
 
-    function payload_shift(amount, self) result(res)
-        integer, intent(in) :: amount
+    function payload_shift(self, delta) result(res)
         class(Payload), intent(in) :: self
+        integer, intent(in) :: delta
         integer :: res
-        res = self%data + amount
+        res = self%data + delta
     end function payload_shift
 
-    subroutine payload_report(delta, self, out)
-        integer, intent(in) :: delta
+    subroutine payload_report(self, delta, out)
         class(Payload), intent(in) :: self
+        integer, intent(in) :: delta
         integer, intent(out) :: out
         out = self%data + 2 * delta
     end subroutine payload_report

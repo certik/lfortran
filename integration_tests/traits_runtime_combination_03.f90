@@ -27,7 +27,7 @@ module traits_runtime_combination_03_payload
     end type
 contains
     integer function get_value(self)
-        type(Box), intent(in) :: self
+        class(Box), intent(in) :: self
         get_value = self%n
     end function
 end module

@@ -144,7 +144,7 @@ semantic error: the passed-object argument 'self' of 'get21' has intent(inout), 
 300 |        end implements
     | ...^^^^^^^^^^^^^^^^^^^ 
 
-semantic error: the passed-object argument 'self' of 'put22' has intent(in), but trait message 'put' declares its receiver 'self' with intent(inout)
+semantic error: passed-object argument 'self' of 'put22' is at position 1, but trait message 'put' declares its receiver 'self' at position 2
    --> tests/errors/continue_compilation_traits_receiver_01.f90:315:5 - 317:19
     |
 315 |        implements IWrite :: T22
@@ -245,3 +245,13 @@ semantic error: the intent of the receiver 'self' of trait message 'f' is given 
     |
 487 |             type(itself), intent(in), pass :: self
     |                           ^^^^^^^^^^ 
+
+semantic error: passed-object argument 'c' of 'cell_put' does not match the receiver name 'self' of trait message 'put'
+   --> tests/errors/continue_compilation_traits_receiver_01.f90:501:5 - 507:19
+    |
+501 |        implements (IRead + IWrite + IClear + ITouch + IMake) :: Cell
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+    |
+507 |        end implements
+    | ...^^^^^^^^^^^^^^^^^^^ 

@@ -11,7 +11,7 @@ module traits_runtime_view_argument_02_m
 
     abstract interface :: IEstimates
         subroutine some_method(self)
-            type(itself), pass, intent(inout) :: self
+            type(itself), pass, target, intent(inout) :: self
         end subroutine some_method
         integer function total(self)
             type(itself), pass, intent(in) :: self

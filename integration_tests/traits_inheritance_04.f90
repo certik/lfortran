@@ -46,9 +46,9 @@ module traits_inheritance_04_types_m
 
 contains
 
-    function payload_shift(delta, self) result(res)
-        integer, intent(in) :: delta
+    function payload_shift(self, delta) result(res)
         class(Payload), intent(in) :: self
+        integer, intent(in) :: delta
         integer :: res
         res = self%data + delta
     end function payload_shift

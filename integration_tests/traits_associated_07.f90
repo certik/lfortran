@@ -77,9 +77,9 @@ contains
         self%last = x
     end subroutine gauge_put
 
-    function gauge_pick{IValue :: T}(key, self) result(r)
-        type(T), intent(in) :: key
+    function gauge_pick{IValue :: T}(self, key) result(r)
         class(Gauge), intent(in) :: self
+        type(T), intent(in) :: key
         real(8) :: r
         r = self%last + key%value()
     end function gauge_pick
@@ -90,9 +90,9 @@ contains
         self%last = x
     end subroutine badge_put
 
-    function badge_pick{IValue :: T}(key, self) result(r)
-        type(T), intent(in) :: key
+    function badge_pick{IValue :: T}(self, key) result(r)
         class(Badge), intent(in) :: self
+        type(T), intent(in) :: key
         character(len=5) :: r
         r = self%last
         if (key%value() > 0) r(1:1) = 'X'

@@ -12,14 +12,14 @@ module traits_runtime_05_provider_m
     end implements
 contains
     integer function box_value(self)
-        type(Box), target, intent(in) :: self
+        class(Box), target, intent(in) :: self
         type(c_ptr) :: actual_address
         actual_address = c_loc(self%payload)
         if (.not. c_associated(actual_address, expected_address)) error stop 501
         box_value = self%payload
     end function
     integer function box_double(self)
-        type(Box), target, intent(in) :: self
+        class(Box), target, intent(in) :: self
         type(c_ptr) :: actual_address
         actual_address = c_loc(self%payload)
         if (.not. c_associated(actual_address, expected_address)) error stop 502

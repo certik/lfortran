@@ -140,9 +140,9 @@ contains
     end function simple_sum
 
     ! The passed object is the last dummy argument.
-    function scaled_sum{INumeric :: T}(x, self) result(s)
-        type(T),         intent(in) :: x(:)
+    function scaled_sum{INumeric :: T}(self, x) result(s)
         type(ScaledSum), intent(in) :: self
+        type(T),         intent(in) :: x(:)
         type(T)                     :: s
         s = T(self%factor) * simple_sum(SimpleSum(), x)
     end function scaled_sum
@@ -152,9 +152,9 @@ contains
         r = self%payload
     end function read_value
 
-    function offset_apply{IValue :: Element}(object, self) result(r)
-        type(Element), intent(in) :: object
+    function offset_apply{IValue :: Element}(self, object) result(r)
         class(Offset), intent(in) :: self
+        type(Element), intent(in) :: object
         integer :: r
         r = object%value() + self%amount
     end function offset_apply

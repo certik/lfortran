@@ -46,9 +46,9 @@ module traits_runtime_borrow_05_m
         procedure :: use => tool_use
     end type
 contains
-    integer function scaled_cell(scale, self)
-        integer, intent(in) :: scale
+    integer function scaled_cell(self, scale)
         class(Cell), intent(in) :: self
+        integer, intent(in) :: scale
         scaled_cell = scale * self%n
     end function
     integer function twice_cell(self)

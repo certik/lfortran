@@ -31,9 +31,9 @@ module traits_generic_binding_03_m
 
 contains
 
-    function base_sum{INumeric :: T}(x, self) result(s)
-        type(T), intent(in)     :: x(:)
+    function base_sum{INumeric :: T}(self, x) result(s)
         class(Base), intent(in) :: self
+        type(T), intent(in)     :: x(:)
         type(T)                 :: s
         integer                 :: i
         s = T(self%bias)

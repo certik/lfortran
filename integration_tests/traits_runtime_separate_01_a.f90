@@ -18,9 +18,9 @@ contains
         integer :: r
         r = self%value
     end function a_value
-    function a_affine(left, self, right) result(r)
-        integer, intent(in) :: left, right
+    function a_affine(self, left, right) result(r)
         class(Payload), intent(in) :: self
+        integer, intent(in) :: left, right
         integer :: r
         r = self%value + 10 * left + right
     end function a_affine
@@ -29,9 +29,9 @@ contains
         integer :: r
         r = 400 + code
     end function a_tag
-    subroutine a_message(left, self, right, result)
-        integer, intent(in) :: left, right
+    subroutine a_message(self, left, right, result)
         class(Payload), intent(in) :: self
+        integer, intent(in) :: left, right
         integer, intent(out) :: result
         result = self%value + 10 * left + right
     end subroutine a_message

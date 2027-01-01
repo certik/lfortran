@@ -30,7 +30,7 @@ module traits_runtime_component_13_m
     end type
 contains
     pure integer function payload_value(self)
-        type(Payload), intent(in) :: self
+        class(Payload), intent(in) :: self
         payload_value = self%n
     end function
     subroutine finish_payload(self)
@@ -40,7 +40,7 @@ contains
         self%n = -900
     end subroutine
     integer function holder_tag(self)
-        type(Holder), intent(in) :: self
+        class(Holder), intent(in) :: self
         holder_tag = 0
         if (allocated(self%item)) holder_tag = self%item%value()
     end function

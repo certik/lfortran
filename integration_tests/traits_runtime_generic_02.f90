@@ -5,7 +5,7 @@ module traits_runtime_generic_02_m
     integer :: argument_finals = 0
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            type(itself), intent(in), target, pass :: self
         end function
     end interface
     abstract interface, extends(IValue) :: IMore
@@ -14,7 +14,7 @@ module traits_runtime_generic_02_m
     end interface
     abstract interface :: IAlgorithm
         function apply{IValue :: Element}(self, object, increment) result(r)
-            type(itself), intent(in), pass :: self
+            type(itself), intent(in), target, pass :: self
             type(Element), intent(in) :: object
             integer, intent(in) :: increment
             integer :: r
@@ -77,20 +77,20 @@ contains
     integer function second_tag()
         second_tag = 2
     end function
-    function offset_apply{IValue :: Renamed}(arg, self, delta) result(r)
-        type(Renamed), intent(in) :: arg
+    function offset_apply{IValue :: Renamed}(self, object, increment) result(r)
         class(Offset), intent(in), target :: self
-        integer, intent(in) :: delta
+        type(Renamed), intent(in) :: object
+        integer, intent(in) :: increment
         integer :: r
         seen_provider = c_loc(self%bias)
-        r = add_value{Renamed}(arg, delta) + self%bias
+        r = add_value{Renamed}(object, increment) + self%bias
     end function
-    function scale_apply{IValue :: Q}(self, arg, delta) result(r)
-        class(Scale), intent(in) :: self
-        type(Q), intent(in) :: arg
-        integer, intent(in) :: delta
+    function scale_apply{IValue :: Q}(self, object, increment) result(r)
+        class(Scale), intent(in), target :: self
+        type(Q), intent(in) :: object
+        integer, intent(in) :: increment
         integer :: r
-        r = 2*add_value(arg, delta) + 100
+        r = 2*add_value(object, increment) + 100
     end function
     function add_value{IValue :: V}(arg, delta) result(r)
         type(V), intent(in) :: arg

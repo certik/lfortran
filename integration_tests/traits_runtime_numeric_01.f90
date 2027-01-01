@@ -74,9 +74,9 @@ contains
         end do
     end function forward_total
 
-    function scaled_total{INumeric :: T}(x, self) result(s)
-        type(T),         intent(in) :: x(:)
+    function scaled_total{INumeric :: T}(self, x) result(s)
         type(ScaledSum), intent(in) :: self
+        type(T),         intent(in) :: x(:)
         type(T)                     :: s
         integer                     :: i
         s = T(0)

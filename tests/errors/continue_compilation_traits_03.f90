@@ -18,7 +18,7 @@ module traits_component_boundary_types
     end type
 contains
     pure integer function seed_value(self)
-        type(Seed), intent(in) :: self
+        class(Seed), intent(in) :: self
         seed_value = self%n
     end function
 end module

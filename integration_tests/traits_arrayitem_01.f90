@@ -40,19 +40,19 @@ module traits_arrayitem_01_m
     end implements
 
 contains
-    function box_count(extents, self, values) result(r)
-        integer, intent(in) :: extents(1), values(extents(1))
+    function box_count(self, n, a) result(r)
         class(Box), intent(in) :: self
+        integer, intent(in) :: n(1), a(n(1))
         integer :: r
-        r = self%data + sum(values)
+        r = self%data + sum(a)
     end function
 
-    function box_matrix(extents, indices, values, self) result(r)
-        integer, intent(in) :: extents(2, 2), indices(2)
-        integer, intent(in) :: values(extents(indices(1), 2), indices(2))
+    function box_matrix(self, n, k, a) result(r)
         class(Box), intent(in) :: self
+        integer, intent(in) :: n(2, 2), k(2)
+        integer, intent(in) :: a(n(k(1), 2), k(2))
         integer :: r
-        r = self%data + sum(values)
+        r = self%data + sum(a)
     end function
 
     function unused{IRight + ILeft :: T}(x) result(r)

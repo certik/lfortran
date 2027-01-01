@@ -29,7 +29,7 @@ module traits_receiver_intent_05_m
     end type
     implements ITally :: Tally
         procedure, pass :: total => tally_total
-        procedure, pass :: record => tally_record
+        procedure, pass(self) :: record => tally_record
         procedure, pass :: clear => tally_clear
     end implements
 contains
@@ -37,9 +37,9 @@ contains
         type(Tally), intent(in) :: self
         tally_total = self%sum
     end function
-    pure subroutine tally_record(self, x)
-        type(Tally), intent(inout) :: self
+    pure subroutine tally_record(x, self)
         integer, intent(in) :: x
+        type(Tally), intent(inout) :: self
         self%sum = self%sum + x
         self%count = self%count + 1
         if (allocated(self%last)) deallocate(self%last)

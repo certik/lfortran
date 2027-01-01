@@ -3,7 +3,7 @@ module traits_runtime_05_base_m
     implicit none
     abstract interface :: IValue
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            type(itself), intent(in), target, pass :: self
         end function
     end interface
     abstract interface :: ILabel
@@ -21,7 +21,7 @@ module traits_runtime_05_contracts_m
     implicit none
     abstract interface, extends(IValue) :: IChild
         integer function double_value(self)
-            type(itself), intent(in), pass :: self
+            type(itself), intent(in), target, pass :: self
         end function
     end interface
     abstract interface, extends(IChild + ILabel) :: ICombined

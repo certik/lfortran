@@ -44,7 +44,7 @@ module traits_receiver_intent_10_m
     end type
     implements ITally :: Tally
         procedure, pass :: total => tally_total
-        procedure, pass(t) :: add => tally_add
+        procedure, pass(self) :: add => tally_add
         procedure, pass :: clear => tally_clear
         procedure, pass :: peek => tally_peek
     end implements
@@ -53,10 +53,10 @@ contains
         class(Tally), intent(in) :: self
         tally_total = self%n
     end function
-    subroutine tally_add(by, t)
+    subroutine tally_add(by, self)
         integer, intent(in) :: by
-        class(Tally), intent(inout) :: t
-        t%n = t%n + by
+        class(Tally), intent(inout) :: self
+        self%n = self%n + by
     end subroutine
     subroutine tally_clear(self)
         class(Tally), intent(out) :: self

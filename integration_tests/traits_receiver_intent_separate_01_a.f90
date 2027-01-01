@@ -40,9 +40,9 @@ contains
         a_take = self%n
         self%n = 0
     end function a_take
-    subroutine a_reset(self, seed)
-        class(Counter), intent(out), target :: self
+    subroutine a_reset(seed, self)
         integer, intent(in) :: seed
+        class(Counter), intent(out), target :: self
         if (self%n /= 0 .or. allocated(self%log)) error stop 711
         a_reset_seen = c_loc(self%n)
         self%n = seed

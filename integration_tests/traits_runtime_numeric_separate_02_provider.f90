@@ -61,9 +61,9 @@ contains
         res%other = other
     end function hidden_pairwise_init
 
-    function hidden_pairwise_sum{INumeric :: T}(x, self) result(s)
-        type(T),              intent(in) :: x(:)
+    function hidden_pairwise_sum{INumeric :: T}(self, x) result(s)
         type(HiddenPairwise), intent(in) :: self
+        type(T),              intent(in) :: x(:)
         type(T)                          :: s
         integer                          :: m
         if (size(x) <= 2) then

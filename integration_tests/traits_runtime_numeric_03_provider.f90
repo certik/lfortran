@@ -93,10 +93,10 @@ contains
         end do
     end function sum
 
-    function weigh{INumeric :: T, INumeric :: U}(x, w, self) result(s)
+    function weigh{INumeric :: T, INumeric :: U}(self, x, w) result(s)
+        type(Pairing), intent(in) :: self
         type(T),       intent(in) :: x(:)
         type(U),       intent(in) :: w
-        type(Pairing), intent(in) :: self
         type(T)                   :: s
         integer                   :: i
         s = T(self%bias)

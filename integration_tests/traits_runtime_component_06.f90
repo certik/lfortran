@@ -22,7 +22,7 @@ module traits_runtime_component_06_m
     end type
 contains
     integer function get_value(self)
-        type(Payload), intent(in) :: self
+        class(Payload), intent(in) :: self
         get_value = self%n
     end function
     function make(source) result(object)

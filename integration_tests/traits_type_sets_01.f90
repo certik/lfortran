@@ -84,9 +84,9 @@ contains
         end do
     end function count_set
 
-    function count_biased{IAnyFlag :: T}(x, self) result(n)
-        type(T),     intent(in) :: x(:)
+    function count_biased{IAnyFlag :: T}(self, x) result(n)
         type(AnyOf), intent(in) :: self
+        type(T),     intent(in) :: x(:)
         integer                 :: n
         n = self%bias + count_set(AllOf(), x)
     end function count_biased

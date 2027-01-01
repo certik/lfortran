@@ -39,9 +39,9 @@ module traits_receiver_intent_06_m
         end subroutine
     end interface
     abstract interface :: IRight
-        subroutine bump(by, it)
+        subroutine bump(self, by)
+            type(itself), intent(inout), pass :: self
             integer, intent(in) :: by
-            type(itself), intent(inout), pass :: it
         end subroutine
     end interface
     type :: Knob
@@ -53,17 +53,17 @@ module traits_receiver_intent_06_m
     implements (IDial + IReset) :: Knob
         procedure, pass :: level => knob_level
         procedure, pass :: raise => knob_raise
-        procedure, pass :: turn => knob_turn
+        procedure, pass(dial) :: turn => knob_turn
         procedure, pass :: zero => knob_zero
     end implements
     implements (IDial + IReset) :: Wheel
         procedure, pass :: level => wheel_level
         procedure, pass :: raise => wheel_raise
-        procedure, pass(w) :: turn => wheel_turn
+        procedure, pass(dial) :: turn => wheel_turn
         procedure, pass :: zero => wheel_zero
     end implements
     implements (ILeft + IRight) :: Knob
-        procedure, pass(k) :: bump => knob_bump
+        procedure, pass(self) :: bump => knob_bump
     end implements
 contains
     integer function knob_level(self)
@@ -74,19 +74,19 @@ contains
         class(Knob), intent(inout) :: self
         self%n = self%n + 1
     end subroutine
-    subroutine knob_turn(self, steps)
-        class(Knob), intent(inout) :: self
+    subroutine knob_turn(steps, dial)
         integer, intent(in) :: steps
-        self%n = self%n + steps
+        class(Knob), intent(inout) :: dial
+        dial%n = dial%n + steps
     end subroutine
     subroutine knob_zero(self)
         class(Knob), intent(out) :: self
         if (self%n /= 0) error stop 90
     end subroutine
-    subroutine knob_bump(by, k)
+    subroutine knob_bump(self, by)
+        class(Knob), intent(inout) :: self
         integer, intent(in) :: by
-        class(Knob), intent(inout) :: k
-        k%n = k%n + by
+        self%n = self%n + by
     end subroutine
     integer function wheel_level(self)
         class(Wheel), intent(in) :: self
@@ -96,10 +96,10 @@ contains
         class(Wheel), intent(inout) :: self
         self%n = self%n + 10
     end subroutine
-    subroutine wheel_turn(steps, w)
+    subroutine wheel_turn(steps, dial)
         integer, intent(in) :: steps
-        class(Wheel), intent(inout) :: w
-        w%n = w%n + 10 * steps
+        class(Wheel), intent(inout) :: dial
+        dial%n = dial%n + 10 * steps
     end subroutine
     subroutine wheel_zero(self)
         class(Wheel), intent(out) :: self

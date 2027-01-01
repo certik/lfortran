@@ -20,7 +20,7 @@ module traits_runtime_component_04_provider_m
     end type
 contains
     pure integer function payload_value(self)
-        type(Payload), intent(in) :: self
+        class(Payload), intent(in) :: self
         payload_value = self%n
     end function
     function make_holder(n) result(object)

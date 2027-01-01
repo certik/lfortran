@@ -42,7 +42,7 @@ module traits_runtime_generic_block_01_m
     integer :: bias = 5, finals = 0, total = 0, argument_finals = 0
 contains
     integer function cell_value(self)
-        type(Cell), intent(in) :: self
+        class(Cell), intent(in) :: self
         cell_value = self%n
     end function
     subroutine finish_cell(self)

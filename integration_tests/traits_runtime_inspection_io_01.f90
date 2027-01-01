@@ -15,7 +15,7 @@ module traits_runtime_inspection_io_01_m
     end implements
 contains
     integer function get(self)
-        type(Box), intent(in) :: self
+        class(Box), intent(in) :: self
         get = self%n
     end function
     subroutine readonly(view)

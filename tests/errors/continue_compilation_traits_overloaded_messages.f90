@@ -229,9 +229,9 @@ contains
         self%n = self%n + 1
     end subroutine register0
 
-    subroutine register0b{AnyTrait :: Q, Q :: V}(self, make)
+    subroutine register0b{AnyTrait :: Q, Q :: V}(self, ctor)
         type(Container), intent(inout) :: self
-        procedure(ctor0{V}) :: make
+        procedure(ctor0{V}) :: ctor
     end subroutine register0b
 
     subroutine register1{AnyTrait :: P, AnyTrait :: T1, P :: U}(self, ctor)

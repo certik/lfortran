@@ -9,11 +9,11 @@ module traits_runtime_05_alternative_m
     end implements
 contains
     integer function alternate_value(self)
-        type(Box), intent(in) :: self
+        class(Box), target, intent(in) :: self
         alternate_value = 1000 + self%payload
     end function
     integer function alternate_double(self)
-        type(Box), intent(in) :: self
+        class(Box), target, intent(in) :: self
         alternate_double = 2000 + 2 * self%payload
     end function
     integer function alternate_label()

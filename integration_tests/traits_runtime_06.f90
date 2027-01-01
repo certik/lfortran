@@ -3,24 +3,24 @@ module traits_runtime_06_m
     implicit none
     abstract interface :: IBase
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            type(itself), intent(in), target, pass :: self
         end function
     end interface
     abstract interface, extends(IBase) :: ILeft
         integer function left_value(self)
-            type(itself), intent(in), pass :: self
+            type(itself), intent(in), target, pass :: self
         end function
     end interface
     abstract interface, extends(IBase) :: IRight
         integer function right_value(self)
-            type(itself), intent(in), pass :: self
+            type(itself), intent(in), target, pass :: self
         end function
     end interface
     abstract interface, extends(ILeft + IRight) :: IDiamond
     end interface
     abstract interface :: IAlias
         integer function value(self)
-            type(itself), intent(in), pass :: self
+            type(itself), intent(in), target, pass :: self
         end function
     end interface
     abstract interface, extends(IDiamond + IAlias) :: IAgreement
@@ -36,21 +36,21 @@ module traits_runtime_06_m
     end implements
 contains
     integer function box_value(self)
-        type(Box), target, intent(in) :: self
+        class(Box), target, intent(in) :: self
         type(c_ptr) :: actual_address
         actual_address = c_loc(self%n)
         if (.not. c_associated(actual_address, expected_address)) error stop 1
         box_value = self%n
     end function
     integer function box_left(self)
-        type(Box), target, intent(in) :: self
+        class(Box), target, intent(in) :: self
         type(c_ptr) :: actual_address
         actual_address = c_loc(self%n)
         if (.not. c_associated(actual_address, expected_address)) error stop 2
         box_left = self%n + 10
     end function
     integer function box_right(self)
-        type(Box), target, intent(in) :: self
+        class(Box), target, intent(in) :: self
         type(c_ptr) :: actual_address
         actual_address = c_loc(self%n)
         if (.not. c_associated(actual_address, expected_address)) error stop 3

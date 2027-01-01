@@ -16,7 +16,7 @@ module traits_runtime_inspection_state_m
     end implements
 contains
     integer function read_cell(self)
-        type(Cell), intent(in) :: self
+        class(Cell), intent(in) :: self
         read_cell = self%n
     end function
     function empty() result(owner)

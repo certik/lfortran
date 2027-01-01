@@ -9,7 +9,7 @@ module traits_receiver_intent_separate_01_contracts_m
             type(itself), intent(in), pass :: self
         end function value
         subroutine bump(self, by)
-            type(itself), intent(inout), pass :: self
+            type(itself), intent(inout), target, pass :: self
             integer, intent(in) :: by
         end subroutine bump
         integer function take(self)
@@ -17,7 +17,7 @@ module traits_receiver_intent_separate_01_contracts_m
         end function take
         subroutine reset(seed, self)
             integer, intent(in) :: seed
-            type(itself), intent(out), pass :: self
+            type(itself), intent(out), target, pass :: self
         end subroutine reset
     end interface ICounter
 end module traits_receiver_intent_separate_01_contracts_m

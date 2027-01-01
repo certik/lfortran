@@ -27,7 +27,7 @@ module traits_runtime_component_14_types_m
     end type
 contains
     pure integer function payload_value(self)
-        type(Payload), intent(in) :: self
+        class(Payload), intent(in) :: self
         payload_value = self%n
     end function
     subroutine finish(self)
@@ -60,7 +60,7 @@ module traits_runtime_component_14_adopt_m
     end implements
 contains
     integer function holder_tag(self)
-        type(Holder), intent(in) :: self
+        class(Holder), intent(in) :: self
         holder_tag = read(self)
     end function
     subroutine swap{ITagged :: T}(x, y)

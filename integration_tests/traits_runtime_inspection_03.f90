@@ -19,7 +19,7 @@ module traits_runtime_inspection_03_m
     integer :: calls = 0, finals = 0, total = 0
 contains
     integer function read_cell(self)
-        type(Cell), intent(in) :: self
+        class(Cell), intent(in) :: self
         read_cell = self%n
     end function
     subroutine finish(self)

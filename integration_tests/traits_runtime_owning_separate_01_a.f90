@@ -13,10 +13,10 @@ contains
         integer :: r
         r = self%n + 100
     end function
-    subroutine first_read(self, result)
+    subroutine first_read(self, r)
         class(Payload), intent(in) :: self
-        integer, intent(out) :: result
-        result = first_value(self)
+        integer, intent(out) :: r
+        r = first_value(self)
     end subroutine
     subroutine setup_a()
         allocate(left, source=Payload(7))

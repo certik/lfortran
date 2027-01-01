@@ -93,11 +93,11 @@ contains
         end do
     end function plain_total
 
-    function weighted_total{INumeric :: T}(label, x, suffix, self) result(s)
+    function weighted_total{INumeric :: T}(self, label, x, suffix) result(s)
+        type(Weighted),  intent(in) :: self
         character(len=*), intent(in) :: label
         type(T),          intent(in) :: x(:)
         character(len=*), intent(in) :: suffix
-        type(Weighted),  intent(in) :: self
         type(T)                      :: s
         integer                      :: i
         s = T(self%weight * len(label // suffix))

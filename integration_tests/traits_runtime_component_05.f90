@@ -32,7 +32,7 @@ contains
         lhs%n = rhs%n + 100
     end subroutine
     integer function payload_value(self)
-        type(Payload), intent(in) :: self
+        class(Payload), intent(in) :: self
         payload_value = self%part%n
     end function
     subroutine finish_payload(self)

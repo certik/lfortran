@@ -33,7 +33,7 @@ module traits_runtime_scalar_01_m
     end implements Payload
 contains
     function do_evaluate(self, real_arg, complex_arg, logical_arg, text, object) result(r)
-        type(Payload), intent(in) :: self
+        class(Payload), intent(in) :: self
         real(8), intent(in) :: real_arg
         complex(8), intent(in) :: complex_arg
         logical, intent(in) :: logical_arg
@@ -49,12 +49,12 @@ contains
         integer, intent(inout) :: value
         value = value + 7
     end subroutine do_add
-    function do_text_length(length, text_value, self) result(r)
-        integer, intent(in) :: length
-        character(length), intent(in) :: text_value
-        type(Payload), intent(in) :: self
+    function do_text_length(self, n, text) result(r)
+        class(Payload), intent(in) :: self
+        integer, intent(in) :: n
+        character(n), intent(in) :: text
         integer :: r
-        r = len(text_value) + self%number
+        r = len(text) + self%number
     end function do_text_length
     subroutine check(object)
         class(IScalar), intent(in) :: object

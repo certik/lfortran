@@ -32,7 +32,7 @@ module traits_runtime_conformance_query_04_types
     end implements
 contains
     integer function owned_label(self)
-        type(Owned), intent(in) :: self
+        class(Owned), intent(in) :: self
         owned_label = 100 + self%n
     end function
 end module
@@ -50,15 +50,15 @@ module traits_runtime_conformance_query_04_retro
     end implements
 contains
     integer function shared_label(self)
-        type(Shared), intent(in) :: self
+        class(Shared), intent(in) :: self
         shared_label = 200 + self%n
     end function
     integer function child_label(self)
-        type(Child), intent(in) :: self
+        class(Child), intent(in) :: self
         child_label = 300 + self%n
     end function
     integer function child_rich(self)
-        type(Child), intent(in) :: self
+        class(Child), intent(in) :: self
         child_rich = 400 + self%n
     end function
 end module

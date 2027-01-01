@@ -442,9 +442,9 @@ module cc_traits_associated_echo
         procedure, pass(self) :: echo => mirror_echo
     end implements
 contains
-    function mirror_echo{IKeyed :: T}(item, self) result(r)
-        type(T), intent(in) :: item
+    function mirror_echo{IKeyed :: T}(self, item) result(r)
         class(Mirror), intent(in) :: self
+        type(T), intent(in) :: item
         type(T) :: r
         r = item
     end function mirror_echo

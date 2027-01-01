@@ -38,7 +38,7 @@ contains
         a_geta = self%n
     end function
     integer function b_getb(self)
-        type(B), intent(in) :: self
+        class(B), intent(in) :: self
         b_getb = self%n
     end function
 end module

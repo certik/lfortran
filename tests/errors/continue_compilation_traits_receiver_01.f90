@@ -549,16 +549,16 @@ module cc_traits_receiver_valid_split
     end type
     implements ISplit :: Slot
         procedure, pass :: get => slot_get
-        procedure, pass(s) :: put => slot_put
+        procedure, pass(self) :: put => slot_put
     end implements
 contains
     integer function slot_get(self)
         class(Slot), intent(in) :: self
         slot_get = self%n
     end function
-    subroutine slot_put(v, s)
+    subroutine slot_put(v, self)
         integer, intent(in) :: v
-        class(Slot), intent(inout) :: s
-        s%n = v
+        class(Slot), intent(inout) :: self
+        self%n = v
     end subroutine
 end module cc_traits_receiver_valid_split

@@ -134,10 +134,10 @@ contains
         s = halves(x) + unset * T(0)
     end function folded_total
 
-    function folded_weighted{INumeric :: T}(x, w, self) result(s)
+    function folded_weighted{INumeric :: T}(self, x, w) result(s)
+        type(Folder), intent(in) :: self
         type(T),       intent(in) :: x(:)
         type(T),       intent(in) :: w
-        type(Folder), intent(in) :: self
         type(T)                   :: s
         s = halves(x(size(x):1:-1)) * w + T(self%calls)
     end function folded_weighted

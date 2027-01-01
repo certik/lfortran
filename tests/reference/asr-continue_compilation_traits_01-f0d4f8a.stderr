@@ -200,6 +200,36 @@ semantic error: incompatible declarations of trait method 'shifted': dummy argum
 946 |        end interface ICombined
     | ...^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
 
+semantic error: argument 'amount' of 'payload_shifted' does not match the name 'delta' of the corresponding argument of trait method 'shifted'
+   --> tests/errors/continue_compilation_traits_01.f90:969:5 - 972:1
+    |
+969 |        implements IChild :: Payload
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+    |
+972 |    
+    | ...^ 
+
+semantic error: passed-object argument 'left' of 'pair_value' does not match the receiver name 'self' of trait message 'value'
+    --> tests/errors/continue_compilation_traits_01.f90:1136:5 - 1138:27
+     |
+1136 |        implements IBase :: Payload
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+     |
+1138 |        end implements Payload
+     | ...^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
+
+semantic error: passed-object argument 'right' of 'pair_value' is at position 2, but trait message 'value' declares its receiver 'self' at position 1
+    --> tests/errors/continue_compilation_traits_01.f90:1146:5 - 1148:27
+     |
+1146 |        implements IChild :: Payload
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+     |
+1148 |        end implements Payload
+     | ...^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
+
 semantic error: 'IMissing' is not a visible trait
     --> tests/errors/continue_compilation_traits_01.f90:1208:5 - 1209:25
      |
@@ -1046,7 +1076,7 @@ semantic error: ambiguous visible implementations of trait 'ibase' for method 'v
 1072 |         if (read_value(object) /= 7) error stop
      |             ^^^^^^^^^^^^^^^^^^ 
 
-semantic error: ambiguous visible implementations of trait 'ibase' for method 'value': procedure and receiver bindings must agree
+semantic error: no visible nominal implementation of trait 'ibase' for generic type parameter 't'
     --> tests/errors/continue_compilation_traits_01.f90:1163:13
      |
 1163 |         if (read_value(object, other) /= 7) error stop

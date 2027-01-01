@@ -1,0 +1,119 @@
+warning: traits are an experimental LFortran extension; use ordinary derived types and procedures for portable Fortran
+  --> tests/errors/continue_compilation_traits_conformance_rules.f90:14:5 - 20:1
+   |
+14 |        abstract interface :: IObserver
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+   |
+20 |    
+   | ...^ LFortran extension
+
+semantic error: passed-object argument 'self' of 'update' is at position 2, but trait message 'update' declares its receiver 'self' at position 1
+  --> tests/errors/continue_compilation_traits_conformance_rules.f90:21:5 - 26:26
+   |
+21 |        type, sealed, implements(IObserver) :: BasicDisplay
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+   |
+26 |        end type BasicDisplay
+   | ...^^^^^^^^^^^^^^^^^^^^^^^^^^ 
+
+semantic error: argument 'temp' of 'update' does not match the name 'temperature' of the corresponding argument of trait method 'update'
+  --> tests/errors/continue_compilation_traits_conformance_rules.f90:46:5 - 50:27
+   |
+46 |        type, sealed, implements(IObserver) :: BadArgDisplay
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+   |
+50 |        end type BadArgDisplay
+   | ...^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
+
+semantic error: passed-object argument 'me' of 'box_value' does not match the receiver name 'self' of trait message 'value'
+  --> tests/errors/continue_compilation_traits_conformance_rules.f90:73:5 - 75:23
+   |
+73 |        implements IValue :: Box
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+   |
+75 |        end implements Box
+   | ...^^^^^^^^^^^^^^^^^^^^^^^ 
+
+semantic error: procedure attributes do not match trait method 'eval'
+  --> tests/errors/continue_compilation_traits_conformance_rules.f90:93:5 - 97:21
+   |
+93 |        type, sealed, implements(IScalarOp) :: BadElem
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+   |
+97 |        end type BadElem
+   | ...^^^^^^^^^^^^^^^^^^^^^ 
+
+semantic error: the passed-object argument 'self' of 'extra_get' must not have the target attribute because the receiver 'self' of trait message 'get' does not have it
+   --> tests/errors/continue_compilation_traits_conformance_rules.f90:125:5 - 128:1
+    |
+125 |        implements INoTarget :: ExtraTarget
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+    |
+128 |    
+    | ...^ 
+
+semantic error: the passed-object argument 'self' of 'missing_get' must have the target attribute of the receiver 'self' of trait message 'get_t'
+   --> tests/errors/continue_compilation_traits_conformance_rules.f90:133:5 - 135:33
+    |
+133 |        implements IWithTarget :: MissingTarget
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+    |
+135 |        end implements MissingTarget
+    | ...^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 
+
+semantic error: trait method 'show' must have a public binding
+   --> tests/errors/continue_compilation_traits_conformance_rules.f90:160:5 - 165:1
+    |
+160 |        type, sealed, implements(IShow) :: BadPrivateBinding
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+    |
+165 |    
+    | ...^ 
+
+semantic error: passed-object argument 'self' of extensible type 'extensibletype' must be polymorphic (class(extensibletype))
+   --> tests/errors/continue_compilation_traits_conformance_rules.f90:200:5 - 203:1
+    |
+200 |        implements IVal :: ExtensibleType
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+    |
+203 |    
+    | ...^ 
+
+semantic error: passed-object argument 'self' of inextensible type 'sealedtype' must be non-polymorphic (type(sealedtype))
+   --> tests/errors/continue_compilation_traits_conformance_rules.f90:208:5 - 211:1
+    |
+208 |        implements IVal :: SealedType
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+    |
+211 |    
+    | ...^ 
+
+semantic error: passed-object argument 'self' of inextensible type 'seqtype' must be non-polymorphic (type(seqtype))
+   --> tests/errors/continue_compilation_traits_conformance_rules.f90:217:5 - 220:1
+    |
+217 |        implements IVal :: SeqType
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+    |
+220 |    
+    | ...^ 
+
+semantic error: passed-object argument 'self' of inextensible type 'bindctype' must be non-polymorphic (type(bindctype))
+   --> tests/errors/continue_compilation_traits_conformance_rules.f90:225:5 - 229:70
+    |
+225 |        implements IVal :: BindCType
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^...
+...
+    |
+229 |        ! Valid control: sealed child inheriting class(Ancestor) binding.
+    | ...^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 

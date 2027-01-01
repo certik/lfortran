@@ -5,7 +5,7 @@ module traits_runtime_borrow_02_m
     type(c_ptr) :: expected
     abstract interface :: IValue
         function value(self) result(r)
-            type(itself), intent(in), pass :: self
+            type(itself), intent(in), target, pass :: self
             integer :: r
         end function
     end interface
@@ -22,7 +22,7 @@ module traits_runtime_borrow_02_m
     end implements
 contains
     function read_value(self) result(r)
-        type(Payload), target, intent(in) :: self
+        class(Payload), target, intent(in) :: self
         integer :: r
         type(c_ptr) :: actual
         actual = c_loc(self%n)

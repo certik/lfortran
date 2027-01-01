@@ -29,11 +29,11 @@ module traits_runtime_component_09_m
     end type
 contains
     integer function payload_value(self)
-        type(Payload), intent(in) :: self
+        class(Payload), intent(in) :: self
         payload_value = self%n
     end function
     function read_value{IValue :: T}(self, x) result(n)
-        type(Reader), intent(in) :: self
+        class(Reader), intent(in) :: self
         type(T), intent(in) :: x
         integer :: n
         n = self%scale * x%value()

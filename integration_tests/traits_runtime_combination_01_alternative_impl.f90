@@ -9,12 +9,12 @@ module traits_runtime_combination_01_alternative_m
     end implements
 contains
     integer function alternate_value(self)
-        type(PublicBox), intent(in) :: self
+        class(PublicBox), target, intent(in) :: self
         alternate_value = 1000 + self%payload
     end function
-    integer function alternate_scaled(factor, self)
+    integer function alternate_scaled(self, factor)
+        class(PublicBox), target, intent(in) :: self
         integer, intent(in) :: factor
-        type(PublicBox), intent(in) :: self
         alternate_scaled = 2000 + factor * self%payload
     end function
     integer function alternate_label()

@@ -36,7 +36,7 @@ contains
         finalizations = finalizations + 1
     end subroutine
     function read_value(self) result(r)
-        type(Envelope), intent(in) :: self
+        class(Envelope), intent(in) :: self
         integer :: r
         r = self%part%n
         if (allocated(self%part%memo)) r = r + 100 * sum(self%part%memo)

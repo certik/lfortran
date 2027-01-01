@@ -48,7 +48,7 @@ contains
         read_label = 101
     end function
     integer function read_extra(self)
-        type(Value), intent(in) :: self
+        class(Value), intent(in) :: self
         read_extra = 3*self%n
     end function
     subroutine finalize_value(self)

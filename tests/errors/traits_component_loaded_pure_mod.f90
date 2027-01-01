@@ -23,7 +23,7 @@ module traits_component_loaded_pure_lib
     end interface
 contains
     pure integer function seed_value(self)
-        type(Seed), intent(in) :: self
+        class(Seed), intent(in) :: self
         seed_value = self%n
     end function
     subroutine middle(x, y)

@@ -27,16 +27,16 @@ module traits_runtime_component_07_m
     end type
 contains
     integer function payload_value(self)
-        type(Payload), intent(in) :: self
+        class(Payload), intent(in) :: self
         payload_value = self%n
     end function
     integer function next_index()
         calls = calls + 1
         next_index = 1
     end function
-    subroutine payload_fetch(n, self)
+    subroutine payload_fetch(self, n)
+        class(Payload), intent(in) :: self
         integer, intent(out) :: n
-        type(Payload), intent(in) :: self
         n = self%n
     end subroutine
     subroutine finish(self)

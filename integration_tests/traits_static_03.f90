@@ -24,9 +24,9 @@ module traits_static_03_m
 
 contains
 
-    subroutine box_report(label, self, out)
-        character(*), intent(in) :: label
+    subroutine box_report(self, label, out)
         class(Box), intent(in) :: self
+        character(*), intent(in) :: label
         integer, intent(out) :: out
 
         if (label == "box") then

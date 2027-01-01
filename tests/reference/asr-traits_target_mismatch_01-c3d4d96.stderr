@@ -8,7 +8,7 @@ warning: traits are an experimental LFortran extension; use ordinary derived typ
 11 |    
    | ...^ LFortran extension
 
-semantic error: target, contiguous or volatile attribute of argument 'a' does not match trait method 'method'
+semantic error: target, contiguous, volatile, asynchronous or codimension attribute of argument 'a' does not match trait method 'method'
   --> tests/errors/traits_target_mismatch_01.f90:12:5 - 15:20
    |
 12 |        type, implements(ITargetTrait) :: Keeper  ! {Error} target, contiguous or volatile attribute of argument 'a' does not match trait method 'method'
@@ -18,7 +18,7 @@ semantic error: target, contiguous or volatile attribute of argument 'a' does no
 15 |        end type Keeper
    | ...^^^^^^^^^^^^^^^^^^^^ 
 
-semantic error: target, contiguous or volatile attribute of argument 'n' does not match trait method 'method'
+semantic error: target, contiguous, volatile, asynchronous or codimension attribute of argument 'n' does not match trait method 'method'
   --> tests/errors/traits_target_mismatch_01.f90:32:5 - 35:20
    |
 32 |        type, implements(IScalar) :: Holder  ! {Error} target, contiguous or volatile attribute of argument 'n' does not match trait method 'method'

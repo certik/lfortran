@@ -27,7 +27,7 @@ module traits_runtime_inspection_nested_01_m
     end implements
 contains
     integer function get(self)
-        type(Grandchild), intent(in) :: self
+        class(Grandchild), intent(in) :: self
         get = self%n
     end function
     integer function inspect(view) result(r)

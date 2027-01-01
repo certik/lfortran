@@ -32,7 +32,7 @@ module traits_runtime_array_result_04_m
     end type
     implements INamed :: Geo
         procedure, pass :: terms => geo_terms
-        procedure, pass :: weighted => geo_weighted
+        procedure, pass(self) :: weighted => geo_weighted
         procedure, pass :: drain => geo_drain
         procedure, pass :: label => geo_label
     end implements
@@ -46,9 +46,9 @@ contains
             x(i) = 2d0**(i - 1)
         end do
     end function
-    function geo_weighted(self, w) result(x)
-        class(Geo), intent(in) :: self
+    function geo_weighted(w, self) result(x)
         real(8), intent(in) :: w(:)
+        class(Geo), intent(in) :: self
         real(8), allocatable :: x(:)
         allocate(x(min(size(w), self%n)))
         x = w(1:size(x)) * 2

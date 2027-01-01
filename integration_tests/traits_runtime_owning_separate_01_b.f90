@@ -23,20 +23,20 @@ contains
         integer :: r
         r = self%n + 200
     end function
-    subroutine second_read(self, result)
+    subroutine second_read(self, r)
         class(Shared), intent(in) :: self
-        integer, intent(out) :: result
-        result = second_value(self)
+        integer, intent(out) :: r
+        r = second_value(self)
     end subroutine
     function other_value(self) result(r)
         class(Payload), intent(in) :: self
         integer :: r
         r = self%n + 300
     end function
-    subroutine other_read(self, result)
+    subroutine other_read(self, r)
         class(Payload), intent(in) :: self
-        integer, intent(out) :: result
-        result = other_value(self)
+        integer, intent(out) :: r
+        r = other_value(self)
     end subroutine
     subroutine finish_other(self)
         type(Payload), intent(inout) :: self

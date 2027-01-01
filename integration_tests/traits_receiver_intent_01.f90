@@ -19,10 +19,10 @@ module traits_receiver_intent_01_m
             type(itself), intent(in), pass :: self
         end function
         subroutine increment(self)
-            type(itself), intent(inout), pass :: self
+            type(itself), intent(inout), target, pass :: self
         end subroutine
         subroutine add(self, by)
-            type(itself), intent(inout), pass :: self
+            type(itself), intent(inout), target, pass :: self
             integer, intent(in) :: by
         end subroutine
     end interface

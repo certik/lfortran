@@ -19,7 +19,7 @@ module traits_runtime_view_argument_01_m
 
     abstract interface :: IEstimates
         subroutine some_method(self)
-            type(itself), pass, intent(inout) :: self
+            type(itself), pass, target, intent(inout) :: self
         end subroutine some_method
     end interface
 
@@ -82,7 +82,7 @@ module traits_runtime_view_argument_01_m
     end type Coeffs
     implements ICoeffs + IReporter :: Coeffs
         procedure, pass :: update => coeffs_update
-        procedure, pass(me) :: report => coeffs_report
+        procedure, pass(self) :: report => coeffs_report
         procedure, pass :: weigh => coeffs_weigh
         procedure, nopass :: transfer => coeffs_transfer
     end implements
@@ -130,11 +130,11 @@ contains
         end select
     end subroutine coeffs_update
 
-    subroutine coeffs_report(sink, me)
+    subroutine coeffs_report(sink, self)
         class(IEstimates), intent(inout) :: sink
-        class(Coeffs), intent(in) :: me
+        class(Coeffs), intent(in) :: self
         integer :: i
-        do i = 1, me%updates
+        do i = 1, self%updates
             call sink%some_method()
         end do
     end subroutine coeffs_report

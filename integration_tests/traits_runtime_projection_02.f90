@@ -30,11 +30,11 @@ module traits_runtime_projection_02_m
     end implements
 contains
     integer function box_value(self)
-        type(Box), intent(in) :: self
+        class(Box), intent(in) :: self
         box_value = self%n
     end function
     real function box_fraction(self)
-        type(Box), intent(in) :: self
+        class(Box), intent(in) :: self
         box_fraction = self%n / 2.0
     end function
     integer function foreign_box_value(self)

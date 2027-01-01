@@ -26,13 +26,13 @@ module traits_runtime_combination_01_provider_m
     end implements
 contains
     integer function public_value(self)
-        type(PublicBox), target, intent(in) :: self
+        class(PublicBox), target, intent(in) :: self
         observed_address = c_loc(self%payload)
         public_value = self%payload
     end function
-    integer function public_scaled(factor, self)
+    integer function public_scaled(self, factor)
+        class(PublicBox), target, intent(in) :: self
         integer, intent(in) :: factor
-        type(PublicBox), target, intent(in) :: self
         observed_address = c_loc(self%payload)
         public_scaled = factor * self%payload
     end function
@@ -40,16 +40,16 @@ contains
         public_label = 101
     end function
     integer function hidden_value(self)
-        type(HiddenBox), target, intent(in) :: self
+        class(HiddenBox), target, intent(in) :: self
         observed_address = c_loc(self%payload)
         if (allocated(self%data)) then
             if (self%data(1) /= self%payload .or. self%data(2) /= self%payload + 1) error stop 1301
         end if
         hidden_value = self%payload
     end function
-    integer function hidden_scaled(factor, self)
+    integer function hidden_scaled(self, factor)
+        class(HiddenBox), target, intent(in) :: self
         integer, intent(in) :: factor
-        type(HiddenBox), target, intent(in) :: self
         observed_address = c_loc(self%payload)
         hidden_scaled = factor * self%payload
     end function

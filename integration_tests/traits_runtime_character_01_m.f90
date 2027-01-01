@@ -29,9 +29,9 @@ module traits_runtime_character_01_m
         procedure, nopass :: apply => apply
     end implements
 contains
-    integer function leaf_measure(text, self) result(n)
+    integer function leaf_measure(self, text) result(n)
+        class(Leaf), intent(in) :: self
         character(*), intent(in) :: text
-        type(Leaf), intent(in) :: self
         n = len(text) + self%offset
     end function
     integer function next_bound() result(n)

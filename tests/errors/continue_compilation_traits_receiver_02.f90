@@ -106,9 +106,9 @@ contains
         integer, intent(in) :: by
         self%n = self%n + by
     end subroutine
-    subroutine counter_reset(self, seed)
-        class(Counter), intent(out) :: self
+    subroutine counter_reset(seed, self)
         integer, intent(in) :: seed
+        class(Counter), intent(out) :: self
         self%n = seed
     end subroutine
     subroutine counter_touch(self)

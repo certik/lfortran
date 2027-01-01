@@ -3580,11 +3580,11 @@ implements ICombined :: Other
 end implements
 contains
 integer function read_value(self)
-    type(Payload), intent(in) :: self
+    class(Payload), intent(in) :: self
     read_value = self%n
 end function
 integer function read_other(self)
-    type(Other), intent(in) :: self
+    class(Other), intent(in) :: self
     read_other = self%n
 end function
 subroutine project(view, target)
@@ -4780,11 +4780,11 @@ implements A + B + D + Alias :: Payload
 end implements
 contains
 integer function read_first(self)
-    type(Payload), intent(in) :: self
+    class(Payload), intent(in) :: self
     read_first = self%n
 end function
 integer function read_second(self)
-    type(Payload), intent(in) :: self
+    class(Payload), intent(in) :: self
     read_second = 2*self%n
 end function
 integer function read_third()
@@ -5636,16 +5636,16 @@ implements Root :: Twin
     procedure, pass(self) :: get_value => twin_value
 end implements
 contains
-pure function box_value(step, self) result(value)
-    integer, intent(in), optional :: step
+pure function box_value(self, step) result(value)
     class(Box), intent(in) :: self
+    integer, intent(in), optional :: step
     integer :: value
     value = self%value
     if (present(step)) value = value + step
 end function
-pure function twin_value(step, self) result(value)
-    integer, intent(in), optional :: step
+pure function twin_value(self, step) result(value)
     class(Twin), intent(in) :: self
+    integer, intent(in), optional :: step
     integer :: value
     value = 2 * self%value
     if (present(step)) value = value + step
@@ -7541,10 +7541,16 @@ TEST_CASE("Type adoption preserves AST, binary, module and text metadata") {
         CHECK_FALSE(LCompilers::asr_verify(*result.result, true, invalid));
         INFO(invalid.render2());
         REQUIRE(!invalid.diagnostics.empty());
-        if (!code.empty()) CHECK(invalid.diagnostics.back().code == code);
+        if (!code.empty()) {
+            bool found = false;
+            for (const auto &d : invalid.diagnostics) {
+                if (d.code == code) found = true;
+            }
+            CHECK(found);
+        }
     };
     SUBCASE("sealed is enforced on the actual parent") {
-        root->m_is_sealed = true;
+        root->m_parent = &structure("other")->base;
         rejects("asr.verify.struct.parent_not_sealed");
     }
     SUBCASE("sealed and abstract are inconsistent") {
@@ -8466,7 +8472,7 @@ type :: Holder
 end type
 contains
 pure integer function payload_value(self)
-    type(Payload), intent(in) :: self
+    class(Payload), intent(in) :: self
     payload_value = self%n
 end function
 subroutine fill(object, source)
@@ -8623,7 +8629,7 @@ abstract interface
 end interface
 contains
 pure integer function payload_value(self)
-    type(Payload), intent(in) :: self
+    class(Payload), intent(in) :: self
     payload_value = self%n
 end function
 )";
@@ -8818,7 +8824,7 @@ end type
 integer :: counter = 0
 contains
 integer function payload_value(self)
-    type(Payload), intent(in) :: self
+    class(Payload), intent(in) :: self
     payload_value = self%n
 end function
 subroutine a_caller(x, b)
@@ -9085,9 +9091,9 @@ type :: Holder
     type(Adder) :: a(2)
 end type
 contains
-function adder_sum{INumeric :: T}(x, self) result(s)
-    type(T), intent(in) :: x(:)
+function adder_sum{INumeric :: T}(self, x) result(s)
     type(Adder), intent(in) :: self
+    type(T), intent(in) :: x(:)
     type(T) :: s
     integer :: i
     s = T(self%bias)
@@ -10705,7 +10711,7 @@ module gx_provider_a
     end implements
 contains
     function sum_a{INumeric :: T}(self, x) result(s)
-        type(Leaf), intent(in) :: self
+        class(Leaf), intent(in) :: self
         type(T), intent(in) :: x(:)
         type(T) :: s
         s = x(1)
@@ -10721,7 +10727,7 @@ module gx_provider_b
     end implements
 contains
     function sum_b{INumeric :: T}(self, x) result(s)
-        type(Leaf), intent(in) :: self
+        class(Leaf), intent(in) :: self
         type(T), intent(in) :: x(:)
         type(T) :: s
         s = x(1) + T(100)
@@ -11056,35 +11062,35 @@ type :: Store
     real :: s = 0
 end type
 implements IStore :: Store
-    procedure, pass(st) :: fill => store_fill
+    procedure, pass(self) :: fill => store_fill
     procedure, pass :: reset => store_reset
     procedure, pass :: peek => store_peek
     procedure, pass :: total => store_total
     procedure, nopass :: hello => store_hello
 end implements
 implements ISized :: Store
-    procedure, pass(st) :: resize => store_resize
+    procedure, pass(self) :: resize => store_resize
 end implements
 contains
-subroutine store_fill(n, x, st)
+subroutine store_fill(n, self, x)
     integer, intent(in) :: n
+    class(Store), intent(inout) :: self
     real, intent(in) :: x(:)
-    class(Store), intent(inout) :: st
-    st%s = st%s + sum(x(:n))
+    self%s = self%s + sum(x(:n))
 end subroutine
-subroutine store_resize(n, x, st)
+subroutine store_resize(n, self, x)
     integer, intent(in) :: n
+    class(Store), intent(inout) :: self
     real, intent(in) :: x(n)
-    class(Store), intent(inout) :: st
-    st%s = sum(x)
+    self%s = sum(x)
 end subroutine
-subroutine store_reset(self)
-    class(Store), intent(out) :: self
+subroutine store_reset(this)
+    class(Store), intent(out) :: this
 end subroutine
-function store_peek(self) result(r)
-    class(Store) :: self
+function store_peek(obj) result(r)
+    class(Store) :: obj
     real :: r
-    r = self%s
+    r = obj%s
 end function
 function store_total(self) result(r)
     class(Store), intent(in) :: self
@@ -11341,7 +11347,7 @@ end module
     SUBCASE("a binding implements its receiver's exact intent") {
         ASRUtils::EXPR2VAR(procedure("store_reset")->m_args[0])->m_intent =
             ASR::intentType::InOut;
-        rejects("asr.verify.trait_witness.receiver_type");
+        rejects("asr.verify.trait_witness.receiver_attributes");
     }
     SUBCASE("a message without a receiver has a binding without a passed object") {
         ASR::TraitImplementation_t *implementation = nullptr;

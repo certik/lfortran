@@ -18,7 +18,7 @@ module traits_runtime_component_03_m
     end type
 contains
     pure integer function payload_value(self)
-        type(Payload), intent(in) :: self
+        class(Payload), intent(in) :: self
         payload_value = sum(self%values)
     end function
     function make_holder(values) result(object)

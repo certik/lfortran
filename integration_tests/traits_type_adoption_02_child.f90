@@ -11,9 +11,9 @@ module traits_type_adoption_02_child
         procedure :: legacy => child_legacy
     end type
 contains
-    integer function child_extra(n, self) result(v)
-        integer, intent(in) :: n
+    integer function child_extra(self, n) result(v)
         class(Child), intent(in) :: self
+        integer, intent(in) :: n
         v = n + self%seed + self%bonus
     end function
     real function child_measure(self) result(v)

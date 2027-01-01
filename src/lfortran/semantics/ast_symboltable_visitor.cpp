@@ -7623,10 +7623,12 @@ public:
         size_t receiver = procedure->n_args;
         std::string required_name = ASRUtils::trait_message_name(&requirement->base);
         // A message with an explicit receiver is implemented by a
-        // passed-object procedure whose receiver has exactly its intent, a
-        // message without one by a procedure without a passed object.
-        ASR::Variable_t *required_receiver =
-            ASRUtils::trait_message_receiver_variable(*requirement);
+        // passed-object procedure whose receiver matches its position, name,
+        // intent, and attributes; a message without one by a procedure without
+        // a passed object.
+        size_t required_receiver_idx = ASRUtils::trait_message_receiver(*requirement);
+        ASR::Variable_t *required_receiver = required_receiver_idx < requirement->n_args
+            ? ASRUtils::EXPR2VAR(requirement->m_args[required_receiver_idx]) : nullptr;
         if (required_receiver && binding.m_is_nopass) {
             trait_error("trait message '" + required_name +
                 "' has the receiver '" + required_receiver->m_name + "', so its "
@@ -7649,9 +7651,41 @@ public:
                 trait_error("trait implementation has no matching passed-object argument", loc);
             }
             ASR::Variable_t *self = ASRUtils::EXPR2VAR(procedure->m_args[receiver]);
+            if (receiver != required_receiver_idx) {
+                trait_error("passed-object argument '" + std::string(self->m_name) +
+                    "' of '" + procedure->m_name + "' is at position " +
+                    std::to_string(receiver + 1) + ", but trait message '" +
+                    required_name + "' declares its receiver '" +
+                    required_receiver->m_name + "' at position " +
+                    std::to_string(required_receiver_idx + 1), loc);
+            }
+            if (to_lower(self->m_name) != to_lower(required_receiver->m_name)) {
+                trait_error("passed-object argument '" + std::string(self->m_name) +
+                    "' of '" + procedure->m_name + "' does not match the receiver name '" +
+                    required_receiver->m_name + "' of trait message '" +
+                    required_name + "'", loc);
+            }
             ASR::symbol_t *expected_type =
                 ASRUtils::symbol_get_past_external(implementing_type);
             if (!ASRUtils::trait_receiver_type_matches(*self, expected_type, intrinsic_type)) {
+                if (expected_type && ASR::is_a<ASR::Struct_t>(*expected_type) &&
+                        self->m_type_declaration &&
+                        ASRUtils::symbol_get_past_external(self->m_type_declaration) == expected_type) {
+                    auto *concrete_struct = ASR::down_cast<ASR::Struct_t>(expected_type);
+                    bool inextensible = concrete_struct->m_is_sealed ||
+                        concrete_struct->m_is_sequence ||
+                        concrete_struct->m_abi == ASR::abiType::BindC;
+                    if (!inextensible && !ASRUtils::is_class_type(self->m_type)) {
+                        trait_error("passed-object argument '" + std::string(self->m_name) +
+                            "' of extensible type '" + concrete_struct->m_name +
+                            "' must be polymorphic (class(" + concrete_struct->m_name + "))", loc);
+                    }
+                    if (inextensible && ASRUtils::is_class_type(self->m_type)) {
+                        trait_error("passed-object argument '" + std::string(self->m_name) +
+                            "' of inextensible type '" + concrete_struct->m_name +
+                            "' must be non-polymorphic (type(" + concrete_struct->m_name + "))", loc);
+                    }
+                }
                 trait_error("passed-object argument must have the implementing type", loc);
             }
             if (ASRUtils::is_pointer(self->m_type) || ASRUtils::is_allocatable(self->m_type)) {
@@ -7665,13 +7699,28 @@ public:
                     required_receiver->m_name + "' with " +
                     ASRUtils::trait_intent_spelling(required_receiver->m_intent), loc);
             }
-            // A receiver that the message declares TARGET may be pointed at by
-            // every implementation; an implementation may also add TARGET to
-            // its own receiver.
-            if (required_receiver->m_target_attr && !self->m_target_attr) {
-                trait_error("the passed-object argument '" + std::string(self->m_name) +
-                    "' of '" + procedure->m_name + "' must have the target attribute "
-                    "of the receiver '" + required_receiver->m_name +
+            if (required_receiver->m_target_attr != self->m_target_attr) {
+                if (required_receiver->m_target_attr) {
+                    trait_error("the passed-object argument '" + std::string(self->m_name) +
+                        "' of '" + procedure->m_name + "' must have the target attribute "
+                        "of the receiver '" + required_receiver->m_name +
+                        "' of trait message '" + required_name + "'", loc);
+                } else {
+                    trait_error("the passed-object argument '" + std::string(self->m_name) +
+                        "' of '" + procedure->m_name + "' must not have the target attribute "
+                        "because the receiver '" + required_receiver->m_name +
+                        "' of trait message '" + required_name + "' does not have it", loc);
+                }
+            }
+            if (self->m_value_attr != required_receiver->m_value_attr ||
+                    self->m_presence != required_receiver->m_presence ||
+                    self->m_is_volatile != required_receiver->m_is_volatile ||
+                    self->m_is_asynchronous != required_receiver->m_is_asynchronous ||
+                    self->m_contiguous_attr != required_receiver->m_contiguous_attr ||
+                    self->n_codims != required_receiver->n_codims) {
+                trait_error("the attributes of passed-object argument '" +
+                    std::string(self->m_name) + "' of '" + procedure->m_name +
+                    "' do not match the receiver '" + required_receiver->m_name +
                     "' of trait message '" + required_name + "'", loc);
             }
         }
@@ -7699,6 +7748,13 @@ public:
             ASR::expr_t *required_arg = requirement->m_args[required_args[j]];
             ASR::Variable_t *actual = ASRUtils::EXPR2VAR(procedure->m_args[i]);
             ASR::Variable_t *required = ASRUtils::EXPR2VAR(required_arg);
+            if (to_lower(actual->m_name) != to_lower(required->m_name)) {
+                trait_error("argument '" + std::string(actual->m_name)
+                    + "' of '" + procedure->m_name
+                    + "' does not match the name '" + std::string(required->m_name)
+                    + "' of the corresponding argument of trait method '"
+                    + required_name + "'", loc);
+            }
             int required_rank = ASRUtils::extract_n_dims_from_ttype(required->m_type);
             int actual_rank = ASRUtils::extract_n_dims_from_ttype(actual->m_type);
             if (required_rank != actual_rank) {
@@ -7724,8 +7780,10 @@ public:
             }
             if (required->m_target_attr != actual->m_target_attr
                     || required->m_contiguous_attr != actual->m_contiguous_attr
-                    || required->m_is_volatile != actual->m_is_volatile) {
-                trait_error("target, contiguous or volatile attribute of argument '"
+                    || required->m_is_volatile != actual->m_is_volatile
+                    || required->m_is_asynchronous != actual->m_is_asynchronous
+                    || required->n_codims != actual->n_codims) {
+                trait_error("target, contiguous, volatile, asynchronous or codimension attribute of argument '"
                     + std::string(required->m_name) + "' does not match trait method '"
                     + required_name + "'", loc);
             }
@@ -7746,6 +7804,14 @@ public:
                     + std::to_string(required_rank) + ", got rank "
                     + std::to_string(actual_rank), loc);
             }
+            auto *req_res = ASRUtils::expr_to_variable_or_null(requirement->m_return_var);
+            auto *act_res = ASRUtils::expr_to_variable_or_null(procedure->m_return_var);
+            if (req_res && act_res &&
+                    (req_res->m_contiguous_attr != act_res->m_contiguous_attr ||
+                     req_res->m_target_attr != act_res->m_target_attr)) {
+                trait_error("result attributes do not match trait method '"
+                    + required_name + "'", loc);
+            }
         }
         if (requirement->m_return_var
                 && !trait_binding_types_equal(requirement->m_return_var,
@@ -7763,7 +7829,7 @@ public:
         auto *required_signature = ASRUtils::get_FunctionType(requirement);
         auto *actual_signature = ASRUtils::get_FunctionType(procedure);
         if ((required_signature->m_pure && !actual_signature->m_pure)
-                || (required_signature->m_elemental && !actual_signature->m_elemental)) {
+                || (required_signature->m_elemental != actual_signature->m_elemental)) {
             trait_error("procedure attributes do not match trait method '"
                 + required_name + "'", loc);
         }
@@ -8079,9 +8145,20 @@ public:
         auto *required = ASRUtils::trait_method_function(member);
         auto acknowledges = [&](const ASR::trait_binding_t &binding) {
             auto *acknowledged = ASRUtils::trait_member_operation(binding.m_member);
-            return acknowledged && ASRUtils::same_trait_operation(*acknowledged, operation) &&
-                ASRUtils::trait_operation_signatures_equal(
-                    *ASRUtils::trait_method_function(binding.m_member), *required);
+            if (!acknowledged || !ASRUtils::same_trait_operation(*acknowledged, operation)) {
+                return false;
+            }
+            auto *prev_fn = ASRUtils::trait_method_function(binding.m_member);
+            if (!ASRUtils::trait_operation_signatures_equal(*prev_fn, *required)) {
+                return false;
+            }
+            for (size_t i = 0; i < required->n_args; i++) {
+                if (to_lower(ASRUtils::EXPR2VAR(prev_fn->m_args[i])->m_name) !=
+                        to_lower(ASRUtils::EXPR2VAR(required->m_args[i])->m_name)) {
+                    return false;
+                }
+            }
+            return true;
         };
         for (size_t i = 0; i < bound.size(); i++) {
             if (acknowledges(bound[i])) return bound[i].m_procedure;
@@ -8539,13 +8616,19 @@ public:
                     used.insert(message);
                 } else {
                     ASR::symbol_t *method = nullptr;
+                    ASR::symbol_t *generic_binding = nullptr;
                     std::vector<ASR::symbol_t*> specifics;
                     for (ASR::Struct_t *s = structure; s && !method && specifics.empty(); ) {
                         specifics = effective_generic_binding(*s, message);
-                        if (specifics.empty()) method = s->m_symtab->get_symbol(message);
+                        if (!specifics.empty()) {
+                            generic_binding = s->m_symtab->get_symbol(message);
+                        } else {
+                            method = s->m_symtab->get_symbol(message);
+                        }
                         s = s->m_parent ? ASR::down_cast<ASR::Struct_t>(
                             ASRUtils::symbol_get_past_external(s->m_parent)) : nullptr;
                     }
+                    bool from_generic = !specifics.empty();
                     if (method && overloaded) specifics.push_back(method);
                     if (!specifics.empty()) {
                         method = select_trait_message_specific(member, message, specifics,
@@ -8568,6 +8651,20 @@ public:
                             continue;
                         }
                         trait_error("trait method '" + message + "' is deferred",
+                            loc);
+                    }
+                    if (from_generic) {
+                        if (generic_binding && ASR::is_a<ASR::GenericProcedure_t>(
+                                *ASRUtils::symbol_get_past_external(generic_binding))) {
+                            auto *gp = ASR::down_cast<ASR::GenericProcedure_t>(
+                                ASRUtils::symbol_get_past_external(generic_binding));
+                            if (gp->m_access != ASR::accessType::Public) {
+                                trait_error("trait method '" + message + "' must have a public binding",
+                                    loc);
+                            }
+                        }
+                    } else if (declaration->m_access != ASR::accessType::Public) {
+                        trait_error("trait method '" + message + "' must have a public binding",
                             loc);
                     }
                     binding.loc = loc;

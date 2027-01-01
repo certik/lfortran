@@ -11692,6 +11692,7 @@ bool trait_receiver_type_matches(const ASR::Variable_t &receiver,
 {
     if (!implementing_type) {
         return !receiver.m_type_declaration &&
+            !is_class_type(receiver.m_type) &&
             intrinsic_conformance_dummy_matches(receiver.m_type, intrinsic_type);
     }
     if (!receiver.m_type || !ASR::is_a<ASR::StructType_t>(*receiver.m_type)) {
@@ -11701,9 +11702,16 @@ bool trait_receiver_type_matches(const ASR::Variable_t &receiver,
     auto *concrete = symbol_get_past_external(implementing_type);
     if (!self || !concrete || !ASR::is_a<ASR::Struct_t>(*self) ||
             !ASR::is_a<ASR::Struct_t>(*concrete)) return false;
-    return self == concrete || (is_class_type(receiver.m_type) &&
-        is_parent(ASR::down_cast<ASR::Struct_t>(self),
-            ASR::down_cast<ASR::Struct_t>(concrete)));
+    auto *self_struct = ASR::down_cast<ASR::Struct_t>(self);
+    auto *concrete_struct = ASR::down_cast<ASR::Struct_t>(concrete);
+    bool polymorphic = is_class_type(receiver.m_type);
+    if (self == concrete) {
+        bool inextensible = concrete_struct->m_is_sealed ||
+            concrete_struct->m_is_sequence ||
+            concrete_struct->m_abi == ASR::abiType::BindC;
+        return inextensible ? !polymorphic : polymorphic;
+    }
+    return polymorphic && is_parent(self_struct, concrete_struct);
 }
 
 bool trait_implementation_matches_type(const ASR::TraitImplementation_t &implementation,

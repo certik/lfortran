@@ -16,12 +16,12 @@ module traits_copy_order_01_m
         procedure, pass(self) :: count => box_count
     end implements
 contains
-    function box_count(extent, values, self, letters) result(r)
-        integer, intent(in) :: extent, values(extent)
+    function box_count(self, n, a, btext) result(r)
         class(Box), intent(in) :: self
-        character(len=extent), intent(in) :: letters
+        integer, intent(in) :: n, a(n)
+        character(len=n), intent(in) :: btext
         integer :: r
-        r = self%value + sum(values) + len(letters)
+        r = self%value + sum(a) + len(btext)
     end function
     function unused{ICount :: T}(x) result(r)
         type(T), intent(in) :: x

@@ -965,7 +965,7 @@ module traits_inheritance_dummy_name_01_m
         integer :: data
     end type Payload
 
-    ! M2A-E13: renamed implementation dummy amount is accepted (no diagnostic).
+    ! M2A-E13: renamed implementation dummy amount is rejected.
     implements IChild :: Payload
         procedure, pass :: shifted => payload_shifted
     end implements Payload
@@ -1510,11 +1510,11 @@ module traits_arrayitem_contract_binding_m
         procedure, pass(self) :: count => box_count
     end implements
 contains
-    function box_count(extents, self, values) result(r)
-        integer, intent(in) :: extents(2), values(extents(2))
+    function box_count(self, n, a) result(r)
         class(Box), intent(in) :: self
+        integer, intent(in) :: n(2), a(n(2))
         integer :: r
-        r = self%data + sum(values)
+        r = self%data + sum(a)
     end function
 end module
 
@@ -2896,7 +2896,7 @@ module traits_runtime_combination_negative_m
     end implements
 contains
     integer function read_value(self)
-        type(Box), intent(in) :: self
+        class(Box), intent(in) :: self
         read_value = self%n
     end function
     integer function read_label()
@@ -2999,7 +2999,7 @@ module traits_runtime_combination_missing_m
     end implements
 contains
     integer function read_value(self)
-        type(OnlyA), intent(in) :: self
+        class(OnlyA), intent(in) :: self
         read_value = self%n
     end function
     subroutine construct(object)
@@ -3026,11 +3026,11 @@ module traits_runtime_combination_conflicting_m
     end implements
 contains
     integer function first(self)
-        type(Box), intent(in) :: self
+        class(Box), intent(in) :: self
         first = self%n
     end function
     integer function second(self)
-        type(Box), intent(in) :: self
+        class(Box), intent(in) :: self
         second = self%n + 100
     end function
     subroutine construct(object)

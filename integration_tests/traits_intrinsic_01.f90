@@ -60,7 +60,7 @@ module traits_intrinsic_01_provider_m
     end implements integer
 
     implements IAdjust :: real(real64)
-        procedure, pass(raw) :: adjust => real64_adjust
+        procedure, pass(self) :: adjust => real64_adjust
     end implements real(real64)
 
     implements IClear :: integer
@@ -99,11 +99,11 @@ contains
         res = self + 10*delta
     end function integer_shift
 
-    function real64_adjust(delta, raw) result(res)
+    function real64_adjust(self, delta) result(res)
+        real(real64), intent(in) :: self
         integer, intent(in) :: delta
-        real(real64), intent(in) :: raw
         real(real64) :: res
-        res = raw + real(delta, real64)
+        res = self + real(delta, real64)
     end function real64_adjust
 
     subroutine clear_integer(out)

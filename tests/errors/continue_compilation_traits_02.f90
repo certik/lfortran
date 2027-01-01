@@ -15,7 +15,7 @@ module traits_component_body_error_types
     end type
 contains
     pure integer function seed_value(self)
-        type(Seed), intent(in) :: self
+        class(Seed), intent(in) :: self
         seed_value = self%n
     end function
     subroutine replace(item)
@@ -110,7 +110,7 @@ module traits_component_body_error_pure_generic
     end implements
 contains
     integer function holder_tag(self)
-        type(Holder), intent(in) :: self
+        class(Holder), intent(in) :: self
         holder_tag = 0
     end function
     pure subroutine swap{ITagged :: T}(x, y)
@@ -296,7 +296,7 @@ contains
         call copy(x, y)
     end subroutine
     integer function holder_held(self)
-        type(Holder), intent(in) :: self
+        class(Holder), intent(in) :: self
         holder_held = 0
     end function
     subroutine copy{IHeld :: T}(x, y)

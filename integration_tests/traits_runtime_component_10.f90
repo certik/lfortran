@@ -41,7 +41,7 @@ module traits_runtime_component_10_m
     end type
 contains
     pure integer function payload_value(self)
-        type(Payload), intent(in) :: self
+        class(Payload), intent(in) :: self
         payload_value = self%n
     end function
     subroutine finish_payload(self)

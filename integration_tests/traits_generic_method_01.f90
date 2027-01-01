@@ -44,9 +44,9 @@ contains
         class(Value), intent(in) :: self
         r = self%payload
     end function
-    function offset_apply{IValue :: Element}(object, self) result(r)
-        type(Element), intent(in) :: object
+    function offset_apply{IValue :: Element}(self, object) result(r)
         class(Offset), intent(in) :: self
+        type(Element), intent(in) :: object
         integer :: r
         r = object%value() + self%amount
     end function
@@ -70,6 +70,6 @@ program traits_generic_method_01
     if (first%apply{Value}(object) /= 47) error stop 2
     if (second%apply(object) /= 174) error stop 3
     if (second%apply{Value}(object) /= 174) error stop 4
-    if (offset_apply(object, first) /= 47) error stop 5
+    if (offset_apply(first, object) /= 47) error stop 5
     if (scaled_apply{Value}(second, object) /= 174) error stop 6
 end program

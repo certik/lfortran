@@ -54,7 +54,7 @@ module traits_runtime_generic_06_rhs_m
 contains
 
     subroutine linear_rhs_func(self, x, y, yp)
-        type(LinearRhs), intent(in)  :: self
+        class(LinearRhs), intent(in)  :: self
         real(8),         intent(in)  :: x
         real(8),         intent(in)  :: y(:)
         real(8),         intent(out) :: yp(:)
@@ -65,7 +65,7 @@ contains
     end subroutine linear_rhs_func
 
     subroutine shifted_rhs_func(self, x, y, yp)
-        type(ShiftedRhs), intent(in)  :: self
+        class(ShiftedRhs), intent(in)  :: self
         real(8),          intent(in)  :: x
         real(8),          intent(in)  :: y(:)
         real(8),          intent(out) :: yp(:)
@@ -76,13 +76,13 @@ contains
     end subroutine shifted_rhs_func
 
     subroutine tally_bump(self, delta)
-        type(Tally), intent(inout) :: self
+        class(Tally), intent(inout) :: self
         integer,     intent(in)    :: delta
         self%total = self%total + delta
     end subroutine tally_bump
 
     integer function tally_current(self)
-        type(Tally), intent(in) :: self
+        class(Tally), intent(in) :: self
         tally_current = self%total
     end function tally_current
 
@@ -181,7 +181,7 @@ module traits_runtime_generic_06_orb_m
 contains
 
     subroutine euler_integrate{IReal::R}(self, rhs)
-        type(EulerOrb),     intent(in) :: self
+        class(EulerOrb),     intent(in) :: self
         class(IOdeRhsFunc), intent(in) :: rhs
         real(8) :: y(2), yp(2), x8
         type(R) :: x0
@@ -193,7 +193,7 @@ contains
     end subroutine euler_integrate
 
     subroutine euler_step{IRealMulti::R}(self, rhs, dt, y_in, y1_out, y2_out)
-        type(EulerOrb),     intent(in)  :: self
+        class(EulerOrb),     intent(in)  :: self
         class(IOdeRhsFunc), intent(in)  :: rhs
         type(R),            intent(in)  :: dt
         real(8),            intent(in)  :: y_in(:)
@@ -208,7 +208,7 @@ contains
     end subroutine euler_step
 
     subroutine midpoint_step{IRealMulti::R}(self, rhs, dt, y_in, y1_out, y2_out)
-        type(MidpointOrb),  intent(in)  :: self
+        class(MidpointOrb),  intent(in)  :: self
         class(IOdeRhsFunc), intent(in)  :: rhs
         type(R),            intent(in)  :: dt
         real(8),            intent(in)  :: y_in(:)
@@ -226,7 +226,7 @@ contains
     end subroutine midpoint_step
 
     function basic_apply{INum::T}(self, x, counter) result(res)
-        type(BasicOps),  intent(in)    :: self
+        class(BasicOps),  intent(in)    :: self
         type(T),         intent(in)    :: x
         class(ICounter), intent(inout) :: counter
         type(T)                        :: res
@@ -235,7 +235,7 @@ contains
     end function basic_apply
 
     subroutine basic_replace_owner{INum::T}(self, val, owner)
-        type(BasicOps),               intent(in)    :: self
+        class(BasicOps),               intent(in)    :: self
         type(T),                      intent(in)    :: val
         class(ICounter), allocatable, intent(inout) :: owner
         integer :: delta
@@ -249,7 +249,7 @@ contains
     end subroutine basic_replace_owner
 
     function basic_sum_counters{INum::T}(self, scale, counters) result(res)
-        type(BasicOps),  intent(in) :: self
+        class(BasicOps),  intent(in) :: self
         type(T),         intent(in) :: scale
         class(ICounter), intent(in) :: counters(:)
         type(T)                     :: res

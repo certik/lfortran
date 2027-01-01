@@ -99,9 +99,9 @@ program traits_generic_binding_02
 
 contains
 
-    function adder_sum{INumeric :: T}(x, self) result(s)
-        type(T), intent(in)     :: x(:)
+    function adder_sum{INumeric :: T}(self, x) result(s)
         type(Adder), intent(in) :: self
+        type(T), intent(in)     :: x(:)
         type(T)                 :: s
         integer                 :: i
         s = T(self%bias)
@@ -121,9 +121,9 @@ contains
         s = T(size(x))
     end function unused_sum
 
-    function offset_apply{IValue :: E}(object, self) result(r)
-        type(E), intent(in)       :: object
+    function offset_apply{IValue :: E}(self, object) result(r)
         class(Offset), intent(in) :: self
+        type(E), intent(in)       :: object
         integer                   :: r
         r = object%value() + self%amount
     end function offset_apply
